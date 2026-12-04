@@ -1,20 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  createMediaClip,
+  findPauseOnShowHit,
+  formatTimecode,
   getTimelineMediaElementTime,
   getTimelineMediaPlaybackRate,
   getTimelineMediaSourceEnd,
   getTimelineMediaSourceTimelineEnd,
   hasTimelineMediaSourceEnded,
   shouldSyncTimelineToMediaElement,
-} from '@/app/_features/node-timeline';
+  usePlayback,
+} from '@/app/_components/timeline/usePlayback';
+import {
+  createButtonClip,
+  createEmptyNodeTimeline,
+  createMediaClip,
+  insertTimelineClip,
+} from '@/app/_core';
 
 vi.stubGlobal('crypto', {
   randomUUID: vi.fn(() => `id-${Math.random().toString(36).slice(2)}`),
 });
 
-describe('node timeline media playback helpers', () => {
+describe('node timeline media playback helpers and store', () => {
+  beforeEach(() => {
+    usePlayback.getState().reset(24);
+    usePlayback.getState().setLoop(false);
+  });
+
   it('clamps media element time to source out while the timeline can continue through the clip', () => {
     const clip = {
       ...createMediaClip({
@@ -62,5 +75,70 @@ describe('node timeline media playback helpers', () => {
     expect(getTimelineMediaElementTime(freezeClip, 6)).toBe(3);
     expect(shouldSyncTimelineToMediaElement(freezeClip, 1)).toBe(false);
     expect(shouldSyncTimelineToMediaElement(imageClip, 1)).toBe(false);
+  });
+
+  it('manages isolated playback state and clamps playhead time', () => {
+    const store = usePlayback.getState();
+    store.setDuration(10);
+    store.seek(15);
+    expect(usePlayback.getState().playheadTime).toBe(10);
+
+    store.togglePlay();
+    expect(usePlayback.getState().isPlaying).toBe(true);
+    expect(usePlayback.getState().playheadTime).toBe(0);
+
+    store.setPlayheadTime(4.25);
+    expect(formatTimecode(usePlayback.getState().playheadTime)).toBe('00:04.25');
+
+    store.reset();
+    expect(usePlayback.getState().playheadTime).toBe(0);
+    expect(usePlayback.getState().isPlaying).toBe(false);
+  });
+
+  it('detects pauseOnShow hits for QTE and normal button clips', () => {
+    const qteClip = createButtonClip({
+      id: 'qte-pause',
+      mode: 'qte',
+      startTime: 2,
+      duration: 3,
+      pauseOnShow: true,
+    });
+    const normalClip = createButtonClip({
+      id: 'normal-pause',
+      mode: 'normal',
+      startTime: 6,
+      duration: 2,
+      pauseOnShow: true,
+    });
+    let timeline = insertTimelineClip({ timeline: createEmptyNodeTimeline(12), clip: qteClip });
+    timeline = insertTimelineClip({ timeline, clip: normalClip });
+
+    const triggered = new Set<string>();
+    const qteHit = findPauseOnShowHit({
+      timeline,
+      previousTime: 1.9,
+      nextTime: 2.05,
+      triggeredClipIds: triggered,
+    });
+    expect(qteHit).toEqual({ clipId: 'qte-pause', pauseTime: 2 });
+
+    triggered.add('qte-pause');
+    expect(
+      findPauseOnShowHit({
+        timeline,
+        previousTime: 1.9,
+        nextTime: 2.05,
+        triggeredClipIds: triggered,
+      })
+    ).toBeNull();
+
+    const normalHit = findPauseOnShowHit({
+      timeline,
+      previousTime: 7.9,
+      nextTime: 8.05,
+      triggeredClipIds: triggered,
+    });
+    expect(normalHit?.clipId).toBe('normal-pause');
+    expect(normalHit?.pauseTime).toBeCloseTo(7.995, 2);
   });
 });

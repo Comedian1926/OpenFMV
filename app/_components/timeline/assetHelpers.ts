@@ -1,6 +1,11 @@
-import { TimelineMediaClipType } from '@/app/_types';
+import { createMediaClip, OpenFMVAsset, OpenFMVProject, TimelineMediaClipType } from '@/app/_core';
+import { getAssetIdentityKeys } from '@/app/_utils/assetIdentity';
 
-import { createMediaClip } from './schema';
+export interface TimelineAssetItem {
+  asset: OpenFMVAsset;
+  projectId: string;
+  projectTitle: string;
+}
 
 export interface TimelineMediaAssetInput {
   type: TimelineMediaClipType;
@@ -21,8 +26,45 @@ export interface TimelineClipboardDataLike {
   items?: Iterable<TimelineClipboardItemLike> | ArrayLike<TimelineClipboardItemLike>;
 }
 
+export const getTimelineAssetItemKey = (item: TimelineAssetItem) => `${item.projectId}:${item.asset.id}`;
+
+export const buildTimelineAssetLibraryItems = ({
+  projects,
+  currentProjectId,
+  isAssetSupported,
+}: {
+  projects: OpenFMVProject[];
+  currentProjectId?: string | null;
+  isAssetSupported?: (asset: OpenFMVAsset) => boolean;
+}): TimelineAssetItem[] => {
+  const activeProject = currentProjectId ? projects.find((project) => project.id === currentProjectId) : null;
+  const visibleProjects = activeProject
+    ? [activeProject, ...projects.filter((project) => project.id !== activeProject.id)]
+    : projects;
+  const seenAssetKeys = new Set<string>();
+  const items: TimelineAssetItem[] = [];
+
+  for (const project of visibleProjects) {
+    for (const asset of project.assets || []) {
+      if (isAssetSupported && !isAssetSupported(asset)) continue;
+
+      const assetKeys = getAssetIdentityKeys(asset);
+      if (assetKeys.some((key) => seenAssetKeys.has(key))) continue;
+
+      assetKeys.forEach((key) => seenAssetKeys.add(key));
+      items.push({
+        asset,
+        projectId: project.id,
+        projectTitle: project.title,
+      });
+    }
+  }
+
+  return items;
+};
+
 const getMetadata = (metadata: unknown): Record<string, unknown> => {
-  return typeof metadata === 'object' && metadata !== null ? metadata as Record<string, unknown> : {};
+  return typeof metadata === 'object' && metadata !== null ? (metadata as Record<string, unknown>) : {};
 };
 
 export const getMediaFilesFromClipboardData = (clipboardData: TimelineClipboardDataLike | null) => {

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createMediaClipFromTimelineAsset, getMediaFilesFromClipboardData } from '@/app/_features/node-timeline';
+import {
+  createMediaClipFromTimelineAsset,
+  getMediaFilesFromClipboardData,
+} from '@/app/_components/timeline/assetHelpers';
 
 vi.stubGlobal('crypto', {
   randomUUID: vi.fn(() => `id-${Math.random().toString(36).slice(2)}`),
@@ -71,7 +74,7 @@ describe('node timeline media asset clips', () => {
     });
   });
 
-  it('extracts only media files from clipboard data for OpenCut-style paste import', () => {
+  it('extracts only media files from clipboard data for paste import', () => {
     const imageFile = new File(['image'], 'frame.png', { type: 'image/png' });
     const audioFile = new File(['audio'], 'voice.mp3', { type: 'audio/mpeg' });
     const textFile = new File(['text'], 'notes.txt', { type: 'text/plain' });
