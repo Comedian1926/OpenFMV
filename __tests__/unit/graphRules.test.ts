@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { addGraphEdge, filterEdgesForNodes, isValidGraphConnection } from '@/app/_core/rules/graphRules';
 import { AppEdge, AppNode } from '@/app/_types';
-import { addGraphEdge, filterEdgesForNodes, isValidGraphConnection } from '@/app/_utils/graphRules';
 
 const nodes: AppNode[] = [
   {

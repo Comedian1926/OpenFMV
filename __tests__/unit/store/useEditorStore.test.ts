@@ -1,56 +1,43 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { useEditorStore } from '@/app/_store/useEditorStore';
+import { useProjectStore } from '@/app/_core/store';
 
-vi.mock('zustand/middleware', async () => {
-  const actual = await vi.importActual('zustand/middleware');
-  return {
-    ...actual,
-    persist: vi.fn((fn) => fn),
-    createJSONStorage: vi.fn(() => ({
-      getItem: vi.fn(() => null),
-      setItem: vi.fn(),
-      removeItem: vi.fn(),
-    })),
-  };
-});
-
-describe('useEditorStore', () => {
+describe('useProjectStore UI preferences', () => {
   beforeEach(() => {
-    useEditorStore.getState().setAutoSaveEnabled(true);
-    useEditorStore.getState().setEdgeCurveStyle('bezier');
-    useEditorStore.getState().reset();
+    useProjectStore.getState().setAutoSaveEnabled(true);
+    useProjectStore.getState().setEdgeCurveStyle('bezier');
+    useProjectStore.getState().resetUiState();
   });
 
-  it('tracks the selected node id without owning graph data', () => {
-    useEditorStore.getState().setSelectedNodeId('start-node');
+  it('tracks the selected node id without mutating graph data', () => {
+    useProjectStore.getState().setSelectedNodeId('start-node');
 
-    expect(useEditorStore.getState().selectedNodeId).toBe('start-node');
+    expect(useProjectStore.getState().selectedNodeId).toBe('start-node');
 
-    useEditorStore.getState().setSelectedNodeId(null);
-    expect(useEditorStore.getState().selectedNodeId).toBeNull();
+    useProjectStore.getState().setSelectedNodeId(null);
+    expect(useProjectStore.getState().selectedNodeId).toBeNull();
   });
 
   it('tracks asset picker UI state', () => {
-    useEditorStore.getState().setAssetPickerOpen(true);
-    useEditorStore.getState().setTargetNodeIdForAsset('node-123');
+    useProjectStore.getState().setAssetPickerOpen(true);
+    useProjectStore.getState().setTargetNodeIdForAsset('node-123');
 
-    expect(useEditorStore.getState().isAssetPickerOpen).toBe(true);
-    expect(useEditorStore.getState().targetNodeIdForAsset).toBe('node-123');
+    expect(useProjectStore.getState().isAssetPickerOpen).toBe(true);
+    expect(useProjectStore.getState().targetNodeIdForAsset).toBe('node-123');
 
-    useEditorStore.getState().reset();
-    expect(useEditorStore.getState().isAssetPickerOpen).toBe(false);
-    expect(useEditorStore.getState().targetNodeIdForAsset).toBeNull();
+    useProjectStore.getState().resetUiState();
+    expect(useProjectStore.getState().isAssetPickerOpen).toBe(false);
+    expect(useProjectStore.getState().targetNodeIdForAsset).toBeNull();
   });
 
   it('tracks editor preferences', () => {
-    expect(useEditorStore.getState().autoSaveEnabled).toBe(true);
-    expect(useEditorStore.getState().edgeCurveStyle).toBe('bezier');
+    expect(useProjectStore.getState().autoSaveEnabled).toBe(true);
+    expect(useProjectStore.getState().edgeCurveStyle).toBe('bezier');
 
-    useEditorStore.getState().setAutoSaveEnabled(false);
-    useEditorStore.getState().setEdgeCurveStyle('straight');
+    useProjectStore.getState().setAutoSaveEnabled(false);
+    useProjectStore.getState().setEdgeCurveStyle('straight');
 
-    expect(useEditorStore.getState().autoSaveEnabled).toBe(false);
-    expect(useEditorStore.getState().edgeCurveStyle).toBe('straight');
+    expect(useProjectStore.getState().autoSaveEnabled).toBe(false);
+    expect(useProjectStore.getState().edgeCurveStyle).toBe('straight');
   });
 });

@@ -1,9 +1,9 @@
-import { create } from 'zustand';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getNodeOutputs, getTimelineClipOutputHandleId } from '@/app/_core/rules/timelineOutputEdges';
+import { createButtonClip, createTimelineTrack } from '@/app/_core/schema';
+import { createProjectStore, ProjectRepository } from '@/app/_core/store';
 import { AppEdge, AppNode, NodeTimeline, OpenFMVProject } from '@/app/_types';
-import { getNodeOutputs, getTimelineClipOutputHandleId } from '@/app/_utils/timelineOutputEdges';
-import { createProjectSessionStateCreator, ProjectSessionRepository, ProjectSessionState } from '@/app/_features/project-session/store';
 
 const startNode: AppNode = {
   id: 'start-node',
@@ -27,32 +27,29 @@ const createSceneNode = (id: string, x = 300): AppNode => ({
 });
 
 const buttonTimeline = (): NodeTimeline => ({
-  version: 2,
+  version: 3,
   duration: 10,
   bookmarks: [],
   tracks: [
-    {
+    createTimelineTrack('interaction', {
       id: 'interaction-track',
-      type: 'interaction',
       name: 'Interactions',
       clips: [
-        {
+        createButtonClip({
           id: 'button-1',
-          type: 'button',
           label: 'Choice',
           startTime: 0,
           duration: 4,
           rect: { x: 0.4, y: 0.7, width: 0.2, height: 0.1 },
           pauseOnShow: false,
-          enabled: true,
-        },
+        }),
       ],
-    },
+    }),
   ],
 });
 
 const project: OpenFMVProject = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: 'project-1',
   title: 'Project',
   graphData: {
@@ -65,15 +62,12 @@ const project: OpenFMVProject = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-const createTestStore = (repository: ProjectSessionRepository) => (
-  create<ProjectSessionState>()(createProjectSessionStateCreator(repository))
-);
-
-describe('ProjectSession', () => {
+describe('ProjectStore (useProjectStore)', () => {
   let savedProjects: OpenFMVProject[];
-  let repository: ProjectSessionRepository;
+  let repository: ProjectRepository;
 
   beforeEach(() => {
+    vi.useRealTimers();
     vi.stubGlobal('crypto', {
       randomUUID: vi.fn(() => 'generated-id'),
     });
@@ -81,22 +75,25 @@ describe('ProjectSession', () => {
     repository = {
       getProject: vi.fn((id) => savedProjects.find((item) => item.id === id) ?? null),
       saveProject: vi.fn(async (nextProject) => {
-        savedProjects = savedProjects.map((item) => (item.id === nextProject.id ? nextProject : item));
+        const exists = savedProjects.some((item) => item.id === nextProject.id);
+        savedProjects = exists
+          ? savedProjects.map((item) => (item.id === nextProject.id ? nextProject : item))
+          : [nextProject, ...savedProjects];
         return nextProject;
       }),
     };
   });
 
   it('loads a project as a clean session with matching revision counters', async () => {
-    const store = createTestStore(repository);
+    const store = createProjectStore(repository);
 
     await store.getState().loadProject('project-1');
 
     const state = store.getState();
-    expect(state.projectId).toBe('project-1');
-    expect(state.title).toBe('Project');
-    expect(state.nodes).toEqual([startNode, storyNode]);
-    expect(state.edges).toEqual([]);
+    expect(state.project?.id).toBe('project-1');
+    expect(state.project?.title).toBe('Project');
+    expect(state.project?.graphData.nodes).toEqual([startNode, storyNode]);
+    expect(state.project?.graphData.edges).toEqual([]);
     expect(state.revision).toBe(0);
     expect(state.savedRevision).toBe(0);
     expect(state.dirty).toBe(false);
@@ -104,86 +101,158 @@ describe('ProjectSession', () => {
   });
 
   it('updates a node timeline, prunes invalid output edges, and marks the session dirty', async () => {
-    const store = createTestStore(repository);
+    const store = createProjectStore(repository);
     await store.getState().loadProject('project-1');
 
-    store.getState().setEdges([
-      {
-        id: 'stale-edge',
-        source: 'start-node',
-        sourceHandle: getTimelineClipOutputHandleId('missing-button'),
-        target: 'story',
+    store.getState().dispatch({
+      type: 'graph.setGraph',
+      payload: {
+        nodes: store.getState().project!.graphData.nodes,
+        edges: [
+          {
+            id: 'stale-edge',
+            source: 'start-node',
+            sourceHandle: getTimelineClipOutputHandleId('missing-button'),
+            target: 'story',
+          },
+        ] as AppEdge[],
       },
-    ] as AppEdge[]);
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
+    });
+    store.getState().dispatch({
+      type: 'graph.updateNode',
+      payload: { nodeId: 'start-node', data: { timeline: buttonTimeline() } },
+    });
 
     const state = store.getState();
     expect(state.dirty).toBe(true);
     expect(state.revision).toBe(2);
-    expect(state.edges).toHaveLength(0);
+    expect(state.project?.graphData.edges).toHaveLength(0);
   });
 
-  it('runs graph commands through the project session revision boundary', async () => {
-    const store = createTestStore(repository);
+  it('runs graph commands through dispatch and supports snapshot undo/redo', async () => {
+    const store = createProjectStore(repository);
     await store.getState().loadProject('project-1');
 
-    store.getState().addNode(createSceneNode('next'));
-    store.getState().updateNodeData('start-node', { label: 'Updated Start' });
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
-    store.getState().onConnect({
-      source: 'start-node',
-      target: 'next',
-      sourceHandle: getTimelineClipOutputHandleId('button-1'),
-      targetHandle: null,
+    store.getState().dispatch({ type: 'graph.addNode', payload: { node: createSceneNode('next') } });
+    store.getState().dispatch({ type: 'graph.updateNode', payload: { nodeId: 'start-node', data: { label: 'Updated Start' } } });
+    store.getState().dispatch({ type: 'graph.updateNode', payload: { nodeId: 'start-node', data: { timeline: buttonTimeline() } } });
+    store.getState().dispatch({
+      type: 'graph.connect',
+      payload: {
+        source: 'start-node',
+        target: 'next',
+        sourceHandle: getTimelineClipOutputHandleId('button-1'),
+        targetHandle: null,
+      },
     });
-    store.getState().removeNode('next');
+    store.getState().dispatch({ type: 'graph.removeNodes', payload: { nodeIds: ['next'] } });
 
-    const state = store.getState();
-    expect(state.nodes.find((node) => node.id === 'start-node')?.data).toMatchObject({ label: 'Updated Start' });
-    expect(state.nodes.some((node) => node.id === 'next')).toBe(false);
-    expect(state.edges).toHaveLength(0);
+    let state = store.getState();
+    expect(state.project?.graphData.nodes.find((node) => node.id === 'start-node')?.data).toMatchObject({ label: 'Updated Start' });
+    expect(state.project?.graphData.nodes.some((node) => node.id === 'next')).toBe(false);
+    expect(state.project?.graphData.edges).toHaveLength(0);
     expect(state.revision).toBe(5);
-    expect(state.dirty).toBe(true);
+    expect(state.canUndo()).toBe(true);
+
+    expect(store.getState().undo()).toBe(true);
+    state = store.getState();
+    expect(state.project?.graphData.nodes.some((node) => node.id === 'next')).toBe(true);
+    expect(state.project?.graphData.edges).toHaveLength(1);
+    expect(state.canRedo()).toBe(true);
+
+    expect(store.getState().redo()).toBe(true);
+    expect(store.getState().project?.graphData.nodes.some((node) => node.id === 'next')).toBe(false);
   });
 
-  it('only allows connections from derived node outputs', async () => {
-    const store = createTestStore(repository);
+  it('coalesces continuous drag commands by coalesceKey into a single undo snapshot', async () => {
+    const store = createProjectStore(repository);
     await store.getState().loadProject('project-1');
-    store.getState().addNode(createSceneNode('target-1'));
-    store.getState().addNode(createSceneNode('target-2', 600));
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
 
-    store.getState().onConnect({
-      source: 'start-node',
-      target: 'target-1',
-      sourceHandle: getTimelineClipOutputHandleId('button-1'),
-      targetHandle: null,
+    store.getState().dispatch(
+      { type: 'graph.moveNodes', payload: { moves: [{ nodeId: 'story', position: { x: 320, y: 10 } }] } },
+      { coalesceKey: 'drag-story' }
+    );
+    store.getState().dispatch(
+      { type: 'graph.moveNodes', payload: { moves: [{ nodeId: 'story', position: { x: 350, y: 20 } }] } },
+      { coalesceKey: 'drag-story' }
+    );
+    store.getState().dispatch(
+      { type: 'graph.moveNodes', payload: { moves: [{ nodeId: 'story', position: { x: 400, y: 30 } }] } },
+      { coalesceKey: 'drag-story' }
+    );
+
+    expect(store.getState().past).toHaveLength(1);
+    expect(store.getState().project?.graphData.nodes.find((n) => n.id === 'story')?.position).toEqual({ x: 400, y: 30 });
+
+    store.getState().undo();
+    expect(store.getState().project?.graphData.nodes.find((n) => n.id === 'story')?.position).toEqual({ x: 300, y: 0 });
+  });
+
+  it('blocks UI edits while readOnlyByAi is true and reverts full AI turn on revertLastAiTurn', async () => {
+    const store = createProjectStore(repository);
+    await store.getState().loadProject('project-1');
+
+    store.getState().beginAiTurn();
+    expect(store.getState().readOnlyByAi).toBe(true);
+
+    const uiAttempt = store.getState().dispatch({ type: 'project.setTitle', payload: { title: 'Blocked UI edit' } });
+    expect(uiAttempt.ok).toBe(false);
+    expect(store.getState().project?.title).toBe('Project');
+
+    const aiStep1 = store.getState().dispatch(
+      { type: 'graph.addNode', payload: { id: 'ai-scene', nodeType: 'scene', title: 'AI Scene', position: { x: 500, y: 0 } } },
+      { source: 'ai' }
+    );
+    const aiStep2 = store.getState().dispatch(
+      { type: 'project.setTitle', payload: { title: 'AI Updated Title' } },
+      { source: 'ai' }
+    );
+    expect(aiStep1.ok).toBe(true);
+    expect(aiStep2.ok).toBe(true);
+    expect(store.getState().project?.title).toBe('AI Updated Title');
+    expect(store.getState().project?.graphData.nodes.some((n) => n.id === 'ai-scene')).toBe(true);
+
+    expect(store.getState().revertLastAiTurn()).toBe(true);
+    expect(store.getState().readOnlyByAi).toBe(false);
+    expect(store.getState().project?.title).toBe('Project');
+    expect(store.getState().project?.graphData.nodes.some((n) => n.id === 'ai-scene')).toBe(false);
+  });
+
+  it('only allows connections from derived node outputs and replaces same-handle edges', async () => {
+    const store = createProjectStore(repository);
+    await store.getState().loadProject('project-1');
+    store.getState().dispatch({ type: 'graph.addNode', payload: { node: createSceneNode('target-1') } });
+    store.getState().dispatch({ type: 'graph.addNode', payload: { node: createSceneNode('target-2', 600) } });
+    store.getState().dispatch({ type: 'graph.updateNode', payload: { nodeId: 'start-node', data: { timeline: buttonTimeline() } } });
+
+    const c1 = store.getState().dispatch({
+      type: 'graph.connect',
+      payload: { source: 'start-node', target: 'target-1', sourceHandle: getTimelineClipOutputHandleId('button-1'), targetHandle: null },
     });
-    store.getState().onConnect({
-      source: 'start-node',
-      target: 'target-2',
-      sourceHandle: getTimelineClipOutputHandleId('button-1'),
-      targetHandle: null,
+    const c2 = store.getState().dispatch({
+      type: 'graph.connect',
+      payload: { source: 'start-node', target: 'target-2', sourceHandle: getTimelineClipOutputHandleId('button-1'), targetHandle: null },
     });
-    store.getState().onConnect({
-      source: 'start-node',
-      target: 'target-2',
-      sourceHandle: 'invalid-output',
-      targetHandle: null,
+    const c3 = store.getState().dispatch({
+      type: 'graph.connect',
+      payload: { source: 'start-node', target: 'target-2', sourceHandle: 'invalid-output', targetHandle: null },
     });
-    store.getState().onConnect({
-      source: 'start-node',
-      target: 'start-node',
-      sourceHandle: null,
-      targetHandle: null,
+    const c4 = store.getState().dispatch({
+      type: 'graph.connect',
+      payload: { source: 'start-node', target: 'start-node', sourceHandle: null, targetHandle: null },
     });
 
-    const edges = store.getState().edges;
+    expect(c1.ok).toBe(true);
+    expect(c2.ok).toBe(true);
+    expect(c3.ok).toBe(false);
+    expect(c4.ok).toBe(false);
+
+    const edges = store.getState().project?.graphData.edges ?? [];
     expect(edges).toHaveLength(1);
     expect(edges[0]).toMatchObject({ sourceHandle: getTimelineClipOutputHandleId('button-1'), target: 'target-2' });
   });
 
-  it('labels timeline button outputs as success and fail while preserving stable handles', async () => {
+  it('labels timeline button outputs as success and fail while preserving stable handles', () => {
     const timeline = buttonTimeline();
     const clip = timeline.tracks[0].clips[0];
     if (clip.type !== 'button') throw new Error('Expected button clip');
@@ -208,162 +277,57 @@ describe('ProjectSession', () => {
     ]);
   });
 
-  it('stores timeline output editor connections as edges without mutating button clips', async () => {
-    const store = createTestStore(repository);
+  it('debounces autosave after dispatch and clears dirty flag after saveNow', async () => {
+    vi.useFakeTimers();
+    const store = createProjectStore(repository, { autoSaveDelayMs: 1200 });
     await store.getState().loadProject('project-1');
-    store.getState().addNode(createSceneNode('target-1'));
-    store.getState().addNode(createSceneNode('target-2', 600));
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
-    const handleId = getTimelineClipOutputHandleId('button-1');
 
-    store.getState().onConnect({
-      source: 'start-node',
-      sourceHandle: handleId,
-      target: 'target-1',
-      targetHandle: null,
-    });
-    store.getState().onConnect({
-      source: 'start-node',
-      sourceHandle: handleId,
-      target: 'target-2',
-      targetHandle: null,
-    });
+    store.getState().dispatch({ type: 'project.setTitle', payload: { title: 'Autosaved Title' } });
+    expect(repository.saveProject).not.toHaveBeenCalled();
 
-    const state = store.getState();
-    expect(state.edges).toHaveLength(1);
-    expect(state.edges[0]).toMatchObject({ sourceHandle: handleId, target: 'target-2' });
-    const clip = state.nodes.find((node) => node.id === 'start-node')?.data.timeline?.tracks[0]?.clips[0];
-    expect(clip).not.toHaveProperty('action');
-  });
-
-  it('removes timeline output edges without mutating button clips', async () => {
-    const store = createTestStore(repository);
-    await store.getState().loadProject('project-1');
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
-    store.getState().onConnect({
-      source: 'start-node',
-      sourceHandle: getTimelineClipOutputHandleId('button-1'),
-      target: 'story',
-      targetHandle: null,
-    });
-
-    store.getState().setEdges([]);
-
-    const state = store.getState();
-    expect(state.edges).toHaveLength(0);
-    const clip = state.nodes.find((node) => node.id === 'start-node')?.data.timeline?.tracks[0]?.clips[0];
-    expect(clip).not.toHaveProperty('action');
-  });
-
-  it('saves the current graph snapshot and marks the current revision clean', async () => {
-    const store = createTestStore(repository);
-    await store.getState().loadProject('project-1');
-    store.getState().setTitle('Next title');
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
-
-    const savedProject = await store.getState().saveNow();
-
+    await vi.advanceTimersByTimeAsync(1200);
     expect(repository.saveProject).toHaveBeenCalledTimes(1);
-    expect(savedProject?.title).toBe('Next title');
-    expect(savedProject?.graphData.nodes.find((node) => node.id === 'start-node')?.data.timeline).toEqual(buttonTimeline());
     expect(store.getState().dirty).toBe(false);
     expect(store.getState().savedRevision).toBe(store.getState().revision);
+    vi.useRealTimers();
   });
 
-  it('preserves assets added outside the active graph session when saving', async () => {
-    const store = createTestStore(repository);
-    await store.getState().loadProject('project-1');
-    store.getState().setTitle('Next title');
-
-    savedProjects = savedProjects.map((item) => ({
-      ...item,
-      assets: [
-        {
-          id: 'asset-1',
-          type: 'video',
-          name: 'Imported video',
-          path: 'C:\\assets\\video.mp4',
-          relativePath: 'assets/video.mp4',
-          importedAt: '2026-01-01T00:00:00.000Z',
-          metadata: {},
-        },
-      ],
-    }));
-
-    const savedProject = await store.getState().saveNow();
-
-    expect(savedProject?.assets).toHaveLength(1);
-    expect(savedProject?.assets[0].id).toBe('asset-1');
-  });
-
-  it('can save with an explicit project directory', async () => {
-    const store = createTestStore(repository);
-    await store.getState().loadProject('project-1');
-    store.getState().setTitle('Next title');
-
-    const savedProject = await store.getState().saveNow({ projectDirectory: 'D:\\OpenFMV\\Project' });
-
-    expect(savedProject?.metadata.projectDirectory).toBe('D:\\OpenFMV\\Project');
-  });
-
-  it('flushes only when the session has pending changes', async () => {
-    const store = createTestStore(repository);
+  it('can save with an explicit project directory and flushes only when dirty', async () => {
+    const store = createProjectStore(repository);
+    store.getState().setAutoSaveEnabled(false);
     await store.getState().loadProject('project-1');
 
     await store.getState().flushPendingChanges();
     expect(repository.saveProject).not.toHaveBeenCalled();
 
-    store.getState().setTitle('Changed');
-    await store.getState().flushPendingChanges();
-    expect(repository.saveProject).toHaveBeenCalledTimes(1);
+    store.getState().dispatch({ type: 'project.setTitle', payload: { title: 'Next title' } });
+    const savedProject = await store.getState().saveNow({ projectDirectory: 'D:\\OpenFMV\\Project' });
+
+    expect(savedProject?.metadata.projectDirectory).toBe('D:\\OpenFMV\\Project');
+    expect(store.getState().dirty).toBe(false);
   });
 
   it('does not reload and discard dirty state when the active project id is requested again', async () => {
-    const store = createTestStore(repository);
+    const store = createProjectStore(repository);
+    store.getState().setAutoSaveEnabled(false);
     await store.getState().loadProject('project-1');
-    store.getState().setTitle('Unsaved title');
+    store.getState().dispatch({ type: 'project.setTitle', payload: { title: 'Unsaved title' } });
 
     savedProjects = savedProjects.map((item) => ({ ...item, title: 'Disk title' }));
     await store.getState().loadProject('project-1');
 
-    expect(store.getState().title).toBe('Unsaved title');
+    expect(store.getState().project?.title).toBe('Unsaved title');
     expect(store.getState().dirty).toBe(true);
     expect(repository.getProject).toHaveBeenCalledTimes(1);
   });
 
-  it('does not reset a dirty unsaved session when an id-less route mounts again', async () => {
-    const store = createTestStore(repository);
-    await store.getState().loadProject(null);
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
-
-    await store.getState().loadProject(null);
-
-    const state = store.getState();
-    expect(state.projectId).toBeNull();
-    expect(state.dirty).toBe(true);
-    expect(state.nodes.find((node) => node.id === 'start-node')?.data.timeline).toEqual(buttonTimeline());
-  });
-
-  it('does not reset an id-less session after autosave creates a project id during navigation', async () => {
-    const store = createTestStore(repository);
-    await store.getState().loadProject(null);
-    store.getState().updateNodeTimeline('start-node', buttonTimeline());
-
-    await store.getState().flushPendingChanges();
-    await store.getState().loadProject(null);
-
-    const state = store.getState();
-    expect(state.projectId).toBe('generated-id');
-    expect(state.nodes.find((node) => node.id === 'start-node')?.data.timeline).toEqual(buttonTimeline());
-  });
-
   it('returns a detached graph snapshot for preview runtime startup', async () => {
-    const store = createTestStore(repository);
+    const store = createProjectStore(repository);
     await store.getState().loadProject('project-1');
 
     const graph = store.getState().getGraphSnapshot();
     graph.nodes[0].data = { type: 'start', label: 'Mutated preview copy' };
 
-    expect(store.getState().nodes[0].data).toEqual({ type: 'start', label: 'Start' });
+    expect(store.getState().project?.graphData.nodes[0].data).toEqual({ type: 'start', label: 'Start' });
   });
 });

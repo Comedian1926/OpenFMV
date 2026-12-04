@@ -2,26 +2,14 @@ import { z } from 'zod';
 
 import type {
   GameExportConfig,
-  OpenFMVAgentId,
-  OpenFMVAgentInfo,
-  OpenFMVAiConfig,
   OpenFMVAsset,
-  OpenFMVByokProviderConfig,
-  OpenFMVChatAttachment,
-  OpenFMVChatRequest,
-  OpenFMVChatResponse,
   OpenFMVConnectionTestResult,
   OpenFMVMediaProviderConfig,
+  OpenFMVMediaProvidersConfig,
   OpenFMVProject,
 } from '../app/_types';
 
-const {
-  agentDefinitions,
-  byokProviderDefinitions,
-  mediaProviderDefinitions,
-} = require('./ai-definitions') as {
-  agentDefinitions: Array<{ id: OpenFMVAgentId }>;
-  byokProviderDefinitions: Array<{ id: OpenFMVByokProviderConfig['providerId'] }>;
+const { mediaProviderDefinitions } = require('./ai-definitions') as {
   mediaProviderDefinitions: Array<{ id: OpenFMVMediaProviderConfig['providerId'] }>;
 };
 
@@ -30,8 +18,6 @@ const recordSchema = z.record(z.string(), z.unknown());
 
 const enumFrom = <T extends string>(values: T[]) => z.enum(values as [T, ...T[]]);
 
-const agentIdSchema = enumFrom(agentDefinitions.map((agent) => agent.id));
-const byokProviderIdSchema = enumFrom(byokProviderDefinitions.map((provider) => provider.id));
 const mediaProviderIdSchema = enumFrom(mediaProviderDefinitions.map((provider) => provider.id));
 
 const assetSchema: z.ZodType<OpenFMVAsset> = z.object({
@@ -45,7 +31,7 @@ const assetSchema: z.ZodType<OpenFMVAsset> = z.object({
 });
 
 const projectSchema: z.ZodType<OpenFMVProject> = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   id: nonEmptyString,
   title: nonEmptyString,
   graphData: z.object({
@@ -57,6 +43,15 @@ const projectSchema: z.ZodType<OpenFMVProject> = z.object({
   createdAt: nonEmptyString,
   updatedAt: nonEmptyString,
 });
+
+const openProjectResultSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('ok'), project: projectSchema }),
+  z.object({ status: z.literal('canceled') }),
+  z.object({ status: z.literal('unsupported_version') }),
+  z.object({ status: z.literal('invalid_file'), message: z.string().optional() }),
+]);
+
+export type OpenProjectIpcResult = z.output<typeof openProjectResultSchema>;
 
 const gameExportConfigSchema: z.ZodType<GameExportConfig> = z.object({
   gameTitle: nonEmptyString,
@@ -71,19 +66,6 @@ const gameExportConfigSchema: z.ZodType<GameExportConfig> = z.object({
   includeDebugOverlay: z.boolean(),
 });
 
-const cliSelectionSchema: z.ZodType<OpenFMVAiConfig['cliSelections'][number]> = z.object({
-  agentId: agentIdSchema,
-  model: z.string(),
-  reasoningEffort: z.string().optional(),
-});
-
-const byokProviderConfigSchema: z.ZodType<OpenFMVByokProviderConfig> = z.object({
-  providerId: byokProviderIdSchema,
-  apiKey: z.string(),
-  baseUrl: z.string(),
-  model: z.string(),
-});
-
 const mediaProviderConfigSchema: z.ZodType<OpenFMVMediaProviderConfig> = z.object({
   providerId: mediaProviderIdSchema,
   apiKey: z.string(),
@@ -91,52 +73,13 @@ const mediaProviderConfigSchema: z.ZodType<OpenFMVMediaProviderConfig> = z.objec
   model: z.string(),
 });
 
-const aiConfigSchema: z.ZodType<OpenFMVAiConfig> = z.object({
-  executionMode: z.literal('cli'),
-  selectedCliAgentId: agentIdSchema,
-  cliSelections: z.array(cliSelectionSchema),
-  selectedByokProviderId: byokProviderIdSchema,
-  byokProviders: z.array(byokProviderConfigSchema),
+const mediaProvidersConfigSchema: z.ZodType<OpenFMVMediaProvidersConfig> = z.object({
   mediaProviders: z.array(mediaProviderConfigSchema),
-});
-
-const agentInfoSchema: z.ZodType<OpenFMVAgentInfo> = z.object({
-  id: agentIdSchema,
-  name: z.string(),
-  bin: z.string(),
-  version: z.string(),
-  available: z.boolean(),
-  models: z.array(z.string()),
-  reasoningOptions: z.array(z.string()).optional(),
 });
 
 const connectionTestResultSchema: z.ZodType<OpenFMVConnectionTestResult> = z.object({
   ok: z.boolean(),
   message: z.string(),
-});
-
-const chatAttachmentSchema: z.ZodType<OpenFMVChatAttachment> = z.object({
-  name: z.string(),
-  type: z.string(),
-  size: z.number(),
-  content: z.string().optional(),
-  truncated: z.boolean().optional(),
-});
-
-const chatRequestSchema: z.ZodType<OpenFMVChatRequest> = z.object({
-  messages: z.array(z.object({
-    role: enumFrom(['user', 'assistant']),
-    content: z.string(),
-    attachments: z.array(chatAttachmentSchema).optional(),
-  })),
-});
-
-const chatResponseSchema: z.ZodType<OpenFMVChatResponse> = z.object({
-  ok: z.boolean(),
-  content: z.string(),
-  agentId: agentIdSchema,
-  model: z.string(),
-  error: z.string().optional(),
 });
 
 const outputDirectoryResultSchema = z.object({ outputDirectory: nonEmptyString });
@@ -145,7 +88,7 @@ export const openfmvIpcContract = {
   openProject: {
     channel: 'openfmv:open-project',
     args: z.tuple([]),
-    result: projectSchema.nullable(),
+    result: openProjectResultSchema,
   },
   saveProject: {
     channel: 'openfmv:save-project',
@@ -187,35 +130,15 @@ export const openfmvIpcContract = {
     args: z.tuple([]),
     result: z.void(),
   },
-  getAiConfig: {
-    channel: 'openfmv:get-ai-config',
+  getMediaProvidersConfig: {
+    channel: 'openfmv:get-media-providers-config',
     args: z.tuple([]),
-    result: aiConfigSchema,
+    result: mediaProvidersConfigSchema,
   },
-  saveAiConfig: {
-    channel: 'openfmv:save-ai-config',
-    args: z.tuple([aiConfigSchema]),
-    result: aiConfigSchema,
-  },
-  detectAiAgents: {
-    channel: 'openfmv:detect-ai-agents',
-    args: z.tuple([]),
-    result: z.array(agentInfoSchema),
-  },
-  testAiAgent: {
-    channel: 'openfmv:test-ai-agent',
-    args: z.tuple([agentIdSchema]),
-    result: connectionTestResultSchema,
-  },
-  sendChatMessage: {
-    channel: 'openfmv:send-chat-message',
-    args: z.tuple([chatRequestSchema]),
-    result: chatResponseSchema,
-  },
-  testByokProvider: {
-    channel: 'openfmv:test-byok-provider',
-    args: z.tuple([byokProviderConfigSchema]),
-    result: connectionTestResultSchema,
+  saveMediaProvidersConfig: {
+    channel: 'openfmv:save-media-providers-config',
+    args: z.tuple([mediaProvidersConfigSchema]),
+    result: mediaProvidersConfigSchema,
   },
   testMediaProvider: {
     channel: 'openfmv:test-media-provider',

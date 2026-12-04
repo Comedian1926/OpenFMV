@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import { createButtonClip, createMediaClip, createTimelineTrack } from '@/app/_core/schema';
 import { AppEdge, AppNode, OpenFMVGraph } from '@/app/_types';
 import {
+  buildNodeEffects,
   createRuntime,
   getEntryNodeId,
   getNodeText,
   getNodeTitle,
+  getTimelineClipEndTime,
   getTimelineClipOutputHandleId,
   resolveNextNodeId,
   resolveOutputTargetNodeId,
+  resolveTimelineClipKeyframes,
 } from '@/app/_utils/graphRuntime';
 
 const node = (id: string, type: AppNode['type'], data: AppNode['data']): AppNode => ({
@@ -27,27 +31,24 @@ const timelineNode = node('timeline', 'scene', {
   title: 'Timeline',
   bodyText: '',
   timeline: {
-    version: 2,
+    version: 3,
     duration: 4,
     bookmarks: [],
     tracks: [
-      {
+      createTimelineTrack('interaction', {
         id: 'interaction-track',
-        type: 'interaction',
         name: 'Interaction',
         clips: [
-          {
+          createButtonClip({
             id: 'button-1',
-            type: 'button',
             label: 'Open door',
             startTime: 0,
             duration: 4,
             rect: { x: 0.35, y: 0.7, width: 0.3, height: 0.1 },
             pauseOnShow: false,
-            enabled: true,
-          },
+          }),
         ],
-      },
+      }),
     ],
   },
 });
@@ -143,7 +144,7 @@ describe('graphRuntime', () => {
       type: 'start',
       label: 'Start',
       timeline: {
-        version: 2,
+        version: 3,
         duration: 8,
         bookmarks: [],
         tracks: [],
@@ -168,5 +169,69 @@ describe('graphRuntime', () => {
     const staleContinue = runtime.dispatch({ type: 'timeline.clip.triggered', nodeId: 'timeline-start', clipId: 'button-1' });
     expect(staleContinue.currentNodeId).toBe('story');
     expect(staleContinue.timelineTime).toBe(0);
+  });
+
+  it('passes colorGrading on visual playMedia effects and honors hold keyframe interpolation', () => {
+    const colorGrading = { brightness: 0.2, contrast: 0.1, saturation: -0.1, temperature: 0.05, tint: 0, blur: 2 };
+    const gradedVideo = createMediaClip({
+      id: 'graded-vid',
+      type: 'video',
+      src: 'assets/graded.mp4',
+      startTime: 0,
+      duration: 6,
+      colorGrading,
+      keyframes: [
+        { id: 'kf-1', property: 'opacity', time: 0, value: 0.2, interpolation: 'hold' },
+        { id: 'kf-2', property: 'opacity', time: 6, value: 0.9, interpolation: 'linear' },
+      ],
+    });
+    const gradedImage = createMediaClip({
+      id: 'graded-img',
+      type: 'image',
+      src: 'assets/graded.png',
+      startTime: 0,
+      duration: 6,
+      colorGrading,
+    });
+    const gradedNode = node('graded', 'scene', {
+      type: 'scene',
+      title: 'Graded',
+      bodyText: '',
+      timeline: {
+        version: 3,
+        duration: 6,
+        bookmarks: [],
+        tracks: [
+          createTimelineTrack('media', { id: 'media-track-main', mediaRole: 'main', clips: [gradedVideo] }),
+          createTimelineTrack('media', { id: 'media-track-overlay', mediaRole: 'overlay', clips: [gradedImage] }),
+        ],
+      },
+    });
+
+    const effects = buildNodeEffects(gradedNode, [], 3);
+    expect(effects).toContainEqual(expect.objectContaining({
+      type: 'playMedia',
+      mediaType: 'video',
+      src: 'assets/graded.mp4',
+      opacity: 0.2,
+      colorGrading,
+    }));
+    expect(effects).toContainEqual(expect.objectContaining({
+      type: 'playMedia',
+      mediaType: 'image',
+      src: 'assets/graded.png',
+      colorGrading,
+    }));
+    expect(resolveTimelineClipKeyframes(gradedVideo, 3).opacity).toBe(0.2);
+  });
+
+  it('does not fall back to legacy endTime on clips', () => {
+    const legacyShapedClip = {
+      ...createMediaClip({ type: 'image', src: 'assets/a.png', startTime: 2, duration: 0 }),
+      duration: 0,
+      endTime: 10,
+    };
+
+    expect(getTimelineClipEndTime(legacyShapedClip)).toBeCloseTo(2.1, 3);
   });
 });

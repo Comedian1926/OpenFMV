@@ -10,7 +10,7 @@ const {
 } = require('../../shared/ipc-contract');
 
 const project: OpenFMVProject = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: 'project-1',
   title: 'Project',
   graphData: {
@@ -24,18 +24,47 @@ const project: OpenFMVProject = {
 };
 
 describe('OpenFMV IPC contract', () => {
-  it('generates bridge methods from the shared contract channels', async () => {
+  it('generates bridge methods from the shared contract channels without legacy CLI/BYOK channels', async () => {
     const invoke = vi.fn(async () => project);
     const bridge = createOpenFMVBridge(invoke);
 
     expect(openfmvBridgeMethods).toContain('saveProject');
+    expect(openfmvBridgeMethods).toContain('openProject');
+    expect(openfmvBridgeMethods).toContain('getMediaProvidersConfig');
+    expect(openfmvBridgeMethods).toContain('saveMediaProvidersConfig');
+    expect(openfmvBridgeMethods).toContain('testMediaProvider');
+    expect(openfmvBridgeMethods).not.toContain('detectAiAgents');
+    expect(openfmvBridgeMethods).not.toContain('testAiAgent');
+    expect(openfmvBridgeMethods).not.toContain('sendChatMessage');
+    expect(openfmvBridgeMethods).not.toContain('testByokProvider');
+
     await expect(bridge.saveProject(project)).resolves.toEqual(project);
     expect(invoke).toHaveBeenCalledWith('openfmv:save-project', project);
   });
 
-  it('rejects invalid filesystem-facing arguments before handlers run', () => {
+  it('rejects schemaVersion !== 2 and invalid filesystem-facing arguments before handlers run', () => {
     expect(() => validateIpcArgs('importAsset', [''])).toThrow(/Invalid OpenFMV IPC args/);
     expect(() => validateIpcArgs('saveProject', [{ ...project, title: '' }])).toThrow(/Invalid OpenFMV IPC args/);
+    expect(() => validateIpcArgs('saveProject', [{ ...project, schemaVersion: 1 }])).toThrow(/Invalid OpenFMV IPC args/);
+  });
+
+  it('validates openProject discriminated union results', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    const ipcMain = {
+      handle: (channel: string, handler: (...args: unknown[]) => unknown) => handlers.set(channel, handler),
+    };
+
+    registerIpcHandler(ipcMain, 'openProject', async () => ({ status: 'unsupported_version' }));
+    await expect(handlers.get('openfmv:open-project')?.({})).resolves.toEqual({ status: 'unsupported_version' });
+
+    registerIpcHandler(ipcMain, 'openProject', async () => ({ status: 'ok', project }));
+    await expect(handlers.get('openfmv:open-project')?.({})).resolves.toEqual({ status: 'ok', project });
+
+    registerIpcHandler(ipcMain, 'openProject', async () => ({ status: 'canceled' }));
+    await expect(handlers.get('openfmv:open-project')?.({})).resolves.toEqual({ status: 'canceled' });
+
+    registerIpcHandler(ipcMain, 'openProject', async () => ({ status: 'invalid_file', message: 'Corrupt JSON' }));
+    await expect(handlers.get('openfmv:open-project')?.({})).resolves.toEqual({ status: 'invalid_file', message: 'Corrupt JSON' });
   });
 
   it('validates registered handler arguments and return values', async () => {

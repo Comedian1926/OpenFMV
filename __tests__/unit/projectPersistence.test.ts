@@ -1,7 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import {
+  collectProjectAssetsFromGraph,
+  createProjectSnapshot,
+  defaultGraphData,
+  ensureGraphData,
+  importProjectJsonString,
+} from '@/app/_core/persistence';
+import {
+  createButtonClip,
+  createMediaClip,
+  createTimelineTrack,
+  parseOpenFMVProject,
+  UNSUPPORTED_PROJECT_VERSION_MESSAGE,
+  UnsupportedProjectVersionError,
+} from '@/app/_core/schema';
 import { AppEdge, AppNode, OpenFMVProject } from '@/app/_types';
-import { collectProjectAssetsFromGraph, createProjectSnapshot, defaultGraphData, ensureGraphData } from '@/app/_utils/projectPersistence';
 
 vi.stubGlobal('crypto', {
   randomUUID: vi.fn(() => 'generated-id'),
@@ -16,16 +30,17 @@ const storyNode: AppNode = {
     title: 'Story',
     bodyText: '',
     timeline: {
-      version: 2,
+      version: 3,
       duration: 24,
       bookmarks: [],
       tracks: [
-        {
+        createTimelineTrack('media', {
           id: 'media-track',
-          type: 'media',
           name: 'Media',
-          clips: [{ id: 'scene-clip', type: 'image', src: 'assets/scene.png', startTime: 0, duration: 4, enabled: true }],
-        },
+          clips: [
+            createMediaClip({ id: 'scene-clip', type: 'image', src: 'assets/scene.png', startTime: 0, duration: 4 }),
+          ],
+        }),
       ],
     },
   },
@@ -73,28 +88,25 @@ describe('projectPersistence', () => {
           data: {
             ...storyNode.data,
             timeline: {
-              version: 2,
+              version: 3,
               duration: 24,
               bookmarks: [],
               tracks: [
-                {
+                createTimelineTrack('interaction', {
                   id: 'interaction-track',
-                  type: 'interaction',
                   name: 'Interaction',
                   clips: [
-                    {
+                    createButtonClip({
                       id: 'choice',
-                      type: 'button',
                       startTime: 0,
                       duration: 4,
-                      enabled: true,
                       label: 'Choice',
                       rect: { x: 0.2, y: 0.2, width: 0.2, height: 0.1 },
                       pauseOnShow: false,
                       style: { backgroundImageSrc: 'assets/button-background.png' },
-                    },
+                    }),
                   ],
-                },
+                }),
               ],
             },
           },
@@ -119,19 +131,25 @@ describe('projectPersistence', () => {
           data: {
             ...storyNode.data,
             timeline: {
-              version: 2,
+              version: 3,
               duration: 24,
               bookmarks: [],
               tracks: [
-                {
+                createTimelineTrack('media', {
                   id: 'media-track',
-                  type: 'media',
                   name: 'Media',
                   clips: [
-                    { id: 'blob-clip', type: 'image', src: 'blob:http://localhost/1', startTime: 0, duration: 4, enabled: true },
-                    { id: 'data-clip', type: 'video', src: 'data:video/mp4;base64,AAAA', poster: 'https://example.com/poster.png', startTime: 4, duration: 4, enabled: true },
+                    createMediaClip({ id: 'blob-clip', type: 'image', src: 'blob:http://localhost/1', startTime: 0, duration: 4 }),
+                    createMediaClip({
+                      id: 'data-clip',
+                      type: 'video',
+                      src: 'data:video/mp4;base64,AAAA',
+                      poster: 'https://example.com/poster.png',
+                      startTime: 4,
+                      duration: 4,
+                    }),
                   ],
-                },
+                }),
               ],
             },
           },
@@ -142,16 +160,15 @@ describe('projectPersistence', () => {
           data: {
             ...storyNode.data,
             timeline: {
-              version: 2,
+              version: 3,
               duration: 24,
               bookmarks: [],
               tracks: [
-                {
+                createTimelineTrack('media', {
                   id: 'media-track',
-                  type: 'media',
                   name: 'Media',
-                  clips: [{ id: 'unknown-clip', type: 'image', src: 'scene.png', startTime: 0, duration: 4, enabled: true }],
-                },
+                  clips: [createMediaClip({ id: 'unknown-clip', type: 'image', src: 'scene.png', startTime: 0, duration: 4 })],
+                }),
               ],
             },
           },
@@ -163,9 +180,9 @@ describe('projectPersistence', () => {
     expect(assets).toEqual([]);
   });
 
-  it('creates a project snapshot with normalized graph, entry node, cover and existing assets', () => {
+  it('creates a v2 project snapshot with normalized graph, entry node, cover and existing assets', () => {
     const project: OpenFMVProject = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'project',
       title: 'Old',
       graphData: { nodes: [], edges: [] },
@@ -177,10 +194,29 @@ describe('projectPersistence', () => {
 
     const snapshot = createProjectSnapshot(project, 'Next', [storyNode], [], project.assets);
 
+    expect(snapshot.schemaVersion).toBe(2);
     expect(snapshot.title).toBe('Next');
     expect(snapshot.graphData.nodes).toEqual([storyNode]);
     expect(snapshot.assets).toEqual(project.assets);
     expect(snapshot.metadata.coverImage).toBe('assets/scene.png');
     expect(snapshot.metadata.entryNodeId).toBe('story');
+  });
+
+  it('rejects schemaVersion !== 2 with UnsupportedProjectVersionError', () => {
+    const legacy = {
+      schemaVersion: 1,
+      id: 'old-project',
+      title: 'Legacy',
+      graphData: { nodes: [], edges: [] },
+      assets: [],
+      metadata: {},
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    expect(() => parseOpenFMVProject(legacy)).toThrow(UnsupportedProjectVersionError);
+    expect(() => parseOpenFMVProject(legacy)).toThrow(UNSUPPORTED_PROJECT_VERSION_MESSAGE);
+    expect(() => importProjectJsonString(JSON.stringify(legacy))).toThrow(UnsupportedProjectVersionError);
+    expect(() => parseOpenFMVProject({ id: 'missing-version' })).toThrow(UnsupportedProjectVersionError);
   });
 });

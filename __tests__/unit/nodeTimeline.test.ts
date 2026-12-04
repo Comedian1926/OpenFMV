@@ -7,50 +7,52 @@ import {
   buildPreviewSnapTargets,
   buildTimelineSnapPoints,
   clampTimelineZoom,
+  createButtonClip,
+  createEmptyProject,
   createInteractionClip,
-  createTimelineKeyframeClipboardItems,
   createMediaClip,
+  createTimelineKeyframeClipboardItems,
   deleteTimelineClips,
   deleteTimelineClipsWithRipple,
   deleteTimelineTrack,
   duplicateTimelineClip,
   duplicateTimelineClips,
   ensureNodeTimeline,
-  findTimelineClip,
+  executeCommand,
   findTimelineBookmarkAtTime,
+  findTimelineClip,
   formatTimelineRulerLabel,
   freezeTimelineVideoClipAtTime,
   getAdjacentTimelineEditPoint,
-  getLinkedTimelineClipIds,
-  getInteractionTimelineClips,
   getFitTimelineZoom,
+  getInteractionTimelineClips,
+  getLinkedTimelineClipIds,
   getMediaTimelineClips,
   getNodeTimelineTrackHeight,
   getTimelineClipLabel,
+  getTimelineClipOutputHandleId,
   getTimelineEdgeScroll,
   getTimelineQteDisplayName,
   getTimelineRulerTicks,
   getTimelineSplitTargetClipIds,
   insertTimelineClip,
   linkTimelineClips,
+  moveLinkedTimelineClipsByDelta,
   moveTimelineClip,
   moveTimelineClipGroup,
   moveTimelineClipKeyframes,
   moveTimelineClipsByDelta,
-  moveLinkedTimelineClipsByDelta,
   pasteTimelineClip,
-  pasteTimelineClips,
   pasteTimelineClipKeyframes,
-  reorderTimelineTrack,
+  pasteTimelineClips,
   removeTimelineClipKeyframes,
+  reorderTimelineTrack,
   resolveTimelineClipKeyframes,
   selectTimelineClipIdsInRange,
+  setTimelineClipKeyframesInterpolation,
   setTimelineClipsEnabled,
   setTimelineClipsHidden,
   setTimelineClipsMuted,
-  setTimelineClipKeyframesInterpolation,
-  setTimelinePlayhead,
-  setTimelineZoom,
   snapOverlayRect,
   splitTimelineClip,
   splitTimelineClips,
@@ -63,13 +65,12 @@ import {
   trimTimelineClipGroup,
   trimTimelineClipWithRipple,
   unlinkTimelineClips,
-  upsertTimelineClipKeyframe,
   updateTimelineBookmark,
   updateTimelineClipRect,
   updateTimelineTrack,
-} from '@/app/_features/node-timeline';
+  upsertTimelineClipKeyframe,
+} from '@/app/_core';
 import { buildNodeEffects, compileNodeTimeline, createRuntime, getActiveTimelineClips, getActiveTimelineMediaClips, getTimelineClipRuntimeEndTime, getTimelineDuration } from '@/app/_utils/graphRuntime';
-import { getTimelineClipOutputHandleId } from '@/app/_utils/timelineOutputEdges';
 
 vi.stubGlobal('crypto', {
   randomUUID: vi.fn(() => `id-${Math.random().toString(36).slice(2)}`),
@@ -82,11 +83,11 @@ const node = (id: string, type: AppNode['type'], data: AppNode['data']): AppNode
   data,
 });
 
-describe('NodeTimeline v2', () => {
+describe('NodeTimeline v3', () => {
   it('normalizes empty node timelines to media and interaction tracks', () => {
     const timeline = ensureNodeTimeline();
 
-    expect(timeline.version).toBe(2);
+    expect(timeline.version).toBe(3);
     expect(timeline.tracks.map((track) => track.type)).toEqual(['media', 'interaction']);
     expect(timeline.duration).toBeGreaterThan(0);
     expect(timeline.bookmarks).toEqual([]);
@@ -95,7 +96,7 @@ describe('NodeTimeline v2', () => {
   it('creates normal button clips without QTE config by default', () => {
     const buttonClip = createInteractionClip('button', 1, 8);
 
-    expect(buttonClip.mode).toBeUndefined();
+    expect(buttonClip.mode).toBe('normal');
     expect(buttonClip.qte).toBeUndefined();
     expect(buttonClip.label).toBe('New choice');
     expect(buttonClip).not.toHaveProperty('action');
@@ -116,7 +117,7 @@ describe('NodeTimeline v2', () => {
 
   it('preserves hidden QTE cue label settings', () => {
     const timeline = ensureNodeTimeline({
-      version: 2,
+      version: 3,
       duration: 8,
       bookmarks: [],
       tracks: [
@@ -139,7 +140,7 @@ describe('NodeTimeline v2', () => {
           ],
         },
       ],
-    } as NodeTimeline);
+    } as unknown as NodeTimeline);
 
     const clip = getInteractionTimelineClips(timeline)[0];
     expect(clip?.qte?.showCueLabel).toBe(false);
@@ -147,7 +148,7 @@ describe('NodeTimeline v2', () => {
 
   it('normalizes QTE button clips while keeping old buttons compatible', () => {
     const timeline = ensureNodeTimeline({
-      version: 2,
+      version: 3,
       duration: 8,
       bookmarks: [],
       tracks: [
@@ -181,11 +182,11 @@ describe('NodeTimeline v2', () => {
           ],
         },
       ],
-    } as NodeTimeline);
+    } as unknown as NodeTimeline);
 
     const clips = getInteractionTimelineClips(timeline);
     expect(clips[0]?.id).toBe('old-button');
-    expect(clips[0]?.mode).toBeUndefined();
+    expect(clips[0]?.mode).toBe('normal');
     expect(clips[0]?.qte).toBeUndefined();
     expect(clips[1]).toMatchObject({
       id: 'space-qte',
@@ -197,7 +198,7 @@ describe('NodeTimeline v2', () => {
 
   it('normalizes button style fields without requiring legacy clips to define style', () => {
     const timeline = ensureNodeTimeline({
-      version: 2,
+      version: 3,
       duration: 8,
       bookmarks: [],
       tracks: [
@@ -243,7 +244,7 @@ describe('NodeTimeline v2', () => {
           ],
         },
       ],
-    } as NodeTimeline);
+    } as unknown as NodeTimeline);
 
     const [styledButton, oldButton] = getInteractionTimelineClips(timeline);
     expect(styledButton?.style).toEqual({
@@ -267,7 +268,7 @@ describe('NodeTimeline v2', () => {
     const buttonClip = createInteractionClip('button', 1, 8);
     const pauseButtonClip = { ...buttonClip, id: 'pause-button', pauseOnShow: true };
     const timeline = ensureNodeTimeline({
-      version: 2,
+      version: 3,
       duration: 8,
       bookmarks: [],
       tracks: [
@@ -278,7 +279,7 @@ describe('NodeTimeline v2', () => {
           clips: [buttonClip, pauseButtonClip],
         },
       ],
-    } as NodeTimeline);
+    } as unknown as NodeTimeline);
 
     const [optionalButton, pauseButton] = timeline.tracks.flatMap((track) => track.clips);
     expect(buttonClip.pauseOnShow).toBe(false);
@@ -289,7 +290,7 @@ describe('NodeTimeline v2', () => {
   it('drops legacy hidden interaction and timed action clip types', () => {
     const buttonClip = createInteractionClip('button', 1, 8);
     const timeline = {
-      version: 2,
+      version: 3,
       duration: 8,
       bookmarks: [],
       tracks: [
@@ -364,7 +365,6 @@ describe('NodeTimeline v2', () => {
     expect(timelineZoomToSlider(midpointZoom)).toBeCloseTo(0.5, 5);
     expect(timelineZoomToSlider(-100)).toBe(0);
     expect(timelineZoomToSlider(10_000)).toBe(1);
-    expect(setTimelineZoom(ensureNodeTimeline(), 10_000).zoom).toBe(maxZoom);
   });
 
   it('computes fit-to-view timeline zoom with clamping', () => {
@@ -560,14 +560,14 @@ describe('NodeTimeline v2', () => {
     const linearClip = findTimelineClip(timeline, clip.id)?.clip;
     if (!linearClip) throw new Error('Expected linear clip');
 
-    expect(linearClip.keyframes?.[0].interpolation).toBeUndefined();
+    expect(linearClip.keyframes?.[0].interpolation).toBe('linear');
     expect(resolveTimelineClipKeyframes(linearClip, 2).opacity).toBeCloseTo(0.5);
   });
 
-  it('normalizes OpenCut-style keyframe segment interpolation fields', () => {
+  it('ignores legacy segmentToNext fields and defaults keyframe interpolation to linear in v3', () => {
     const clip = createMediaClip({ type: 'video', src: 'assets/segment.mp4', startTime: 0, duration: 4 });
     const timeline = ensureNodeTimeline({
-      version: 2,
+      version: 3,
       duration: 4,
       bookmarks: [],
       tracks: [
@@ -590,8 +590,8 @@ describe('NodeTimeline v2', () => {
     const normalizedClip = findTimelineClip(timeline, clip.id)?.clip;
     if (!normalizedClip) throw new Error('Expected normalized clip');
 
-    expect(normalizedClip.keyframes?.[0]).toMatchObject({ interpolation: 'hold' });
-    expect(resolveTimelineClipKeyframes(normalizedClip, 2).opacity).toBe(0.1);
+    expect(normalizedClip.keyframes?.[0]).toMatchObject({ interpolation: 'linear' });
+    expect(resolveTimelineClipKeyframes(normalizedClip, 2).opacity).toBeCloseTo(0.5);
   });
 
   it('moves clip keyframes inside clip-local bounds', () => {
@@ -627,7 +627,7 @@ describe('NodeTimeline v2', () => {
     timeline = removeTimelineClipKeyframes({ timeline, clipId: clip.id, keyframeIds, valueAtTime: 5 });
     const staticClip = findTimelineClip(timeline, clip.id)?.clip;
 
-    expect(staticClip?.keyframes).toBeUndefined();
+    expect(staticClip?.keyframes).toEqual([]);
     expect(staticClip?.opacity).toBeCloseTo(0.5);
   });
 
@@ -663,7 +663,7 @@ describe('NodeTimeline v2', () => {
 
     expect(clipboardItems.slice(0, 2)).toEqual([
       { property: 'opacity', timeOffset: 0, value: 0.2, interpolation: 'hold' },
-      { property: 'x', timeOffset: 2, value: 0.45 },
+      { property: 'x', timeOffset: 2, value: 0.45, interpolation: 'linear' },
     ]);
     expect(pasted.keyframeIds).toHaveLength(2);
     expect(pastedClip?.keyframes).toMatchObject([
@@ -1438,15 +1438,12 @@ describe('NodeTimeline v2', () => {
     expect(clipRef?.track.locked).not.toBe(true);
   });
 
-  it('stores playhead time inside the node timeline within duration bounds', () => {
-    const timeline = ensureNodeTimeline({ duration: 8, playheadTime: 2 });
+  it('omits UI-only playheadTime and zoom fields from NodeTimeline v3', () => {
+    const timeline = ensureNodeTimeline({ duration: 8, playheadTime: 2, zoom: 64 } as unknown as Partial<NodeTimeline>);
 
-    expect(timeline.playheadTime).toBe(2);
-    expect(setTimelinePlayhead(timeline, 2)).toBe(timeline);
-    expect(setTimelinePlayhead(timeline, 12).playheadTime).toBe(8);
-    expect(setTimelinePlayhead(timeline, -1).playheadTime).toBe(0);
-    const zoomTimeline = setTimelineZoom(timeline, 64);
-    expect(setTimelineZoom(zoomTimeline, 64)).toBe(zoomTimeline);
+    expect(timeline.version).toBe(3);
+    expect(timeline).not.toHaveProperty('playheadTime');
+    expect(timeline).not.toHaveProperty('zoom');
   });
 
   it('toggles timeline bookmarks and exposes them as snap points', () => {
@@ -2320,5 +2317,90 @@ describe('NodeTimeline v2', () => {
     });
 
     expect(buildNodeEffects(story, [])).toContainEqual(expect.objectContaining({ type: 'playMedia', src: 'assets/muted.mp4', muted: true }));
+  });
+
+  it('prunes orphaned button output edges when removing a button or switching QTE to normal via executeCommand', () => {
+    let project = createEmptyProject('Command Test');
+    const addTarget = executeCommand(project, {
+      type: 'graph.addNode',
+      payload: { id: 'scene-win', nodeType: 'scene', title: 'Win', position: { x: 300, y: 0 } },
+    });
+    if (!addTarget.ok) throw new Error(addTarget.error);
+    project = addTarget.project;
+
+    const addFail = executeCommand(project, {
+      type: 'graph.addNode',
+      payload: { id: 'scene-fail', nodeType: 'scene', title: 'Fail', position: { x: 300, y: 200 } },
+    });
+    if (!addFail.ok) throw new Error(addFail.error);
+    project = addFail.project;
+
+    const qteButton = createButtonClip({ id: 'qte-btn', mode: 'qte', label: 'Dodge', startTime: 1, duration: 3 });
+    const addedClip = executeCommand(project, {
+      type: 'timeline.addClip',
+      payload: { nodeId: 'start-node', clip: qteButton },
+    });
+    if (!addedClip.ok) throw new Error(addedClip.error);
+    project = addedClip.project;
+
+    const connectClick = executeCommand(project, {
+      type: 'graph.connect',
+      payload: { source: 'start-node', target: 'scene-win', sourceHandle: getTimelineClipOutputHandleId('qte-btn', 'click') },
+    });
+    if (!connectClick.ok) throw new Error(connectClick.error);
+    project = connectClick.project;
+
+    const connectTimeout = executeCommand(project, {
+      type: 'graph.connect',
+      payload: { source: 'start-node', target: 'scene-fail', sourceHandle: getTimelineClipOutputHandleId('qte-btn', 'timeout') },
+    });
+    if (!connectTimeout.ok) throw new Error(connectTimeout.error);
+    project = connectTimeout.project;
+    expect(project.graphData.edges).toHaveLength(2);
+
+    const switchedToNormal = executeCommand(project, {
+      type: 'timeline.updateClip',
+      payload: { nodeId: 'start-node', clipId: 'qte-btn', patch: { mode: 'normal' } },
+    });
+    if (!switchedToNormal.ok) throw new Error(switchedToNormal.error);
+    project = switchedToNormal.project;
+    expect(project.graphData.edges.map((e) => e.sourceHandle)).toEqual([getTimelineClipOutputHandleId('qte-btn', 'click')]);
+
+    const removed = executeCommand(project, {
+      type: 'timeline.removeClips',
+      payload: { nodeId: 'start-node', clipIds: ['qte-btn'] },
+    });
+    if (!removed.ok) throw new Error(removed.error);
+    expect(removed.project.graphData.edges).toEqual([]);
+  });
+
+  it('rejects deleting default tracks and supports colorGrading updates via executeCommand', () => {
+    let project = createEmptyProject('Track Guard');
+    const clip = createMediaClip({ id: 'vid-1', type: 'video', src: 'assets/intro.mp4', startTime: 0, duration: 5 });
+    const added = executeCommand(project, { type: 'timeline.addClip', payload: { nodeId: 'start-node', clip } });
+    if (!added.ok) throw new Error(added.error);
+    project = added.project;
+
+    const blocked = executeCommand(project, {
+      type: 'timeline.removeTrack',
+      payload: { nodeId: 'start-node', trackId: 'media-track-main' },
+    });
+    expect(blocked.ok).toBe(false);
+
+    const graded = executeCommand(project, {
+      type: 'timeline.updateClip',
+      payload: {
+        nodeId: 'start-node',
+        clipId: 'vid-1',
+        patch: { colorGrading: { brightness: 0.15, contrast: 0.2, saturation: 0.1, temperature: 0, tint: 0, blur: 1 } },
+      },
+    });
+    if (!graded.ok) throw new Error(graded.error);
+    const startNode = graded.project.graphData.nodes[0];
+    expect(buildNodeEffects(startNode, [], 1)).toContainEqual(expect.objectContaining({
+      type: 'playMedia',
+      mediaType: 'video',
+      colorGrading: { brightness: 0.15, contrast: 0.2, saturation: 0.1, temperature: 0, tint: 0, blur: 1 },
+    }));
   });
 });

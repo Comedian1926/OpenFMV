@@ -58,7 +58,9 @@ export function resolveOutputTargetNodeId(node, edges, outputId) {
 }
 
 export function getTimelineTracks(node) {
-  return Array.isArray(node?.data?.timeline?.tracks) ? node.data.timeline.tracks : [];
+  return node?.data?.timeline?.version === 3 && Array.isArray(node.data.timeline.tracks)
+    ? node.data.timeline.tracks
+    : [];
 }
 
 export function getVisibleTimelineTracks(node) {
@@ -95,8 +97,7 @@ export function getTimelineClipEndTime(clip) {
   const startTime = Number(clip?.startTime) || 0;
   const duration = Number(clip?.duration);
   if (Number.isFinite(duration) && duration > 0) return startTime + duration;
-  const endTime = Number(clip?.endTime);
-  return Number.isFinite(endTime) && endTime > startTime ? endTime : startTime + 0.1;
+  return startTime + 0.1;
 }
 
 export function getTimelineMediaPlaybackRate(clip) {
@@ -162,6 +163,7 @@ function resolveTimelineKeyframedValue({ clip, property, timelineTime, fallback 
   if (!previous) return clampTimelineKeyframeValue(property, keyframes[0]?.value);
   if (!next) return clampTimelineKeyframeValue(property, keyframes[keyframes.length - 1]?.value);
   if (previous.id === next.id || Number(previous.time) === Number(next.time)) return clampTimelineKeyframeValue(property, previous.value);
+  if (previous.interpolation === 'hold') return clampTimelineKeyframeValue(property, previous.value);
   const progress = (localTime - Number(previous.time)) / (Number(next.time) - Number(previous.time));
   return clampTimelineKeyframeValue(property, Number(previous.value) + (Number(next.value) - Number(previous.value)) * progress);
 }
@@ -268,7 +270,7 @@ export function buildNodeEffects(node, edges, timelineTime = 0) {
   ];
 
   const compiledTimeline = compileNodeTimeline(node);
-  const hasNodeTimeline = Array.isArray(data.timeline?.tracks);
+  const hasNodeTimeline = data.timeline?.version === 3 && Array.isArray(data.timeline.tracks);
   const currentTimelineTime = clampRuntimeTimelineTime(timelineTime, compiledTimeline.duration);
   const shouldDeferRuntimeControls = hasNodeTimeline && compiledTimeline.duration > 0 && currentTimelineTime < compiledTimeline.duration;
   if (hasNodeTimeline && compiledTimeline.duration > 0) {
@@ -304,6 +306,7 @@ export function buildNodeEffects(node, edges, timelineTime = 0) {
         playbackRate: Number.isFinite(Number(timelineMediaClip.playbackRate)) ? Math.max(0.01, Math.min(5, Number(timelineMediaClip.playbackRate))) : undefined,
         preservePitch: timelineMediaClip.preservePitch !== false,
         freezeFrameTime: Number.isFinite(Number(timelineMediaClip.freezeFrameTime)) ? Math.max(0, Number(timelineMediaClip.freezeFrameTime)) : undefined,
+        ...(timelineMediaClip.colorGrading ? { colorGrading: timelineMediaClip.colorGrading } : {}),
       });
       return;
     }
@@ -319,6 +322,7 @@ export function buildNodeEffects(node, edges, timelineTime = 0) {
         fit: timelineMediaClip.fit,
         opacity: Number.isFinite(Number(timelineMediaClip.opacity)) ? Math.max(0, Math.min(1, Number(timelineMediaClip.opacity))) : undefined,
         rotation: Number.isFinite(Number(timelineMediaClip.rotation)) ? Number(timelineMediaClip.rotation) : undefined,
+        ...(timelineMediaClip.colorGrading ? { colorGrading: timelineMediaClip.colorGrading } : {}),
       });
       return;
     }

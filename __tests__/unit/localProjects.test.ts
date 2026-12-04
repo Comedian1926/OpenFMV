@@ -1,16 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { executeCommand } from '@/app/_core/commands';
+import {
+  deleteProject,
+  duplicateProject,
+  importAssetFile,
+  listProjects,
+  openProjectFromDiskOrFile,
+  PROJECTS_STORAGE_KEY,
+  saveProject,
+} from '@/app/_core/persistence';
+import { createMediaClip, createTimelineTrack, UNSUPPORTED_PROJECT_VERSION_MESSAGE } from '@/app/_core/schema';
 import { OpenFMVAsset, OpenFMVProject } from '@/app/_types';
-import { addAssetsToLocalProject, importAssetFromFile, removeAssetFromLocalProject, saveLocalProject } from '@/app/_utils/localProjects';
 
 vi.mock('@/app/_utils/browserAssets', () => ({
   saveBrowserAssetFile: vi.fn(async () => 'openfmv-idb://asset-2'),
 }));
 
-const PROJECTS_KEY = 'openfmv-local-projects';
-
 const project: OpenFMVProject = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: 'project-1',
   title: 'Project',
   graphData: {
@@ -48,7 +56,7 @@ const nextAsset: OpenFMVAsset = {
   importedAt: '2026-01-02T00:00:00.000Z',
 };
 
-describe('localProjects', () => {
+describe('localProjects persistence v2', () => {
   let storage: Record<string, string>;
 
   beforeEach(() => {
@@ -58,7 +66,7 @@ describe('localProjects', () => {
     });
 
     storage = {
-      [PROJECTS_KEY]: JSON.stringify([project]),
+      [PROJECTS_STORAGE_KEY]: JSON.stringify([project]),
     };
 
     const localStorageMock = {
@@ -88,20 +96,27 @@ describe('localProjects', () => {
     });
   });
 
-  it('adds editor imported assets to the current local project with de-duplication', async () => {
-    await addAssetsToLocalProject('project-1', [
-      { ...nextAsset, id: 'duplicate-id', path: 'file:///other/scene.png', relativePath: 'assets/scene.png' },
-      nextAsset,
-    ]);
+  it('adds assets via assets.add command with de-duplication and persists to v2 storage', async () => {
+    const result = executeCommand(project, {
+      type: 'assets.add',
+      payload: {
+        assets: [
+          { ...nextAsset, id: 'duplicate-id', path: 'file:///other/scene.png', relativePath: 'assets/scene.png' },
+          nextAsset,
+        ],
+      },
+    });
+    if (!result.ok) throw new Error(result.error);
 
-    const savedProjects = JSON.parse(storage[PROJECTS_KEY]) as OpenFMVProject[];
+    await saveProject(result.project);
+    const savedProjects = JSON.parse(storage[PROJECTS_STORAGE_KEY]) as OpenFMVProject[];
 
     expect(savedProjects[0].assets).toHaveLength(2);
     expect(savedProjects[0].assets.map((asset) => asset.id)).toEqual(['asset-1', 'asset-2']);
   });
 
-  it('does not duplicate assets copied from the same original source', async () => {
-    storage[PROJECTS_KEY] = JSON.stringify([{
+  it('does not duplicate assets copied from the same original source', () => {
+    const baseProject: OpenFMVProject = {
       ...project,
       assets: [
         {
@@ -112,24 +127,28 @@ describe('localProjects', () => {
           metadata: { originalPath: 'D:\\media\\clip.mp4', duration: 7.06 },
         },
       ],
-    }]);
+    };
 
-    await addAssetsToLocalProject('project-1', {
-      ...nextAsset,
-      id: 'asset-copy',
-      path: 'file:///D:/OpenFMV/assets/b.mp4',
-      relativePath: 'file:///D:/OpenFMV/assets/b.mp4',
-      metadata: { originalPath: 'D:/media/clip.mp4', duration: 7.06 },
+    const result = executeCommand(baseProject, {
+      type: 'assets.add',
+      payload: {
+        assets: {
+          ...nextAsset,
+          id: 'asset-copy',
+          path: 'file:///D:/OpenFMV/assets/b.mp4',
+          relativePath: 'file:///D:/OpenFMV/assets/b.mp4',
+          metadata: { originalPath: 'D:/media/clip.mp4', duration: 7.06 },
+        },
+      },
     });
+    if (!result.ok) throw new Error(result.error);
 
-    const savedProjects = JSON.parse(storage[PROJECTS_KEY]) as OpenFMVProject[];
-
-    expect(savedProjects[0].assets).toHaveLength(1);
-    expect(savedProjects[0].assets[0].id).toBe('asset-existing');
+    expect(result.project.assets).toHaveLength(1);
+    expect(result.project.assets[0].id).toBe('asset-existing');
   });
 
   it('removes an asset from the library without mutating graph timeline clips', async () => {
-    storage[PROJECTS_KEY] = JSON.stringify([{
+    const projectWithTimeline: OpenFMVProject = {
       ...project,
       graphData: {
         ...project.graphData,
@@ -139,42 +158,44 @@ describe('localProjects', () => {
             data: {
               ...project.graphData.nodes[0].data,
               timeline: {
-                version: 2,
+                version: 3,
                 duration: 6,
-                zoom: 64,
                 bookmarks: [],
                 tracks: [
-                  {
+                  createTimelineTrack('media', {
                     id: 'media-track-main',
-                    type: 'media',
-                    name: 'Media',
+                    mediaRole: 'main',
                     clips: [
-                      {
+                      createMediaClip({
                         id: 'clip-1',
                         type: 'image',
                         src: 'assets/scene.png',
                         assetId: 'asset-1',
                         startTime: 0,
                         duration: 6,
-                        enabled: true,
-                      },
+                      }),
                     ],
-                  },
+                  }),
                 ],
               },
             },
           },
         ],
       },
-    } satisfies OpenFMVProject]);
+    };
 
-    await removeAssetFromLocalProject('project-1', 'asset-1');
+    const removed = executeCommand(projectWithTimeline, {
+      type: 'assets.remove',
+      payload: { assetId: 'asset-1' },
+    });
+    if (!removed.ok) throw new Error(removed.error);
+    await saveProject(removed.project);
 
-    const savedProjects = JSON.parse(storage[PROJECTS_KEY]) as OpenFMVProject[];
-    const timeline = savedProjects[0].graphData.nodes[0].data.timeline as { tracks: Array<{ clips: Array<{ assetId?: string }> }> };
+    const savedProjects = JSON.parse(storage[PROJECTS_STORAGE_KEY]) as OpenFMVProject[];
+    const timeline = savedProjects[0].graphData.nodes[0].data.timeline;
 
     expect(savedProjects[0].assets).toEqual([]);
-    expect(timeline.tracks[0].clips[0].assetId).toBe('asset-1');
+    expect(timeline?.tracks[0].clips[0].type === 'image' ? timeline.tracks[0].clips[0].assetId : null).toBe('asset-1');
   });
 
   it('returns editor-resolved native project asset paths while storing raw project-relative paths', async () => {
@@ -202,17 +223,15 @@ describe('localProjects', () => {
             data: {
               ...project.graphData.nodes[0].data,
               timeline: {
-                version: 2,
+                version: 3,
                 duration: 6,
-                zoom: 64,
                 bookmarks: [],
                 tracks: [
-                  {
+                  createTimelineTrack('media', {
                     id: 'media-track-main',
-                    type: 'media',
-                    name: 'Media',
+                    mediaRole: 'main',
                     clips: [
-                      {
+                      createMediaClip({
                         id: 'clip-1',
                         type: 'video',
                         src: 'assets/videos/clip.mp4',
@@ -220,10 +239,9 @@ describe('localProjects', () => {
                         assetId: 'asset-2',
                         startTime: 0,
                         duration: 6,
-                        enabled: true,
-                      },
+                      }),
                     ],
-                  },
+                  }),
                 ],
               },
             },
@@ -239,19 +257,56 @@ describe('localProjects', () => {
       },
     });
 
-    const savedProject = await saveLocalProject(project);
-    const savedTimeline = savedProject.graphData.nodes[0].data.timeline as { tracks: Array<{ clips: Array<{ src: string; poster?: string }> }> };
-    const storedProjects = JSON.parse(storage[PROJECTS_KEY]) as OpenFMVProject[];
-    const storedTimeline = storedProjects[0].graphData.nodes[0].data.timeline as { tracks: Array<{ clips: Array<{ src: string; poster?: string }> }> };
+    const savedProject = await saveProject(project);
+    const savedTimeline = savedProject.graphData.nodes[0].data.timeline;
+    const storedProjects = JSON.parse(storage[PROJECTS_STORAGE_KEY]) as OpenFMVProject[];
+    const storedTimeline = storedProjects[0].graphData.nodes[0].data.timeline;
+    const savedClip = savedTimeline?.tracks[0].clips[0];
+    const storedClip = storedTimeline?.tracks[0].clips[0];
 
     expect(savedProject.assets[0].relativePath).toBe('file:///D:/OpenFMVProject/assets/videos/clip.mp4');
     expect(savedProject.assets[0].metadata?.poster).toBe('file:///D:/OpenFMVProject/assets/images/poster.jpg');
-    expect(savedTimeline.tracks[0].clips[0].src).toBe('file:///D:/OpenFMVProject/assets/videos/clip.mp4');
-    expect(savedTimeline.tracks[0].clips[0].poster).toBe('file:///D:/OpenFMVProject/assets/images/poster.jpg');
+    expect(savedClip?.type === 'video' ? savedClip.src : null).toBe('file:///D:/OpenFMVProject/assets/videos/clip.mp4');
+    expect(savedClip?.type === 'video' ? savedClip.poster : null).toBe('file:///D:/OpenFMVProject/assets/images/poster.jpg');
     expect(storedProjects[0].assets[0].relativePath).toBe('assets/videos/clip.mp4');
     expect(storedProjects[0].assets[0].metadata?.poster).toBe('assets/images/poster.jpg');
-    expect(storedTimeline.tracks[0].clips[0].src).toBe('assets/videos/clip.mp4');
-    expect(storedTimeline.tracks[0].clips[0].poster).toBe('assets/images/poster.jpg');
+    expect(storedClip?.type === 'video' ? storedClip.src : null).toBe('assets/videos/clip.mp4');
+    expect(storedClip?.type === 'video' ? storedClip.poster : null).toBe('assets/images/poster.jpg');
+  });
+
+  it('rejects v1 project files when opening from file input or Electron IPC', async () => {
+    const legacyFile = {
+      text: vi.fn(async () => JSON.stringify({ ...project, schemaVersion: 1 })),
+    } as unknown as File;
+
+    const fileResult = await openProjectFromDiskOrFile(legacyFile);
+    expect(fileResult).toEqual({
+      status: 'unsupported_version',
+      message: UNSUPPORTED_PROJECT_VERSION_MESSAGE,
+    });
+
+    Object.defineProperty(window, 'openfmv', {
+      configurable: true,
+      value: {
+        openProject: vi.fn(async () => ({ status: 'unsupported_version' })),
+      },
+    });
+
+    const ipcResult = await openProjectFromDiskOrFile();
+    expect(ipcResult).toEqual({
+      status: 'unsupported_version',
+      message: UNSUPPORTED_PROJECT_VERSION_MESSAGE,
+    });
+  });
+
+  it('duplicates and deletes projects in v2 storage', async () => {
+    const copy = await duplicateProject('project-1', 'Project Copy');
+    expect(copy?.title).toBe('Project Copy');
+    expect(copy?.id).toBe('asset-id');
+    expect(listProjects()).toHaveLength(2);
+
+    deleteProject('project-1');
+    expect(listProjects().map((item) => item.id)).toEqual(['asset-id']);
   });
 
   it('reads browser video metadata during asset import', async () => {
@@ -282,7 +337,7 @@ describe('localProjects', () => {
       return video as unknown as HTMLVideoElement;
     }) as typeof document.createElement);
 
-    const asset = await importAssetFromFile(new File([new Uint8Array([1, 2, 3])], 'clip.mp4', { type: 'video/mp4' }));
+    const asset = await importAssetFile(new File([new Uint8Array([1, 2, 3])], 'clip.mp4', { type: 'video/mp4' }));
 
     expect(asset).toMatchObject({
       id: 'asset-id',
