@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { CheckSquare2, Clock3, Copy, Download, Edit3, FileJson, FileText, Film, Grid2X2, Image as ImageIcon, Layout, Library, List, PackageOpen, Play, Plus, Search, Square, Trash2, Upload, X } from 'lucide-react';
+import { CheckSquare2, Clock3, Copy, Download, Edit3, FileJson, FileText, Film, Grid2X2, Image as ImageIcon, Layout, List, Music2, PackageOpen, Play, Plus, Search, Square, Trash2, Upload, X } from 'lucide-react';
 import BorderGlow from '@/app/_components/ui/BorderGlow';
 import LocalAboutPanel from '@/app/_components/local/LocalAboutPanel';
 import {
@@ -124,7 +124,7 @@ const formatFileSize = (value: unknown, unknownSize: string) => {
 const getAssetIcon = (type: OpenFMVAsset['type']) => {
   if (type === 'image') return ImageIcon;
   if (type === 'video') return Film;
-  if (type === 'audio') return Library;
+  if (type === 'audio') return Music2;
   return FileText;
 };
 
@@ -401,7 +401,7 @@ export default function LocalProjectsClient() {
                 }}
                 className={className}
               >
-                <Icon size={22} />
+                <Icon size={18} strokeWidth={1.75} />
                 <span>{t(`sidebar.${item.labelKey}`)}</span>
               </button>
             );
@@ -418,14 +418,14 @@ export default function LocalProjectsClient() {
                 <section className="flex min-h-[180px] items-end justify-between gap-5 rounded-openfmv-panel bg-[radial-gradient(circle_at_20%_105%,rgba(255,255,255,0.08),transparent_34%),radial-gradient(circle_at_74%_0%,rgba(255,255,255,0.06),transparent_40%),linear-gradient(135deg,rgba(255,255,255,0.055),rgba(255,255,255,0.025)_45%,rgba(0,0,0,0.18))] p-openfmv-workspace shadow-[0_24px_90px_rgba(0,0,0,0.22)]">
                   <div>
                     <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-openfmv-muted">
-                      <PackageOpen size={15} className="text-white/45" />
+                      <PackageOpen size={15} strokeWidth={1.75} className="text-white/45" />
                       {assetsT('eyebrow')}
                     </div>
                     <h1 className="mt-3 text-[32px] font-bold text-white">{t('assetLibraryTitle')}</h1>
                     <div className="mt-2 text-sm text-openfmv-muted">{t('assetLibrarySummary', { assets: filteredAssets.length, projects: projectTotal })}</div>
                   </div>
                   <button type="button" onClick={() => assetFileInputRef.current?.click()} disabled={!selectedProject || isImportingAssets} className="inline-flex h-openfmv-action items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.08] px-5 text-sm font-semibold text-white transition hover:bg-white/[0.12] disabled:cursor-not-allowed disabled:opacity-45">
-                    <Upload size={17} />
+                    <Upload size={16} strokeWidth={1.75} />
                     {isImportingAssets ? assetsT('importing') : assetsT('importAsset')}
                   </button>
                 </section>
@@ -448,7 +448,7 @@ export default function LocalProjectsClient() {
                         ))}
                       </select>
                       <div className="relative min-w-0 md:w-[360px]">
-                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-openfmv-muted" />
+                        <Search size={15} strokeWidth={1.75} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-openfmv-muted" />
                         <input value={assetQuery} onChange={(event) => setAssetQuery(event.target.value)} placeholder={t('searchAssetsOrProjects')} className="h-openfmv-control w-full rounded-openfmv-control border border-white/10 bg-white/[0.055] pl-10 pr-3 text-sm text-white outline-none placeholder:text-openfmv-muted" />
                       </div>
                     </div>
@@ -458,12 +458,12 @@ export default function LocalProjectsClient() {
                     <div className="mt-6 grid min-h-[360px] place-items-center rounded-openfmv-panel bg-white/[0.035]">
                       <div className="max-w-sm text-center">
                         <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-openfmv-card border border-white/12 bg-white/[0.08] text-openfmv-muted">
-                          <ImageIcon size={28} />
+                          <ImageIcon size={26} strokeWidth={1.75} />
                         </div>
                         <div className="text-lg font-semibold text-white">{assetsT('noAssetsYet')}</div>
                         <p className="mt-2 text-sm leading-7 text-openfmv-muted">{t('assetEmptyDescription')}</p>
                         <button type="button" onClick={() => assetFileInputRef.current?.click()} disabled={!selectedProject} className="mt-5 inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.08] px-5 text-sm font-semibold text-white transition hover:bg-white/[0.12] disabled:opacity-45">
-                          <Upload size={16} />
+                          <Upload size={15} strokeWidth={1.75} />
                           {assetsT('importAsset')}
                         </button>
                       </div>
@@ -483,13 +483,13 @@ export default function LocalProjectsClient() {
                               ) : asset.type === 'text' ? (
                                 <div className="h-full w-full p-4">
                                   <div className="mb-3 grid h-openfmv-editor w-openfmv-editor place-items-center rounded-openfmv-control border border-white/10 bg-white/[0.08] text-white/75">
-                                    <Icon size={20} />
+                                      <Icon size={18} strokeWidth={1.75} />
+                                    </div>
+                                    <p className="line-clamp-4 text-sm leading-6 text-openfmv-sub">{getTextPreview(asset) || assetsT('noTextPreview')}</p>
                                   </div>
-                                  <p className="line-clamp-4 text-sm leading-6 text-openfmv-sub">{getTextPreview(asset) || assetsT('noTextPreview')}</p>
-                                </div>
-                              ) : (
-                                <Icon size={30} className="text-white/75" />
-                              )}
+                                ) : (
+                                  <Icon size={28} strokeWidth={1.75} className="text-white/75" />
+                                )}
                             </Link>
                             <button
                               type="button"
@@ -497,12 +497,12 @@ export default function LocalProjectsClient() {
                               className="absolute right-2 top-2 z-20 flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool border border-white/10 bg-black/55 text-white/75 shadow-[0_12px_28px_rgba(0,0,0,0.28)] backdrop-blur-xl transition hover:border-red-400/45 hover:bg-red-500/15 hover:text-red-300"
                               title={assetsT('removeAsset')}
                             >
-                              <Trash2 size={14} />
+                              <Trash2 size={14} strokeWidth={1.75} />
                             </button>
                             <div className="mt-3 min-w-0">
                               <Link href={getAssetStudioHref(locale, project.id, asset.id)} className="block truncate text-sm font-semibold text-white transition hover:text-white/80">{asset.name}</Link>
                               <div className="mt-1 flex items-center gap-2 text-xs text-openfmv-muted">
-                                <Clock3 size={12} />
+                                <Clock3 size={12} strokeWidth={1.75} />
                                 <span suppressHydrationWarning>{formatAssetTime(asset.importedAt, locale, assetsT('justNow'))}</span>
                                 <span>·</span>
                                 <span className="truncate">{formatFileSize(asset.metadata?.size, assetsT('unknownSize'))}</span>
@@ -523,7 +523,7 @@ export default function LocalProjectsClient() {
                 <span className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.62),rgba(0,0,0,0.22)_50%,rgba(0,0,0,0.58)),radial-gradient(circle_at_50%_50%,rgba(0,0,0,0.12),rgba(0,0,0,0.52))] transition group-hover:opacity-80" />
                 <span className="relative flex items-center gap-4 text-[28px] font-semibold">
                   <span className="grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool bg-white/85 text-[#1b1b1b] shadow-[0_0_22px_rgba(103,232,249,0.22),0_8px_24px_rgba(0,0,0,0.22)]">
-                    <Plus size={22} />
+                    <Plus size={20} strokeWidth={1.75} />
                   </span>
                   {t('startCreating')}
                 </span>
@@ -552,16 +552,16 @@ export default function LocalProjectsClient() {
               {projectNotice && (
                 <div
                   role="alert"
-                  className="mb-5 flex items-center justify-between gap-3 rounded-openfmv-control border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+                  className="mb-5 flex items-center justify-between gap-3 rounded-openfmv-control border border-white/12 bg-white/[0.06] px-4 py-3 text-sm text-white/90"
                 >
                   <span>{projectNotice}</span>
                   <button
                     type="button"
                     onClick={() => setProjectNotice(null)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-openfmv-tool text-red-200/80 transition hover:bg-red-500/20 hover:text-white"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-openfmv-tool text-openfmv-sub transition hover:bg-white/[0.08] hover:text-white"
                     aria-label={t('cancelSelection')}
                   >
-                    <X size={15} />
+                    <X size={15} strokeWidth={1.75} />
                   </button>
                 </div>
               )}
@@ -575,30 +575,30 @@ export default function LocalProjectsClient() {
                       {t('selectedProjects', { count: selectedProjectIds.length })}
                     </div>
                     <button type="button" onClick={toggleAllFilteredProjects} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                      {allFilteredProjectsSelected ? <CheckSquare2 size={16} /> : <Square size={16} />}
+                      {allFilteredProjectsSelected ? <CheckSquare2 size={15} strokeWidth={1.75} /> : <Square size={15} strokeWidth={1.75} />}
                       {allFilteredProjectsSelected ? t('clearVisibleSelection') : t('selectAllProjects')}
                     </button>
                     <button type="button" onClick={handleExportSelectedProjects} disabled={selectedProjectIds.length === 0} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-45">
-                      <Download size={16} />
+                      <Download size={15} strokeWidth={1.75} />
                       {t('exportSelectedProjects')}
                     </button>
                     <button type="button" onClick={handleDeleteSelectedProjects} disabled={selectedProjectIds.length === 0} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-red-400/20 bg-red-500/10 px-4 text-sm font-semibold text-red-200 transition hover:border-red-300/45 hover:bg-red-500/16 disabled:cursor-not-allowed disabled:opacity-45">
-                      <Trash2 size={16} />
+                      <Trash2 size={15} strokeWidth={1.75} />
                       {t('deleteSelectedProjects')}
                     </button>
                     <button type="button" onClick={clearProjectSelection} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                      <X size={16} />
+                      <X size={15} strokeWidth={1.75} />
                       {t('cancelSelection')}
                     </button>
                   </div>
                 ) : projects.length > 0 && (
                   <div className="flex w-full flex-wrap items-center gap-3 lg:w-auto lg:justify-end">
                     <button type="button" onClick={() => void handleOpenProject()} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                      <FileJson size={15} />
+                      <FileJson size={15} strokeWidth={1.75} />
                       {t('importProject')}
                     </button>
                     <button type="button" onClick={() => setIsProjectSelectionMode(true)} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                      <CheckSquare2 size={16} />
+                      <CheckSquare2 size={15} strokeWidth={1.75} />
                       {t('selectProjects')}
                     </button>
                     <div className="hidden overflow-hidden rounded-openfmv-control border border-white/10 bg-white/[0.06] lg:flex">
@@ -607,16 +607,16 @@ export default function LocalProjectsClient() {
                     </div>
                     <div className="hidden items-center gap-1 rounded-openfmv-control border border-white/10 bg-white/[0.05] p-1 xl:flex">
                       <button onClick={() => searchInputRef.current?.focus()} className="flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool text-openfmv-muted transition hover:bg-white/[0.08] hover:text-white" title={t('search')}>
-                        <Search size={16} />
+                        <Search size={15} strokeWidth={1.75} />
                       </button>
                       <button onClick={() => setViewMode('grid')} className={`flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool transition ${viewMode === 'grid' ? 'bg-white/[0.12] text-white' : 'text-openfmv-muted hover:bg-white/[0.08] hover:text-white'}`} title={assetsT('gridView')}>
-                        <Grid2X2 size={16} />
+                        <Grid2X2 size={15} strokeWidth={1.75} />
                       </button>
                       <button onClick={() => setViewMode('list')} className={`flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool transition ${viewMode === 'list' ? 'bg-white/[0.12] text-white' : 'text-openfmv-muted hover:bg-white/[0.08] hover:text-white'}`} title={assetsT('listView')}>
-                        <List size={16} />
+                        <List size={15} strokeWidth={1.75} />
                       </button>
                       <button onClick={() => setSortMode(sortMode === 'recent' ? 'oldest' : 'recent')} className="flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool text-openfmv-muted transition hover:bg-white/[0.08] hover:text-white" title={sortMode === 'recent' ? t('recentFirst') : t('oldestFirst')}>
-                        <Clock3 size={16} />
+                        <Clock3 size={15} strokeWidth={1.75} />
                       </button>
                     </div>
                   </div>
@@ -627,17 +627,17 @@ export default function LocalProjectsClient() {
                 <div className="grid min-h-[280px] place-items-center rounded-openfmv-panel bg-white/[0.035] px-6 py-10 backdrop-blur-3xl">
                   <div className="max-w-xl text-center">
                     <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-openfmv-panel border border-white/12 bg-white/[0.08] text-openfmv-muted">
-                      <Layout size={32} />
+                      <Layout size={28} strokeWidth={1.75} />
                     </div>
                     <div className="text-xl font-semibold text-white">{t('noDrafts')}</div>
                     <p className="mt-3 text-sm leading-7 text-openfmv-muted">{t('noDraftsDescription')}</p>
                     <div className="mt-6 flex justify-center gap-3">
                       <button onClick={() => void handleCreate()} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.08] px-5 text-sm font-semibold text-white transition hover:bg-white/[0.12]">
-                        <Plus size={16} />
+                        <Plus size={15} strokeWidth={1.75} />
                         {t('newStory')}
                       </button>
                       <button onClick={() => void handleOpenProject()} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-5 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                        <FileJson size={15} />
+                        <FileJson size={15} strokeWidth={1.75} />
                         {t('importProject')}
                       </button>
                     </div>
@@ -672,25 +672,25 @@ export default function LocalProjectsClient() {
                           </BorderGlow>
                         </Link>
                         <button type="button" onClick={() => toggleProjectSelection(project.id)} aria-pressed={isSelected} className={`absolute left-3 top-3 z-30 flex h-openfmv-editor w-openfmv-editor items-center justify-center rounded-openfmv-control border border-white/15 bg-black/55 text-white shadow-[0_14px_34px_rgba(0,0,0,0.34)] backdrop-blur-3xl transition hover:border-sky-200/60 hover:text-sky-100 ${isProjectSelectionMode || isSelected ? 'opacity-100' : 'pointer-events-none opacity-0'}`} title={isSelected ? t('deselectProject') : t('selectProject')}>
-                          {isSelected ? <CheckSquare2 size={17} className="text-sky-200" /> : <Square size={17} />}
+                          {isSelected ? <CheckSquare2 size={16} strokeWidth={1.75} className="text-sky-200" /> : <Square size={16} strokeWidth={1.75} />}
                         </button>
                         {!isProjectSelectionMode && (
                           <>
                             <Link href={getEditorHref(locale, project.id)} className="absolute left-1/2 top-[90px] z-20 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-openfmv-pill border border-white/20 bg-black/45 text-white opacity-0 shadow-[0_16px_42px_rgba(0,0,0,0.36)] backdrop-blur-3xl transition hover:scale-105 hover:bg-white/15 group-hover:opacity-100" title={t('openBlueprint')}>
-                              <Play size={22} fill="currentColor" className="ml-0.5" />
+                              <Play size={20} strokeWidth={1.75} fill="currentColor" className="ml-0.5" />
                             </Link>
                             <div className="absolute left-7 right-7 top-1 z-20 flex items-center justify-between opacity-0 transition group-hover:opacity-100">
                               <button onClick={() => void handleRename(project)} className="flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool bg-black/35 text-openfmv-sub backdrop-blur-3xl hover:text-white" title={t('rename')}>
-                                <Edit3 size={14} />
+                                <Edit3 size={14} strokeWidth={1.75} />
                               </button>
                               <button onClick={() => void handleDuplicate(project)} className="flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool bg-black/35 text-openfmv-sub backdrop-blur-3xl hover:text-white" title={t('duplicate')}>
-                                <Copy size={14} />
+                                <Copy size={14} strokeWidth={1.75} />
                               </button>
                               <button onClick={() => exportProjectJson(project)} className="flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool bg-black/35 text-openfmv-sub backdrop-blur-3xl hover:text-white" title={t('exportBackup')}>
-                                <Download size={14} />
+                                <Download size={14} strokeWidth={1.75} />
                               </button>
                               <button onClick={() => handleDelete(project.id, project.title)} className="flex h-openfmv-tool w-openfmv-tool items-center justify-center rounded-openfmv-tool bg-black/35 text-openfmv-sub backdrop-blur-3xl hover:text-red-300" title={t('deleteProject')}>
-                                <Trash2 size={14} />
+                                <Trash2 size={14} strokeWidth={1.75} />
                               </button>
                             </div>
                           </>
@@ -698,7 +698,7 @@ export default function LocalProjectsClient() {
                         <div className="mt-3 min-w-0">
                           <div className="truncate text-base font-semibold text-white">{project.title}</div>
                           <div className="mt-1 flex items-center gap-1 text-xs text-openfmv-muted">
-                            <Clock3 size={12} />
+                            <Clock3 size={12} strokeWidth={1.75} />
                             <span suppressHydrationWarning>{formatProjectTime(project.updatedAt, locale, assetsT('justNow'))}</span>
                           </div>
                           <div className="mt-1 truncate text-xs text-openfmv-muted">{t('projectCardStats', { nodes: stats.nodes, assets: stats.assets })}</div>
@@ -717,7 +717,7 @@ export default function LocalProjectsClient() {
                       <article key={project.id} className={`group flex items-center gap-4 p-4 transition ${isSelected ? 'bg-sky-400/10' : ''}`}>
                         {(isProjectSelectionMode || isSelected) && (
                           <button type="button" onClick={() => toggleProjectSelection(project.id)} aria-pressed={isSelected} className="flex h-openfmv-editor w-openfmv-editor shrink-0 items-center justify-center rounded-openfmv-control border border-white/12 bg-white/[0.055] text-openfmv-sub transition hover:border-sky-200/55 hover:text-sky-100" title={isSelected ? t('deselectProject') : t('selectProject')}>
-                            {isSelected ? <CheckSquare2 size={17} className="text-sky-200" /> : <Square size={17} />}
+                            {isSelected ? <CheckSquare2 size={16} strokeWidth={1.75} className="text-sky-200" /> : <Square size={16} strokeWidth={1.75} />}
                           </button>
                         )}
                         <Link
@@ -729,7 +729,7 @@ export default function LocalProjectsClient() {
                           }}
                           className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-openfmv-card border bg-[radial-gradient(circle_at_30%_16%,rgba(255,255,255,0.11),transparent_32%),linear-gradient(135deg,rgba(255,255,255,0.10),rgba(255,255,255,0.035))] text-white/75 transition group-hover:border-white/25 ${isSelected ? 'border-sky-300/65' : 'border-white/10'}`}
                         >
-                          {cover ? <img src={cover} alt={project.title} className="h-full w-full rounded-openfmv-card object-cover" /> : <Layout size={24} />}
+                          {cover ? <img src={cover} alt={project.title} className="h-full w-full rounded-openfmv-card object-cover" /> : <Layout size={22} strokeWidth={1.75} />}
                         </Link>
                         <div className="min-w-0 flex-1">
                           <Link
@@ -752,28 +752,28 @@ export default function LocalProjectsClient() {
                         </div>
                         {!isProjectSelectionMode && <div className="flex shrink-0 items-center gap-2">
                           <Link href={getEditorHref(locale, project.id)} className="inline-flex h-openfmv-editor items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                            <Layout size={14} />
+                            <Layout size={14} strokeWidth={1.75} />
                             {t('openBlueprint')}
                           </Link>
                           <Link href={getNodesHref(locale, project.id)} className="inline-flex h-openfmv-editor items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                            <Film size={14} />
+                            <Film size={14} strokeWidth={1.75} />
                             {t('openNodeTimeline')}
                           </Link>
                           <Link href={getPlayHref(locale, project.id)} className="inline-flex h-openfmv-editor items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
-                            <Play size={14} />
+                            <Play size={14} strokeWidth={1.75} />
                             {t('preview')}
                           </Link>
                           <button onClick={() => void handleRename(project)} className="flex h-openfmv-editor w-openfmv-editor items-center justify-center rounded-openfmv-control border border-white/10 bg-white/[0.06] text-openfmv-sub transition hover:border-white/25 hover:text-white" title={t('rename')}>
-                            <Edit3 size={14} />
+                            <Edit3 size={14} strokeWidth={1.75} />
                           </button>
                           <button onClick={() => void handleDuplicate(project)} className="flex h-openfmv-editor w-openfmv-editor items-center justify-center rounded-openfmv-control border border-white/10 bg-white/[0.06] text-openfmv-sub transition hover:border-white/25 hover:text-white" title={t('duplicate')}>
-                            <Copy size={14} />
+                            <Copy size={14} strokeWidth={1.75} />
                           </button>
                           <button onClick={() => exportProjectJson(project)} className="flex h-openfmv-editor w-openfmv-editor items-center justify-center rounded-openfmv-control border border-white/10 bg-white/[0.06] text-openfmv-sub transition hover:border-white/25 hover:text-white" title={t('exportBackup')}>
-                            <Download size={14} />
+                            <Download size={14} strokeWidth={1.75} />
                           </button>
                           <button onClick={() => handleDelete(project.id, project.title)} className="flex h-openfmv-editor w-openfmv-editor items-center justify-center rounded-openfmv-control border border-white/10 bg-white/[0.06] text-openfmv-sub transition hover:border-red-400/45 hover:text-red-300" title={t('deleteProject')}>
-                            <Trash2 size={14} />
+                            <Trash2 size={14} strokeWidth={1.75} />
                           </button>
                         </div>}
                       </article>

@@ -127,11 +127,21 @@ describe('Step 6 End-to-End: EditorAiPanel + Loopback MCP Server + ScriptedAgent
     vi.restoreAllMocks();
   });
 
-  it('disables TopBar AI toggle when no project is open and enables it once a project loads', async () => {
+  it('omits TopBar AI toggle when onToggleAiPanel is not passed, and gates it by open project when provided', async () => {
     await act(async () => {
       root.render(
         <NextIntlClientProvider locale="zh-CN" messages={zhMessages}>
           <TopBar />
+        </NextIntlClientProvider>
+      );
+    });
+
+    expect(container.querySelector('[data-testid="topbar-ai-toggle"]')).toBeNull();
+
+    await act(async () => {
+      root.render(
+        <NextIntlClientProvider locale="zh-CN" messages={zhMessages}>
+          <TopBar isAiPanelOpen={false} onToggleAiPanel={() => {}} />
         </NextIntlClientProvider>
       );
     });

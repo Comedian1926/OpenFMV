@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import {
   Check,
   ChevronDown,
+  Clapperboard,
   Clock3,
   Download,
   Film,
@@ -189,7 +190,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
     : isProjectSaving
       ? { label: t('saving'), icon: Loader2, className: 'text-sky-200', spin: true }
       : dirty
-        ? { label: t('autoSaving'), icon: Clock3, className: 'text-orange-200', spin: false }
+        ? { label: t('autoSaving'), icon: Clock3, className: 'text-cyan-200', spin: false }
         : { label: t('autoSaved'), icon: Check, className: 'text-emerald-200', spin: false };
   const SaveStatusIcon = saveStatus.icon;
 
@@ -259,9 +260,11 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
   return (
     <Header position="absolute" className="h-14 border-b border-white/[0.06] bg-black/24 px-3 shadow-[0_16px_44px_rgba(0,0,0,0.24)]">
       <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+        <div className="pointer-events-auto flex min-w-0 items-center">
           <div className="flex h-openfmv-control min-w-0 items-center gap-2 rounded-openfmv-pill border border-white/10 bg-white/[0.075] px-3 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl">
-            <div className="h-6 w-6 shrink-0 rounded-openfmv-pill bg-[radial-gradient(circle_at_30%_24%,#fff7ad,transparent_31%),radial-gradient(circle_at_66%_25%,#7dd3fc,transparent_34%),radial-gradient(circle_at_42%_70%,#c084fc,transparent_38%),linear-gradient(135deg,#f97316,#14b8a6)] shadow-[0_0_16px_rgba(125,211,252,0.18)]" />
+            <div className="grid h-6 w-6 shrink-0 place-items-center rounded-[7px] border border-cyan-400/25 bg-cyan-400/10 text-[#00d4e8]">
+              <Clapperboard size={13} strokeWidth={1.75} />
+            </div>
             <Input
               type="text"
               value={draftTitle}
@@ -272,29 +275,29 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
             />
             <div className="h-5 w-px shrink-0 bg-white/10" />
             <div className="flex h-openfmv-tool w-openfmv-tool shrink-0 items-center justify-center rounded-openfmv-tool bg-black/20" title={lastSaved ? t('lastSaved', { time: lastSaved.toLocaleTimeString() }) : t('autoSaveEnabled')} suppressHydrationWarning>
-              <SaveStatusIcon size={14} className={`${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
+              <SaveStatusIcon size={14} strokeWidth={1.75} className={`${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
             </div>
+            {readOnlyByAi && (
+              <div
+                role="status"
+                data-testid="ai-readonly-badge"
+                title={chatT('aiReplying')}
+                className="flex h-openfmv-tool w-openfmv-tool shrink-0 items-center justify-center rounded-openfmv-tool border border-cyan-400/25 bg-cyan-400/10 text-cyan-100"
+              >
+                <Lock size={13} strokeWidth={1.75} />
+                <span className="sr-only">{chatT('aiReplying')}</span>
+              </div>
+            )}
           </div>
-
-          {readOnlyByAi && (
-            <div
-              role="status"
-              data-testid="ai-readonly-badge"
-              className="inline-flex h-openfmv-control shrink-0 items-center gap-1.5 rounded-openfmv-pill border border-amber-300/30 bg-amber-400/15 px-3 text-xs font-semibold text-amber-100 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl"
-            >
-              <Lock size={12} className="shrink-0 text-amber-200" />
-              <span className="hidden md:inline">{chatT('aiReplying')}</span>
-            </div>
-          )}
         </div>
 
         <nav className="pointer-events-auto flex h-openfmv-control items-center gap-1 rounded-openfmv-pill border border-white/10 bg-white/[0.075] p-1 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl">
           <Link href={blueprintHref} onClick={flushProjectSession} className={`inline-flex h-openfmv-tool min-w-[94px] items-center justify-center gap-1.5 rounded-openfmv-pill px-3 text-xs font-bold transition ${isNodeMode ? 'text-openfmv-sub hover:bg-white/[0.08] hover:text-white' : 'bg-white/[0.18] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'}`} title={t('blueprintMode')}>
-            <GitBranch size={13} />
+            <GitBranch size={14} strokeWidth={1.75} />
             <span className="hidden sm:inline">{t('blueprintMode')}</span>
           </Link>
           <Link href={nodesHref} onClick={flushProjectSession} className={`inline-flex h-openfmv-tool min-w-[88px] items-center justify-center gap-1.5 rounded-openfmv-pill px-3 text-xs font-bold transition ${isNodeMode ? 'bg-white/[0.18] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]' : 'text-openfmv-sub hover:bg-white/[0.08] hover:text-white'}`} title={t('nodeMode')}>
-            <Film size={13} />
+            <Film size={14} strokeWidth={1.75} />
             <span className="hidden sm:inline">{t('nodeMode')}</span>
           </Link>
         </nav>
@@ -312,7 +315,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
               aria-label={timelineToolbarT('undo')}
               data-testid="topbar-undo"
             >
-              <Undo2 size={15} />
+              <Undo2 size={15} strokeWidth={1.75} />
             </Button>
 
             <Button
@@ -326,33 +329,35 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
               aria-label={timelineToolbarT('redo')}
               data-testid="topbar-redo"
             >
-              <Redo2 size={15} />
+              <Redo2 size={15} strokeWidth={1.75} />
             </Button>
 
-            <Button
-              type="button"
-              onClick={() => onToggleAiPanel?.()}
-              disabled={!project}
-              variant="outline"
-              size="pill"
-              aria-pressed={isAiPanelOpen}
-              data-testid="topbar-ai-toggle"
-              title={aiT('togglePanel')}
-              className={`h-openfmv-tool border-0 px-2.5 text-xs font-bold shadow-none transition disabled:opacity-35 ${
-                isAiPanelOpen
-                  ? 'bg-openfmv-accent/25 text-openfmv-accent hover:bg-openfmv-accent/30'
-                  : 'bg-transparent text-openfmv-sub hover:bg-white/[0.10] hover:text-white'
-              }`}
-            >
-              <Sparkles size={13} />
-              <span className="hidden sm:inline">{aiT('togglePanel')}</span>
-            </Button>
+            {onToggleAiPanel && (
+              <Button
+                type="button"
+                onClick={() => onToggleAiPanel()}
+                disabled={!project}
+                variant="outline"
+                size="pill"
+                aria-pressed={isAiPanelOpen}
+                data-testid="topbar-ai-toggle"
+                title={aiT('togglePanel')}
+                className={`h-openfmv-tool border-0 px-2.5 text-xs font-bold shadow-none transition disabled:opacity-35 ${
+                  isAiPanelOpen
+                    ? 'bg-white/[0.17] text-white'
+                    : 'bg-transparent text-openfmv-sub hover:bg-white/[0.10] hover:text-white'
+                }`}
+              >
+                <Sparkles size={14} strokeWidth={1.75} className="text-[#00d4e8]" />
+                <span className="hidden sm:inline">{aiT('togglePanel')}</span>
+              </Button>
+            )}
 
             <div className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
 
             <div className="relative" ref={settingsRef}>
               <Button onClick={() => setIsSettingsOpen((value) => !value)} variant="icon" size="compactIcon" className={`border-0 bg-transparent shadow-none ${isSettingsOpen ? 'text-openfmv-accent' : 'text-openfmv-sub'}`} title={t('settings')}>
-                <Settings2 size={15} />
+                <Settings2 size={15} strokeWidth={1.75} />
               </Button>
 
               {isSettingsOpen && (
@@ -361,7 +366,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
                     <button type="button" role="switch" aria-checked={autoSaveEnabled} onClick={handleToggleAutoSave} className="flex h-openfmv-editor w-full items-center justify-between gap-3 rounded-openfmv-control border border-white/15 bg-white/[0.075] px-3 text-left transition hover:border-white/25 hover:bg-white/[0.10]" title={autoSaveEnabled ? t('pauseAutoSave') : t('enableAutoSave')}>
                       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-openfmv-text">
                         <span className="truncate">{t('autoSave')}</span>
-                        <SaveStatusIcon size={13} className={`shrink-0 ${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
+                        <SaveStatusIcon size={14} strokeWidth={1.75} className={`shrink-0 ${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
                       </span>
                       <span aria-hidden="true" className={`flex h-6 w-11 shrink-0 items-center rounded-openfmv-pill border p-0.5 transition ${autoSaveEnabled ? 'border-emerald-300/40 bg-emerald-400/25' : 'border-white/15 bg-white/[0.08]'}`}>
                         <span className={`h-5 w-5 rounded-openfmv-pill bg-white shadow-[0_3px_10px_rgba(0,0,0,0.35)] transition-transform ${autoSaveEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
@@ -387,7 +392,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
             </div>
 
             <Button onClick={handlePlay} size="pill" className="h-openfmv-tool bg-white/[0.16] px-3 text-xs font-bold text-white shadow-none hover:bg-white/[0.22]">
-              <Play size={13} fill="currentColor" />
+              <Play size={14} strokeWidth={1.75} fill="currentColor" />
               <span className="hidden sm:inline">{t('preview')}</span>
             </Button>
 
@@ -401,20 +406,20 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
                 aria-expanded={isExportMenuOpen}
                 className="h-openfmv-tool rounded-openfmv-control border-0 bg-transparent px-2.5 text-xs font-bold text-openfmv-sub shadow-none hover:bg-white/[0.10] hover:text-white"
               >
-                {isExporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                {isExporting ? <Loader2 size={14} strokeWidth={1.75} className="animate-spin" /> : <Download size={14} strokeWidth={1.75} />}
                 <span className="hidden sm:inline">{t('export')}</span>
-                <ChevronDown size={12} className={`transition-transform ${isExportMenuOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown size={13} strokeWidth={1.75} className={`transition-transform ${isExportMenuOpen ? 'rotate-180' : ''}`} />
               </Button>
 
               {isExportMenuOpen && (
                 <div role="menu" className="absolute right-0 top-full z-50 mt-3 w-64 overflow-hidden rounded-openfmv-panel border border-white/15 bg-[#15171c]/95 p-1.5 shadow-[0_24px_80px_rgba(0,0,0,0.56)] ring-1 ring-black/40 backdrop-blur-xl">
                   <button type="button" role="menuitem" onClick={() => void handleExport()} className="flex h-openfmv-control w-full items-center gap-2.5 rounded-openfmv-control px-2.5 text-left text-sm font-semibold text-openfmv-text transition hover:bg-white/[0.075] hover:text-white">
-                    <Globe2 size={15} />
+                    <Globe2 size={15} strokeWidth={1.75} />
                     <span className="min-w-0 flex-1 truncate">{t('exportWebPackage')}</span>
                   </button>
                   <div className="my-1 h-px bg-white/[0.08]" />
                   <button type="button" role="menuitem" disabled className="flex h-openfmv-control w-full cursor-not-allowed items-center gap-2.5 rounded-openfmv-control px-2.5 text-left text-sm font-semibold text-openfmv-muted opacity-55">
-                    <MonitorDown size={15} />
+                    <MonitorDown size={15} strokeWidth={1.75} />
                     <span className="min-w-0 flex-1 truncate">{t('exportExecutablePackage')}</span>
                     <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-normal text-openfmv-muted">{t('exportDisabled')}</span>
                   </button>

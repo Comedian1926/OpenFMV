@@ -8,9 +8,9 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
+  PanelTop,
   RotateCcw,
   Send,
-  Sparkles,
   Square,
   Wrench,
   X,
@@ -28,6 +28,13 @@ import {
 } from '@/app/_core/ai';
 import { useProjectStore } from '@/app/_core/store';
 
+export const PASEO_SETTINGS_STORAGE_KEY = 'openfmv-paseo-settings-v2';
+
+export interface PaseoSettings {
+  paseoUrl: string;
+  provider: string;
+}
+
 export interface EditorAiBridge {
   aiStartSession?: (options: AiSessionStartOptions) => Promise<AiSessionStatus>;
   aiSendMessage?: (text: string) => Promise<{ ok: boolean; error?: string }>;
@@ -42,6 +49,10 @@ export interface EditorAiBridge {
 export interface EditorAiPanelProps {
   isOpen: boolean;
   onClose: () => void;
+  variant?: 'drawer' | 'floating';
+  floating?: boolean;
+  onToggleFloating?: () => void;
+  allowSession?: boolean;
   bridge?: EditorAiBridge;
   backend?: 'paseo' | 'scripted';
 }
@@ -56,7 +67,9 @@ interface AiChatEntry {
   error?: string;
 }
 
-interface EditorAiPanelDrawerProps {
+interface EditorAiPanelViewProps {
+  variant: 'drawer' | 'floating';
+  floating: boolean;
   projectOpen: boolean;
   bridgeAvailable: boolean;
   sessionState: AiSessionState;
@@ -71,12 +84,30 @@ interface EditorAiPanelDrawerProps {
   onSend: () => void;
   onStop: () => void;
   onRevertTurn: () => void;
+  onToggleFloating?: () => void;
   onClose: () => void;
 }
 
 const createEntryId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
+const readStoredPaseoSettings = (): Partial<PaseoSettings> => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PASEO_SETTINGS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<PaseoSettings>;
+    return {
+      paseoUrl: typeof parsed.paseoUrl === 'string' ? parsed.paseoUrl.trim() : undefined,
+      provider: typeof parsed.provider === 'string' ? parsed.provider.trim() : undefined,
+    };
+  } catch {
+    return {};
+  }
+};
+
+const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
+  variant,
+  floating,
   projectOpen,
   bridgeAvailable,
   sessionState,
@@ -91,9 +122,11 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
   onSend,
   onStop,
   onRevertTurn,
+  onToggleFloating,
   onClose,
 }) => {
   const t = useTranslations('ai');
+  const chatT = useTranslations('chat');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -112,12 +145,26 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
         : t('statusIdle');
 
   const statusTone = sessionState === 'running'
-    ? 'border-amber-300/35 bg-amber-400/15 text-amber-100'
+    ? 'border-cyan-400/25 bg-cyan-400/12 text-cyan-100'
     : sessionState === 'ready'
-      ? 'border-emerald-300/30 bg-emerald-400/15 text-emerald-100'
+      ? 'border-emerald-300/25 bg-emerald-400/10 text-emerald-200/90'
       : sessionState === 'error'
-        ? 'border-rose-300/35 bg-rose-500/15 text-rose-100'
-        : 'border-white/15 bg-white/[0.06] text-openfmv-sub';
+        ? 'border-rose-400/25 bg-rose-500/10 text-rose-200/90'
+        : 'border-white/[0.08] bg-white/[0.045] text-white/[0.58]';
+
+  const statusDotTone = sessionState === 'running'
+    ? 'bg-[#00d4e8]'
+    : sessionState === 'ready'
+      ? 'bg-emerald-300'
+      : sessionState === 'error'
+        ? 'bg-rose-400'
+        : 'bg-white/35';
+
+  const suggestions = [
+    chatT('suggestionClarify'),
+    chatT('suggestionBranch'),
+    chatT('suggestionCapabilities'),
+  ];
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
@@ -126,46 +173,68 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
     }
   };
 
+  const containerClassName = variant === 'floating'
+    ? 'fixed bottom-4 right-4 top-[68px] z-40 flex w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[12px] border border-white/10 bg-[#111113] text-white shadow-[0_24px_80px_rgba(0,0,0,0.42)]'
+    : 'relative flex h-full w-full flex-col overflow-hidden bg-[#111113] text-white';
+
   return (
-    <aside
+    <section
       data-testid="editor-ai-panel"
       aria-label={t('panelTitle')}
-      className="fixed bottom-4 right-4 top-[68px] z-40 flex w-[380px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#101218]/95 text-openfmv-text shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
+      className={containerClassName}
     >
-      <header className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Sparkles size={15} className="shrink-0 text-openfmv-accent" />
-            <h2 className="truncate text-sm font-semibold text-white">{t('panelTitle')}</h2>
-            <span
-              data-testid="ai-session-status"
-              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusTone}`}
-            >
-              {statusLabel}
-            </span>
-          </div>
-          <p className="mt-0.5 text-[11px] text-openfmv-muted">{t('panelSubtitle')}</p>
+      <header
+        data-chat-drag-handle={variant === 'drawer' ? true : undefined}
+        className={`flex h-11 shrink-0 items-center justify-between border-b border-white/[0.08] px-3 ${
+          variant === 'drawer' && floating ? 'cursor-move' : ''
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            data-testid="ai-session-status"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusTone}`}
+          >
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${statusDotTone}`} />
+            <span>{statusLabel}</span>
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('close')}
-          title={t('close')}
-          data-testid="ai-panel-close"
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-openfmv-sub transition hover:bg-white/10 hover:text-white"
-        >
-          <X size={15} />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onToggleFloating && (
+            <button
+              type="button"
+              onClick={onToggleFloating}
+              data-testid="ai-panel-float-toggle"
+              className={`grid h-7 w-7 place-items-center rounded-[7px] transition hover:bg-white/[0.08] hover:text-white ${
+                floating ? 'bg-white/[0.08] text-white' : 'text-white/[0.62]'
+              }`}
+              title={floating ? chatT('dockWindow') : chatT('floatWindow')}
+              aria-label={floating ? chatT('dockWindow') : chatT('floatWindow')}
+            >
+              <PanelTop size={16} strokeWidth={1.75} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('close')}
+            title={t('close')}
+            data-testid="ai-panel-close"
+            className="grid h-7 w-7 place-items-center rounded-[7px] text-white/[0.62] transition hover:bg-white/[0.08] hover:text-white"
+          >
+            <X size={16} strokeWidth={1.75} />
+          </button>
+        </div>
       </header>
 
       {readOnlyByAi && (
         <div
           role="status"
           data-testid="ai-panel-readonly-banner"
-          className="flex items-center gap-2 border-b border-amber-300/25 bg-amber-400/15 px-4 py-2 text-xs font-medium text-amber-100"
+          className="flex items-center gap-2 border-b border-cyan-400/25 bg-cyan-400/12 px-4 py-2 text-xs font-medium text-cyan-100"
         >
-          <Lock size={13} className="shrink-0 text-amber-200" />
+          <Lock size={13} strokeWidth={1.75} className="shrink-0 text-[#00d4e8]" />
           <span>{t('readOnlyBanner')}</span>
         </div>
       )}
@@ -173,7 +242,7 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
       {!projectOpen && (
         <div
           data-testid="ai-panel-no-project"
-          className="border-b border-white/10 bg-white/[0.04] px-4 py-3 text-xs text-openfmv-muted"
+          className="border-b border-white/[0.08] bg-white/[0.035] px-4 py-2.5 text-xs text-openfmv-muted"
         >
           {t('openProjectRequired')}
         </div>
@@ -182,7 +251,7 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
       {projectOpen && !bridgeAvailable && (
         <div
           data-testid="ai-panel-desktop-required"
-          className="border-b border-white/10 bg-white/[0.04] px-4 py-3 text-xs text-openfmv-muted"
+          className="border-b border-white/[0.08] bg-white/[0.035] px-4 py-2.5 text-xs text-openfmv-muted"
         >
           {t('desktopRequired')}
         </div>
@@ -192,9 +261,9 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
         <div
           role="alert"
           data-testid="ai-panel-error"
-          className="flex items-start gap-2 border-b border-rose-400/25 bg-rose-500/15 px-4 py-2.5 text-xs text-rose-100"
+          className="flex items-start gap-2 border-b border-rose-400/20 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
         >
-          <AlertCircle size={14} className="mt-0.5 shrink-0 text-rose-300" />
+          <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-rose-300" />
           <span className="break-words">{error}</span>
         </div>
       )}
@@ -202,113 +271,109 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
       <div
         ref={scrollContainerRef}
         data-testid="ai-panel-messages"
-        className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3"
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
       >
         {entries.length === 0 ? (
-          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 text-xs leading-relaxed text-openfmv-muted">
-            {t('emptyState')}
+          <div className="flex h-full items-end pb-16">
+            <div className="w-full text-left">
+              <div className="text-[28px] font-bold leading-tight text-[#b8d3ff]">{chatT('hello')}</div>
+              <div className="mt-1 text-[24px] font-bold leading-tight text-white/[0.82]">{chatT('prompt')}</div>
+              <div className="mt-8 flex flex-col items-start gap-3">
+                {suggestions.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    disabled={!projectOpen || !bridgeAvailable || isRunning}
+                    onClick={() => onDraftChange(item)}
+                    className="rounded-full bg-white/[0.045] px-4 py-2 text-left text-sm font-semibold text-white/[0.52] transition hover:bg-white/[0.08] hover:text-white/[0.85] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         ) : (
-          entries.map((entry) => {
-            if (entry.kind === 'user') {
+          <div className="flex w-full flex-col gap-3">
+            {entries.map((entry) => {
+              if (entry.kind === 'user') {
+                return (
+                  <div key={entry.id} className="flex justify-end">
+                    <div className="max-w-[88%] whitespace-pre-wrap break-words rounded-[10px] border border-white/[0.08] bg-[#202124] px-3.5 py-2.5 text-sm leading-6 text-white/[0.92]">
+                      {entry.text}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (entry.kind === 'tool') {
+                const isToolRunning = entry.toolStatus === 'running';
+                const isToolFailed = entry.toolStatus === 'failed';
+                return (
+                  <div
+                    key={entry.id}
+                    data-testid="ai-tool-event"
+                    className={`flex items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-xs ${
+                      isToolFailed
+                        ? 'border-rose-400/25 bg-rose-500/10 text-rose-200'
+                        : isToolRunning
+                          ? 'border-cyan-400/25 bg-cyan-400/12 text-cyan-100'
+                          : 'border-white/[0.08] bg-white/[0.035] text-white/[0.72]'
+                    }`}
+                  >
+                    {isToolRunning ? (
+                      <Loader2 size={13} strokeWidth={1.75} className="shrink-0 animate-spin text-[#00d4e8]" />
+                    ) : isToolFailed ? (
+                      <AlertCircle size={13} strokeWidth={1.75} className="shrink-0 text-rose-300" />
+                    ) : (
+                      <CheckCircle2 size={13} strokeWidth={1.75} className="shrink-0 text-emerald-300/90" />
+                    )}
+                    <Wrench size={12} strokeWidth={1.75} className="shrink-0 opacity-65" />
+                    <span className="truncate font-mono text-[11px]">
+                      {isToolRunning
+                        ? t('toolRunning', { tool: entry.toolName || '' })
+                        : isToolFailed
+                          ? t('toolFailed', { tool: entry.toolName || '' })
+                          : t('toolCompleted', { tool: entry.toolName || '' })}
+                    </span>
+                  </div>
+                );
+              }
+
+              if (entry.kind === 'system') {
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-[8px] border border-white/[0.08] bg-white/[0.035] px-3 py-1.5 text-xs text-openfmv-sub"
+                  >
+                    {entry.text}
+                  </div>
+                );
+              }
+
               return (
-                <div key={entry.id} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-openfmv-accent/20 px-3 py-2 text-xs leading-relaxed text-white ring-1 ring-openfmv-accent/35">
+                <div key={entry.id} className="flex justify-start">
+                  <div className="w-full whitespace-pre-wrap break-words rounded-[10px] border border-transparent bg-transparent px-1 py-1 text-sm leading-6 text-white/[0.86]">
                     {entry.text}
                   </div>
                 </div>
               );
-            }
+            })}
 
-            if (entry.kind === 'tool') {
-              const isToolRunning = entry.toolStatus === 'running';
-              const isToolFailed = entry.toolStatus === 'failed';
-              return (
-                <div
-                  key={entry.id}
-                  data-testid="ai-tool-event"
-                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
-                    isToolFailed
-                      ? 'border-rose-400/30 bg-rose-500/10 text-rose-200'
-                      : isToolRunning
-                        ? 'border-amber-300/25 bg-amber-400/10 text-amber-100'
-                        : 'border-emerald-300/20 bg-emerald-400/10 text-emerald-100'
-                  }`}
-                >
-                  {isToolRunning ? (
-                    <Loader2 size={12} className="shrink-0 animate-spin" />
-                  ) : isToolFailed ? (
-                    <AlertCircle size={12} className="shrink-0" />
-                  ) : (
-                    <CheckCircle2 size={12} className="shrink-0" />
-                  )}
-                  <Wrench size={11} className="shrink-0 opacity-75" />
-                  <span className="truncate font-mono">
-                    {isToolRunning
-                      ? t('toolRunning', { tool: entry.toolName || '' })
-                      : isToolFailed
-                        ? t('toolFailed', { tool: entry.toolName || '' })
-                        : t('toolCompleted', { tool: entry.toolName || '' })}
-                  </span>
-                </div>
-              );
-            }
-
-            if (entry.kind === 'system') {
-              return (
-                <div
-                  key={entry.id}
-                  className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-openfmv-sub"
-                >
-                  {entry.text}
-                </div>
-              );
-            }
-
-            return (
-              <div key={entry.id} className="flex justify-start">
-                <div className="max-w-[92%] whitespace-pre-wrap rounded-2xl rounded-bl-sm border border-white/10 bg-white/[0.06] px-3 py-2 text-xs leading-relaxed text-openfmv-text">
-                  {entry.text}
+            {isRunning && (
+              <div className="flex justify-start">
+                <div className="inline-flex items-center gap-2 rounded-[10px] bg-transparent px-1 py-1.5 text-sm text-openfmv-sub">
+                  <Loader2 size={15} strokeWidth={1.75} className="animate-spin text-[#00d4e8]" />
+                  <span>{chatT('aiReplying')}</span>
                 </div>
               </div>
-            );
-          })
-        )}
-      </div>
-
-      <footer className="border-t border-white/10 bg-black/25 p-3">
-        {(hasAiCheckpoint || isRunning || sessionActive) && (
-          <div className="mb-2 flex items-center justify-between gap-2">
-            {hasAiCheckpoint ? (
-              <button
-                type="button"
-                data-testid="ai-revert-turn"
-                disabled={isRunning}
-                onClick={onRevertTurn}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/35 bg-amber-400/15 px-2.5 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <RotateCcw size={12} />
-                <span>{t('revertTurn')}</span>
-              </button>
-            ) : (
-              <span />
-            )}
-
-            {(isRunning || sessionActive) && (
-              <button
-                type="button"
-                data-testid="ai-stop-session"
-                onClick={onStop}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/35 bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/25"
-              >
-                <Square size={11} fill="currentColor" />
-                <span>{t('stop')}</span>
-              </button>
             )}
           </div>
         )}
+      </div>
 
-        <div className="flex items-end gap-2">
+      <footer className="shrink-0 border-t border-white/[0.08] bg-[#111113] p-3">
+        <div className="rounded-[12px] border border-white/10 bg-[#17181b] p-2">
           <textarea
             data-testid="ai-prompt-input"
             rows={2}
@@ -317,27 +382,62 @@ const EditorAiPanelDrawer: React.FC<EditorAiPanelDrawerProps> = ({
             onChange={(event) => onDraftChange(event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('inputPlaceholder')}
-            className="nodrag nowheel min-h-[52px] flex-1 resize-none rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs text-white placeholder:text-openfmv-muted focus:border-openfmv-accent/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            className="nodrag nowheel max-h-40 min-h-[56px] w-full resize-none bg-transparent px-2 pb-1 pt-2 text-sm leading-6 text-white outline-none placeholder:text-openfmv-muted disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <button
-            type="button"
-            data-testid="ai-send-button"
-            disabled={!projectOpen || !bridgeAvailable || isRunning || !draft.trim()}
-            onClick={onSend}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-openfmv-accent px-3 text-xs font-semibold text-black transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isRunning ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-            <span>{t('send')}</span>
-          </button>
+
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {hasAiCheckpoint && (
+                <button
+                  type="button"
+                  data-testid="ai-revert-turn"
+                  disabled={isRunning}
+                  onClick={onRevertTurn}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-[7px] border border-white/15 bg-white/[0.08] px-2.5 text-xs font-medium text-white transition hover:bg-white/[0.14] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <RotateCcw size={13} strokeWidth={1.75} />
+                  <span>{t('revertTurn')}</span>
+                </button>
+              )}
+
+              {(isRunning || sessionActive) && (
+                <button
+                  type="button"
+                  data-testid="ai-stop-session"
+                  onClick={onStop}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-[7px] border border-rose-400/25 bg-rose-500/12 px-2.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
+                >
+                  <Square size={10} strokeWidth={1.75} fill="currentColor" />
+                  <span>{t('stop')}</span>
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              data-testid="ai-send-button"
+              disabled={!projectOpen || !bridgeAvailable || isRunning || !draft.trim()}
+              onClick={onSend}
+              aria-label={t('send')}
+              title={t('send')}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-white/[0.10] bg-white/[0.08] text-white/[0.82] transition hover:bg-white/[0.13] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {isRunning ? <Loader2 size={15} strokeWidth={1.75} className="animate-spin" /> : <Send size={15} strokeWidth={1.75} />}
+            </button>
+          </div>
         </div>
       </footer>
-    </aside>
+    </section>
   );
 };
 
 export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
   isOpen,
   onClose,
+  variant = 'drawer',
+  floating = false,
+  onToggleFloating,
+  allowSession = true,
   bridge,
   backend,
 }) => {
@@ -362,9 +462,11 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
   const turnEmittedMessageRef = useRef(false);
   const bridgeRef = useRef<EditorAiBridge | undefined>(undefined);
 
-  const resolvedBridge: EditorAiBridge | undefined = bridge ?? (typeof window !== 'undefined' ? window.openfmv : undefined);
+  const resolvedBridge: EditorAiBridge | undefined =
+    bridge ?? (typeof window !== 'undefined' ? window.openfmv : undefined);
   bridgeRef.current = resolvedBridge;
   const bridgeAvailable = Boolean(resolvedBridge?.aiStartSession && resolvedBridge?.aiSendMessage);
+  const activeProjectOpen = Boolean(projectId) && allowSession;
 
   const stopActiveSession = useCallback(async () => {
     const activeBridge = bridgeRef.current;
@@ -386,7 +488,7 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!projectId) {
+    if (!activeProjectOpen) {
       if (sessionActiveRef.current || useProjectStore.getState().readOnlyByAi) {
         void stopActiveSession();
       }
@@ -396,10 +498,10 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
     if (sessionProjectIdRef.current && sessionProjectIdRef.current !== projectId) {
       void stopActiveSession();
     }
-  }, [projectId, stopActiveSession]);
+  }, [activeProjectOpen, projectId, stopActiveSession]);
 
   useEffect(() => {
-    if (!projectId || !resolvedBridge) return;
+    if (!activeProjectOpen || !projectId || !resolvedBridge) return;
 
     const unsubscribeTool = resolvedBridge.onAiToolRequest?.((request) => {
       return executeAiToolOnStore(request.toolName, request.args, useProjectStore);
@@ -534,7 +636,7 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
       unsubscribeTool?.();
       unsubscribeEvent?.();
     };
-  }, [projectId, resolvedBridge]);
+  }, [activeProjectOpen, projectId, resolvedBridge]);
 
   useEffect(() => {
     return () => {
@@ -551,7 +653,7 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
 
   const handleSend = useCallback(async () => {
     const trimmed = draft.trim();
-    if (!trimmed || !projectId || isRunning) return;
+    if (!trimmed || !activeProjectOpen || !projectId || isRunning) return;
 
     const activeBridge = bridgeRef.current;
     if (!activeBridge?.aiStartSession || !activeBridge?.aiSendMessage) {
@@ -569,9 +671,14 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
     try {
       if (!sessionActiveRef.current || sessionProjectIdRef.current !== projectId) {
         setSessionState('starting');
+        const storedPaseo = readStoredPaseoSettings();
         const status = await activeBridge.aiStartSession({
           projectId,
           projectTitle,
+          ...(storedPaseo.paseoUrl ? { paseoUrl: storedPaseo.paseoUrl } : {}),
+          ...(storedPaseo.provider && storedPaseo.provider !== 'auto'
+            ? { provider: storedPaseo.provider }
+            : {}),
           ...(backend ? { backend } : {}),
         });
         sessionActiveRef.current = status.active;
@@ -600,7 +707,7 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
       setIsRunning(false);
       useProjectStore.getState().setReadOnlyByAi(false);
     }
-  }, [backend, draft, isRunning, projectId, projectTitle]);
+  }, [activeProjectOpen, backend, draft, isRunning, projectId, projectTitle]);
 
   const handleRevertTurn = useCallback(() => {
     if (isRunning) return;
@@ -616,8 +723,10 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
   }
 
   return (
-    <EditorAiPanelDrawer
-      projectOpen={Boolean(projectId)}
+    <EditorAiPanelView
+      variant={variant}
+      floating={floating}
+      projectOpen={activeProjectOpen}
       bridgeAvailable={bridgeAvailable}
       sessionState={sessionState}
       readOnlyByAi={readOnlyByAi}
@@ -631,6 +740,7 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
       onSend={() => void handleSend()}
       onStop={handleStop}
       onRevertTurn={handleRevertTurn}
+      onToggleFloating={onToggleFloating}
       onClose={onClose}
     />
   );

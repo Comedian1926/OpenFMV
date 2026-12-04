@@ -18,6 +18,18 @@
     "saved": "已保存",
     "saveFailed": "保存失败",
     "save": "保存",
+    "resetDefault": "恢复默认",
+    "coreEngine": "核心引擎",
+    "coreEngineSubtitle": "Paseo AI",
+    "coreEngineDescription": "配置本地 Paseo 守护进程连接地址与默认模型，供编辑器中的 AI 创作助手安全操作项目。",
+    "paseoDaemonUrl": "Paseo Daemon 地址 (WebSocket URL)",
+    "paseoDaemonUrlPlaceholder": "ws://127.0.0.1:6767/ws",
+    "paseoProvider": "默认模型 / Provider",
+    "paseoProviderAuto": "自动检测（使用 Paseo 默认模型）",
+    "paseoProviderPlaceholder": "claude/claude-sonnet-4-5",
+    "paseoStatusHintTitle": "本地连接提示",
+    "paseoStatusHint": "使用前请先在终端运行 paseo daemon start 启动本地服务。所有工具调用仅通过 127.0.0.1 回环接口与当前打开的项目通信。",
+    "paseoSummaryHint": "AI 仅在 Editor 或节点页面中操作当前打开的项目。",
     "language": "语言",
     "interfaceLanguage": "界面语言",
     "languageDescription": "选择 OpenFMV 的界面语言。语言偏好会保存在本地。",
@@ -497,6 +509,16 @@
       "y": "Y",
       "width": "宽度",
       "height": "高度"
+    },
+    "colorGrading": {
+      "title": "色彩调整",
+      "brightness": "亮度",
+      "contrast": "对比度",
+      "saturation": "饱和度",
+      "temperature": "色温",
+      "tint": "色调",
+      "blur": "模糊",
+      "reset": "重置调色"
     }
   },
   "assets": {
