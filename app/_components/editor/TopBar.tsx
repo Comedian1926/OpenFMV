@@ -25,9 +25,11 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 
 import { usePlayerStore, useRuntimeSessionStore } from '@/app/_components/player/usePlayerSession';
+import { prepareBakedExportProject } from '@/app/_core/media-engine';
 import { EdgeCurveStyle, useProjectStore } from '@/app/_core/store';
 import { useClickOutside } from '@/app/_hooks/useClickOutside';
 import { getLocalizedPath, stripLocaleFromPath } from '@/app/_utils/localePaths';
+import { resolveMediaSrc } from '@/app/_utils/mediaSrc';
 import { Header } from '../ui/Header';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -226,11 +228,20 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
       if (!savedProject) return;
       const outputDirectory = await window.openfmv.selectDirectory();
       if (!outputDirectory) return;
-      await window.openfmv.exportGame(savedProject, {
-        gameTitle: savedProject.title,
+      let exportProject = savedProject;
+      try {
+        const bakedResult = await prepareBakedExportProject(savedProject, {
+          resolveMediaSrc: (src) => resolveMediaSrc(src) ?? src,
+        });
+        exportProject = bakedResult.project;
+      } catch (bakeError) {
+        console.warn('Segment baking skipped; falling back to live v3 export', bakeError);
+      }
+      await window.openfmv.exportGame(exportProject, {
+        gameTitle: exportProject.title,
         outputDirectory,
         locale,
-        entryNodeId: savedProject.metadata.entryNodeId,
+        entryNodeId: exportProject.metadata.entryNodeId,
         windowMode: 'windowed',
         resolution: { width: 1280, height: 720 },
         includeDebugOverlay: false,

@@ -26,14 +26,17 @@ All project data mutations MUST go through `useProjectStore.getState().dispatch(
 - Core schema, defaults, and Zod validation live in `app/_core/schema.ts` (`schemaVersion: 2`, timeline `version: 3`).
 - Pure command handlers live in `app/_core/commands/` (`graph.ts`, `timeline.ts`, `assets.ts`, `project.ts`, `index.ts`).
 - Pure graph/timeline rules and geometry helpers live in `app/_core/rules/` (`graphRules.ts`, `timelineOutputEdges.ts`, `snapping.ts`, `placement.ts`, `previewSnapping.ts`, `ruler.ts`, `zoom.ts`, `buttonStyle.ts`, `constants.ts`, `edgeScroll.ts`, `waveform.ts`).
-- Project state, snapshot-based undo/redo, `readOnlyByAi` lock, and debounced autosave live in `app/_core/store.ts`.
+- AI control plane bridge and tool types live in `app/_core/ai/` (`types.ts`, `toolBridge.ts`, `index.ts`), mapping all 10 MCP tools to `useProjectStore` reads and `dispatch(command, { source: 'ai' })`.
+- Client media engine lives in `app/_core/media-engine/` (`types.ts`, `colorGrading.ts`, `mediaPool.ts`, `compositor.ts`, `audioMixer.ts`, `segmentBaker.ts`, `index.ts`).
+- Project state, snapshot-based undo/redo, `readOnlyByAi` lock, `aiTurnCheckpoint` revert-turn support, and debounced autosave live in `app/_core/store.ts`.
 - Electron and browser project persistence live in `app/_core/persistence.ts`. Opening a project with `schemaVersion !== 2` is rejected with an unsupported-version error.
 
 `NodeTimeline v3` is the primary media and interaction model. Store node media and time-based interaction behavior in `node.data.timeline`, not in legacy node-level media fields.
 
 Timeline model rules:
 
-- Timeline UI is split into modular components under `app/_components/timeline/` (`TimelineWorkspace.tsx`, `PreviewStage.tsx`, `InteractionLayer.tsx`, `TrackHeaders.tsx`, `TrackArea.tsx`, `ClipInspector.tsx`, `AssetBin.tsx`, `usePlayback.ts`, `useTimelineView.ts`).
+- Timeline UI is split into modular components under `app/_components/timeline/` (`TimelineWorkspace.tsx`, `PreviewStage.tsx`, `CompositorCanvasStage.tsx`, `InteractionLayer.tsx`, `TrackHeaders.tsx`, `TrackArea.tsx`, `ClipInspector.tsx`, `AssetBin.tsx`, `usePlayback.ts`, `useTimelineView.ts`).
+- `CompositorCanvasStage.tsx` drives real-time multi-track compositing, keyframes, and 6-channel color grading via `OpenReelCompositor`, `MediaElementPool`, and `OpenReelAudioMixer` in both `PreviewStage.tsx` and live `MediaStageLayer.tsx`.
 - `usePlayback.ts` isolates 60fps `playheadTime` updates: only the playhead cursor, `PreviewStage`, and `InteractionLayer` subscribe to `playheadTime`; `TrackArea` and `ClipInspector` must not subscribe to it.
 - `playheadTime` and `zoom` are ephemeral UI state and are not persisted in `NodeTimeline v3`.
 - Timeline tracks are `media` and `interaction`.
@@ -42,13 +45,19 @@ Timeline model rules:
 - Do not reintroduce a separate `logic` track.
 - Do not reintroduce `AppNode.data.video`, `AppNode.data.image`, `AppNode.data.videoPlaybackId`, or `AppNode.data.videoThumbnail`.
 
+AI Control Plane rules (Paseo + Loopback MCP):
+
+- Electron Main hosts a loopback-only (`127.0.0.1:0`) Streamable HTTP MCP server (`electron/ai/mcp-server.js`) with per-session 256-bit bearer tokens (`rotateToken()`), exposing 10 project/graph/timeline tools relayed over IPC to `executeAiToolOnStore`.
+- `electron/ai/paseo-backend.js` integrates `@getpaseo/client` against an isolated temp sandbox `cwd` (never the project directory) and enforces at most 1 active session.
+- `app/_components/ai/EditorAiPanel.tsx` is mounted only inside `/editor` and `/nodes` when a project is open, locks user mutations via `readOnlyByAi` during AI turns, supports one-click `revertLastAiTurn()`, and auto-stops on unmount.
+
 Runtime and Player rules:
 
 - Playback and standalone export compile from `node.data.timeline` (`version: 3`).
 - Shared runtime logic lives in `shared/runtimeCore.mjs` (and `shared/graphRuntimeCore.mjs`); TypeScript-facing wrappers live in `app/_utils/graphRuntime.ts` and `app/_utils/graphRuntimeCore.d.ts`.
-- Player UI lives in `app/_components/player/` and is split into `PlayerOverlay.tsx`, `MediaStageLayer.tsx`, `usePlayerSession.ts`, and `timelineClock.ts`. It consumes runtime effects rather than reading node data directly.
+- Player UI lives in `app/_components/player/` and is split into `PlayerOverlay.tsx`, `MediaStageLayer.tsx`, `usePlayerSession.ts`, and `timelineClock.ts`. It consumes runtime effects rather than reading node data directly, using `CompositorCanvasStage` for live preview and direct `<video>` segment playback when `bakedNodes` manifests are present.
 - `app/_components/timeline/InteractionLayer.tsx` is shared between timeline edit preview (`PreviewStage.tsx`) and runtime playback (`PlayerOverlay.tsx`).
-- Electron export (`electron/exporter.js`) validates `schemaVersion === 2`, copies/rewrites v3 timeline clip `src`, `poster`, `style.backgroundImageSrc`, and optional `metadata.bakedNodes` paths, and bundles the standalone runtime.
+- Desktop export (`TopBar.tsx` -> `prepareBakedExportProject` -> `electron/exporter.js`) computes segment cuts at `pauseOnShow`/QTE boundaries, bakes multi-track/color-graded WebM segments when supported, validates `schemaVersion === 2`, copies/materializes v3 clip paths and `metadata.bakedNodes` WebM segments into `assets/`, and bundles the standalone runtime.
 
 ## Commands
 
@@ -173,20 +182,23 @@ try {
 
 ```text
 app/
-  _core/                Domain schema, pure commands, rules, project store & persistence
+  _core/                Domain schema, pure commands, rules, AI bridge, media engine & store
     schema.ts           OpenFMVProject v2 & NodeTimeline v3 types, defaults, Zod schemas
+    ai/                 AgentBackend contract & 10-tool MCP -> dispatch bridge (toolBridge.ts)
     commands/           Pure command executors (graph, timeline, assets, project, index)
+    media-engine/       OpenReel compositor, color grading, media pool, audio mixer, WebM baker
     rules/              Graph rules, output handles, snapping, placement, ruler, styles
     store.ts            useProjectStore (dispatch, snapshot undo/redo, autosave, readOnlyByAi)
     persistence.ts      Electron & browser project persistence and asset collection
   _components/          React components
+    ai/                 Editor-scoped Paseo AI drawer (EditorAiPanel.tsx)
     assets/             Asset Studio UI
     editor/             Blueprint graph editor UI & canvas helpers
     local/              Desktop window frame, navigation, settings modal, project list
     modals/             Shared confirmation/rename modals
     nodes/              React Flow node components
     player/             Split runtime player (PlayerOverlay, MediaStageLayer, usePlayerSession)
-    timeline/           Modular NodeTimeline v3 editor & shared InteractionLayer
+    timeline/           Modular NodeTimeline v3 editor, CompositorCanvasStage & InteractionLayer
     ui/                 Shared UI primitives
     video/              Video playback wrapper
   _hooks/               React hooks
@@ -204,9 +216,10 @@ app/
   layout.tsx            Root layout
   page.tsx              Home page
 electron/
+  ai/                   Loopback MCP server, PaseoAgentBackend, ScriptedAgentBackend, control plane
   main.js               Electron main process and IPC
   preload.js            Exposed preload API
-  exporter.js           v2/v3 exported game packager
+  exporter.js           v2/v3 exported game packager with baked WebM segment support
   auto-updates.js       Desktop auto-update handler
 shared/
   runtimeCore.mjs       Shared v3 runtime used by player and exporter
