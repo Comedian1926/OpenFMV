@@ -1,15 +1,22 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import {
+  ArrowDownUp,
+  CloudUpload,
   FileText,
   Film,
+  FolderOpen,
+  Hand,
   Image as ImageIcon,
+  Keyboard,
   Layers,
+  LayoutGrid,
+  List,
   MousePointerClick,
-  Music,
+  Music2,
   PauseCircle,
-  Plus,
   Search,
   Trash2,
   Upload,
@@ -23,12 +30,17 @@ import {
   getTimelineClips,
   importAssetFile,
   importAssetFromNativePicker,
+  isStorageQuotaError,
   NodeTimeline,
   OpenFMVAsset,
   useProjectStore,
 } from '@/app/_core';
+import { useResolvedMediaSrc } from '@/app/_hooks/useResolvedMediaSrc';
 
-import { createMediaClipFromTimelineAsset } from './assetHelpers';
+import {
+  createMediaClipFromTimelineAsset,
+  getTimelineMediaAssetPoster,
+} from './assetHelpers';
 import { usePlayback } from './usePlayback';
 import { useTimelineView } from './useTimelineView';
 
@@ -39,51 +51,104 @@ export interface AssetBinProps {
   nodes: AppNode[];
   assets: OpenFMVAsset[];
   timeline: NodeTimeline;
+  projectTitle?: string;
   readOnly?: boolean;
 }
 
-type AssetBinTab = 'assets' | 'nodes' | 'interactions';
-type AssetTypeFilter = 'all' | 'video' | 'image' | 'audio' | 'text';
+type AssetBinTab = 'assets' | 'interactions' | 'audio' | 'nodes';
+type AssetViewMode = 'grid' | 'list';
+type AssetSortMode = 'recent' | 'name';
 
-const getAssetIcon = (type: OpenFMVAsset['type']) => {
-  if (type === 'video') return Film;
-  if (type === 'image') return ImageIcon;
-  if (type === 'audio') return Music;
-  return FileText;
+const ICON_STROKE = 1.75;
+
+const formatAssetDuration = (asset: OpenFMVAsset) => {
+  const duration = Number(asset.metadata?.duration);
+  if (!Number.isFinite(duration) || duration <= 0) return '';
+  if (duration < 60) return `${duration.toFixed(1)}s`;
+  const minutes = Math.floor(duration / 60);
+  const seconds = Math.round(duration % 60).toString().padStart(2, '0');
+  return `${minutes}:${seconds}`;
 };
 
-const getNodeDisplayName = (node: AppNode) => {
-  if (node.data.type === 'scene') return node.data.title || node.id;
-  return node.data.title || node.data.label || node.type;
-};
+const AssetLibraryPreview = React.memo(function AssetLibraryPreview({ asset }: { asset: OpenFMVAsset }) {
+  const src = useResolvedMediaSrc(asset.path || asset.relativePath);
+  const poster = useResolvedMediaSrc(getTimelineMediaAssetPoster(asset.metadata));
+
+  if (asset.type === 'image' && src) {
+    return <img src={src} alt={asset.name} className="h-full w-full object-cover" />;
+  }
+  if (asset.type === 'video') {
+    if (poster) return <img src={poster} alt={asset.name} className="h-full w-full object-cover" />;
+    if (src) return <video src={src} className="h-full w-full object-cover" muted playsInline preload="metadata" />;
+    return <Film size={18} strokeWidth={ICON_STROKE} />;
+  }
+  if (asset.type === 'image') return <ImageIcon size={18} strokeWidth={ICON_STROKE} />;
+  if (asset.type === 'audio') return <Music2 size={18} strokeWidth={ICON_STROKE} />;
+  return <FileText size={18} strokeWidth={ICON_STROKE} />;
+});
 
 export const AssetBin: React.FC<AssetBinProps> = ({
   nodeId,
   nodes,
   assets,
   timeline,
+  projectTitle = '',
   readOnly = false,
 }) => {
+  const t = useTranslations('nodeTimeline');
+  const assetsT = useTranslations('assets');
   const [activeTab, setActiveTab] = useState<AssetBinTab>('assets');
   const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<AssetTypeFilter>('all');
+  const [viewMode, setViewMode] = useState<AssetViewMode>('grid');
+  const [sortMode, setSortMode] = useState<AssetSortMode>('recent');
   const [isImporting, setIsImporting] = useState(false);
+  const [isDropActive, setIsDropActive] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const filteredAssets = useMemo(() => {
+  const isMediaLibraryTab = activeTab === 'assets' || activeTab === 'audio';
+
+  const getNodeDisplayName = (node: AppNode) => {
+    if (node.data.type === 'scene') return node.data.title || t('fallback.story');
+    if (node.type === 'start') return node.data.title || node.data.label || t('fallback.start');
+    if (node.type === 'end') return node.data.title || node.data.label || t('fallback.end');
+    return node.data.title || node.data.label || node.type;
+  };
+
+  const getNodeTypeLabel = (node: AppNode) => {
+    if (node.type === 'start') return t('fallback.start');
+    if (node.type === 'end') return t('fallback.end');
+    return t('fallback.story');
+  };
+
+  const visibleAssets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return assets.filter((asset) => {
-      if (typeFilter !== 'all' && asset.type !== typeFilter) return false;
+    const filtered = assets.filter((asset) => {
+      if (activeTab === 'audio') {
+        if (asset.type !== 'audio') return false;
+      } else if (activeTab === 'assets') {
+        if (asset.type !== 'video' && asset.type !== 'image' && asset.type !== 'audio') return false;
+      }
       if (!query) return true;
       return asset.name.toLowerCase().includes(query);
     });
-  }, [assets, searchQuery, typeFilter]);
+
+    if (sortMode === 'name') {
+      return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return [...filtered].sort((a, b) => {
+      const aTime = a.importedAt ? Date.parse(a.importedAt) : 0;
+      const bTime = b.importedAt ? Date.parse(b.importedAt) : 0;
+      return bTime - aTime;
+    });
+  }, [activeTab, assets, searchQuery, sortMode]);
 
   const handleImportFiles = async (files: FileList | File[]) => {
     if (readOnly) return;
     const fileArray = Array.from(files);
     if (fileArray.length === 0) return;
     setIsImporting(true);
+    setImportError(null);
     try {
       const imported: OpenFMVAsset[] = [];
       for (const file of fileArray) {
@@ -97,13 +162,15 @@ export const AssetBin: React.FC<AssetBinProps> = ({
       }
     } catch (error) {
       console.error('Failed to import asset:', error);
+      setImportError(isStorageQuotaError(error) ? t('panel.quotaExceeded') : t('panel.importFailed'));
     } finally {
       setIsImporting(false);
     }
   };
 
   const handleImportClick = async () => {
-    if (readOnly) return;
+    if (readOnly || isImporting) return;
+    setImportError(null);
     if (canUseNativeAssetPicker()) {
       setIsImporting(true);
       try {
@@ -116,6 +183,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
         }
       } catch (error) {
         console.error('Failed to import native asset:', error);
+        setImportError(t('panel.importFailed'));
       } finally {
         setIsImporting(false);
       }
@@ -151,16 +219,16 @@ export const AssetBin: React.FC<AssetBinProps> = ({
           startTime,
           timelineDuration: timeline.duration,
           mode: 'normal',
-          label: 'New choice',
-          name: 'Button',
+          label: t('clipTypes.button'),
+          name: t('clipTypes.button'),
         })
       : template === 'pause'
         ? createButtonClip({
             startTime,
             timelineDuration: timeline.duration,
             mode: 'normal',
-            label: 'Continue',
-            name: 'Pause Button',
+            label: t('actions.continue'),
+            name: t('fields.pauseWait'),
             pauseOnShow: true,
           })
         : template === 'qte-click'
@@ -168,12 +236,12 @@ export const AssetBin: React.FC<AssetBinProps> = ({
               startTime,
               timelineDuration: timeline.duration,
               mode: 'qte',
-              label: 'Click QTE',
-              name: 'Click QTE',
+              label: `${t('fields.buttonModeQte')} · ${t('fields.qteInputClick')}`,
+              name: `${t('fields.buttonModeQte')} · ${t('fields.qteInputClick')}`,
               qte: {
                 input: 'click',
                 clickCount: 3,
-                prompt: 'Click rapidly!',
+                prompt: t('fields.qtePromptClickPlaceholder'),
                 showCountdown: true,
                 showCueLabel: true,
               },
@@ -182,12 +250,12 @@ export const AssetBin: React.FC<AssetBinProps> = ({
               startTime,
               timelineDuration: timeline.duration,
               mode: 'qte',
-              label: 'Space QTE',
-              name: 'Key QTE',
+              label: `${t('fields.buttonModeQte')} · ${t('fields.qteInputSpace')}`,
+              name: `${t('fields.buttonModeQte')} · ${t('fields.qteInputSpace')}`,
               qte: {
                 input: 'space',
                 keyLabel: 'Space',
-                prompt: 'Press Space!',
+                prompt: t('fields.qtePromptSpacePlaceholder'),
                 showCountdown: true,
                 showCueLabel: true,
               },
@@ -200,245 +268,335 @@ export const AssetBin: React.FC<AssetBinProps> = ({
     useTimelineView.getState().selectClips([clip.id]);
   };
 
+  const activePanelTitle = activeTab === 'assets'
+    ? t('panel.assets')
+    : activeTab === 'interactions'
+      ? t('panel.interactions')
+      : activeTab === 'audio'
+        ? t('rail.audio')
+        : t('panel.nodes');
+
+  const railItems = [
+    { id: 'assets' as const, label: t('tabs.assets'), icon: FolderOpen },
+    { id: 'interactions' as const, label: t('tabs.interactions'), icon: Hand },
+    { id: 'audio' as const, label: t('rail.audio'), icon: Music2 },
+    { id: 'nodes' as const, label: t('tabs.nodes'), icon: Layers },
+  ];
+
+  const interactionCards = [
+    {
+      id: 'normal' as const,
+      label: t('clipTypes.button'),
+      icon: MousePointerClick,
+    },
+    {
+      id: 'pause' as const,
+      label: t('fields.pauseWait'),
+      icon: PauseCircle,
+    },
+    {
+      id: 'qte-click' as const,
+      label: `${t('fields.buttonModeQte')} · ${t('fields.qteInputClick')}`,
+      icon: Zap,
+    },
+    {
+      id: 'qte-space' as const,
+      label: `${t('fields.buttonModeQte')} · ${t('fields.qteInputSpace')}`,
+      icon: Keyboard,
+    },
+  ];
+
+  const importAccept = activeTab === 'audio' ? 'audio/*' : 'video/*,image/*,audio/*';
+
   return (
     <aside
       data-testid="timeline-asset-bin"
-      className="flex h-full w-72 shrink-0 flex-col border-r border-white/10 bg-[#0d1017]"
+      className="grid min-h-0 grid-cols-[48px_minmax(0,1fr)] overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#18181b] shadow-[0_18px_56px_rgba(0,0,0,0.30)]"
     >
-      <div className="grid h-10 shrink-0 grid-cols-3 border-b border-white/10 p-1 text-xs">
-        {([
-          { id: 'assets', label: 'Assets' },
-          { id: 'nodes', label: 'Nodes' },
-          { id: 'interactions', label: 'Interact' },
-        ] as const).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            data-asset-bin-tab={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`rounded font-semibold transition ${
-              activeTab === tab.id
-                ? 'bg-white/15 text-white'
-                : 'text-openfmv-muted hover:text-white'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {activeTab === 'assets' && (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="space-y-2 border-b border-white/10 p-2.5">
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1">
-                <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-openfmv-muted" />
-                <input
-                  type="text"
-                  placeholder="Search assets..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  className="h-7 w-full rounded border border-white/10 bg-white/[0.05] pl-7 pr-2 text-xs text-white placeholder:text-openfmv-muted focus:border-openfmv-accent focus:outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={readOnly || isImporting}
-                onClick={() => void handleImportClick()}
-                title="Import media"
-                className="inline-flex h-7 shrink-0 items-center gap-1 rounded bg-openfmv-accent px-2 text-xs font-semibold text-white transition hover:bg-openfmv-accent-hover disabled:opacity-45"
-              >
-                <Upload size={12} />
-                Import
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="video/*,image/*,audio/*,.txt,.md"
-                onChange={(event) => {
-                  if (event.target.files) void handleImportFiles(event.target.files);
-                  event.target.value = '';
-                }}
-                className="hidden"
-              />
-            </div>
-
-            <div className="flex items-center gap-1">
-              {(['all', 'video', 'image', 'audio', 'text'] as AssetTypeFilter[]).map((filter) => (
-                <button
-                  key={filter}
-                  type="button"
-                  onClick={() => setTypeFilter(filter)}
-                  className={`rounded px-2 py-0.5 text-[10px] font-medium capitalize transition ${
-                    typeFilter === filter
-                      ? 'bg-white/15 text-white'
-                      : 'text-openfmv-muted hover:text-white'
-                  }`}
-                >
-                  {filter}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
-            {filteredAssets.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-white/10 p-4 text-center text-xs text-openfmv-muted">
-                No assets match. Import video, image, or audio files to add them to the timeline.
-              </div>
-            ) : (
-              filteredAssets.map((asset) => {
-                const Icon = getAssetIcon(asset.type);
-                const duration = Number(asset.metadata?.duration);
-                const isMedia = asset.type === 'video' || asset.type === 'image' || asset.type === 'audio';
-
-                return (
-                  <div
-                    key={asset.id}
-                    draggable={isMedia && !readOnly}
-                    onDragStart={(event) => {
-                      event.dataTransfer.setData('application/x-openfmv-asset', JSON.stringify(asset));
-                      event.dataTransfer.effectAllowed = 'copy';
-                    }}
-                    className="group flex items-center justify-between gap-2 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 transition hover:border-white/20 hover:bg-white/[0.06]"
-                  >
-                    <button
-                      type="button"
-                      disabled={!isMedia || readOnly}
-                      onClick={() => handleAddAssetToTimeline(asset)}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-default"
-                    >
-                      <Icon size={14} className="shrink-0 text-sky-400" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-medium text-openfmv-text">{asset.name}</div>
-                        <div className="text-[10px] text-openfmv-muted">
-                          {asset.type}
-                          {Number.isFinite(duration) && duration > 0 ? ` · ${duration.toFixed(1)}s` : ''}
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={readOnly}
-                      aria-label={`Delete ${asset.name}`}
-                      onClick={() => {
-                        useProjectStore.getState().dispatch({
-                          type: 'assets.remove',
-                          payload: { assetId: asset.id },
-                        });
-                      }}
-                      className="grid h-6 w-6 shrink-0 place-items-center rounded text-openfmv-muted opacity-0 transition hover:bg-rose-500/20 hover:text-rose-300 group-hover:opacity-100"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'nodes' && (
-        <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
-          {nodes.map((node) => {
-            const isActive = node.id === nodeId;
-            const clipCount = getTimelineClips(node.data.timeline).length;
+      <div className="flex flex-col border-r border-white/[0.08] bg-[#141416]">
+        <div className="flex flex-col gap-1 p-1.5">
+          {railItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
             return (
               <button
-                key={node.id}
+                key={item.id}
                 type="button"
-                data-node-switch={node.id}
-                onClick={() => {
-                  useProjectStore.getState().setSelectedNodeId(node.id);
-                  useTimelineView.getState().clearSelection();
-                  usePlayback.getState().reset();
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left transition ${
-                  isActive
-                    ? 'border-openfmv-accent/70 bg-openfmv-accent/15 text-white'
-                    : 'border-white/[0.08] bg-white/[0.03] text-openfmv-sub hover:bg-white/[0.06] hover:text-white'
+                data-asset-bin-tab={item.id}
+                onClick={() => setActiveTab(item.id)}
+                aria-label={item.label}
+                title={item.label}
+                aria-pressed={active}
+                className={`grid h-openfmv-editor w-openfmv-editor place-items-center rounded-openfmv-tool border transition ${
+                  active
+                    ? 'border-[#00c1d4]/45 bg-[#00c1d4]/14 text-[#00d4e8]'
+                    : 'border-transparent text-openfmv-muted hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Layers size={13} className={isActive ? 'shrink-0 text-openfmv-accent' : 'shrink-0 text-openfmv-muted'} />
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold">{getNodeDisplayName(node)}</div>
-                    <div className="text-[10px] uppercase text-openfmv-muted">
-                      {node.type} · {clipCount} clips
-                    </div>
-                  </div>
-                </div>
+                <Icon size={15} strokeWidth={ICON_STROKE} />
               </button>
             );
           })}
         </div>
-      )}
+      </div>
 
-      {activeTab === 'interactions' && (
-        <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
-          <button
-            type="button"
-            disabled={readOnly}
-            data-add-interaction="normal"
-            onClick={() => handleAddInteractionTemplate('normal')}
-            className="flex w-full items-center gap-2.5 rounded-md border border-white/10 bg-white/[0.04] p-3 text-left transition hover:border-openfmv-accent/60 hover:bg-white/[0.08] disabled:opacity-45"
-          >
-            <MousePointerClick size={16} className="shrink-0 text-openfmv-accent" />
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white">Normal Button</div>
-              <div className="text-[10px] text-openfmv-muted">Interactive choice button at playhead</div>
+      <div className="grid min-h-0 grid-rows-[44px_minmax(0,1fr)]">
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-3">
+          <div className="min-w-0 truncate text-sm font-semibold text-openfmv-sub">{activePanelTitle}</div>
+          {isMediaLibraryTab ? (
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setViewMode((mode) => (mode === 'grid' ? 'list' : 'grid'))}
+                className="grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool text-openfmv-muted transition hover:bg-white/[0.06] hover:text-white"
+                title={t(viewMode === 'grid' ? 'panel.listView' : 'panel.gridView')}
+                aria-label={t(viewMode === 'grid' ? 'panel.listView' : 'panel.gridView')}
+              >
+                {viewMode === 'grid' ? (
+                  <List size={15} strokeWidth={ICON_STROKE} />
+                ) : (
+                  <LayoutGrid size={15} strokeWidth={ICON_STROKE} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode((mode) => (mode === 'recent' ? 'name' : 'recent'))}
+                className="grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool text-openfmv-muted transition hover:bg-white/[0.06] hover:text-white"
+                title={t(sortMode === 'recent' ? 'panel.sortByName' : 'panel.sortByRecent')}
+                aria-label={t(sortMode === 'recent' ? 'panel.sortByName' : 'panel.sortByRecent')}
+              >
+                <ArrowDownUp size={15} strokeWidth={ICON_STROKE} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleImportClick()}
+                disabled={readOnly || isImporting}
+                className="inline-flex h-openfmv-tool items-center gap-1.5 rounded-openfmv-tool border border-white/10 px-2.5 text-xs font-semibold text-white transition hover:bg-white/[0.07] disabled:opacity-50"
+              >
+                <Upload size={14} strokeWidth={ICON_STROKE} />
+                {isImporting ? t('panel.importing') : t('actions.import')}
+              </button>
             </div>
-            <Plus size={14} className="shrink-0 text-openfmv-muted" />
-          </button>
-
-          <button
-            type="button"
-            disabled={readOnly}
-            data-add-interaction="pause"
-            onClick={() => handleAddInteractionTemplate('pause')}
-            className="flex w-full items-center gap-2.5 rounded-md border border-white/10 bg-white/[0.04] p-3 text-left transition hover:border-openfmv-accent/60 hover:bg-white/[0.08] disabled:opacity-45"
-          >
-            <PauseCircle size={16} className="shrink-0 text-amber-400" />
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white">Pause & Wait Button</div>
-              <div className="text-[10px] text-openfmv-muted">Pauses playback until player chooses</div>
-            </div>
-            <Plus size={14} className="shrink-0 text-openfmv-muted" />
-          </button>
-
-          <button
-            type="button"
-            disabled={readOnly}
-            data-add-interaction="qte-click"
-            onClick={() => handleAddInteractionTemplate('qte-click')}
-            className="flex w-full items-center gap-2.5 rounded-md border border-white/10 bg-white/[0.04] p-3 text-left transition hover:border-cyan-400/60 hover:bg-white/[0.08] disabled:opacity-45"
-          >
-            <Zap size={16} className="shrink-0 text-cyan-400" />
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white">Click QTE Button</div>
-              <div className="text-[10px] text-openfmv-muted">Timed multi-click quick time event</div>
-            </div>
-            <Plus size={14} className="shrink-0 text-openfmv-muted" />
-          </button>
-
-          <button
-            type="button"
-            disabled={readOnly}
-            data-add-interaction="qte-space"
-            onClick={() => handleAddInteractionTemplate('qte-space')}
-            className="flex w-full items-center gap-2.5 rounded-md border border-white/10 bg-white/[0.04] p-3 text-left transition hover:border-cyan-400/60 hover:bg-white/[0.08] disabled:opacity-45"
-          >
-            <Zap size={16} className="shrink-0 text-sky-400" />
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white">Key QTE Button</div>
-              <div className="text-[10px] text-openfmv-muted">Timed Space / custom key prompt</div>
-            </div>
-            <Plus size={14} className="shrink-0 text-openfmv-muted" />
-          </button>
+          ) : (
+            <div />
+          )}
         </div>
-      )}
+
+        {isMediaLibraryTab && (
+          <div
+            className={`flex min-h-0 flex-col overflow-hidden transition ${isDropActive ? 'bg-[#00c1d4]/10' : ''}`}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              if (!readOnly) setIsDropActive(true);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setIsDropActive(false);
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setIsDropActive(false);
+              if (readOnly) return;
+              const droppedFiles = Array.from(event.dataTransfer.files || []);
+              if (droppedFiles.length > 0) {
+                void handleImportFiles(droppedFiles);
+              }
+            }}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={importAccept}
+              onChange={(event) => {
+                if (event.target.files) void handleImportFiles(event.target.files);
+                event.target.value = '';
+              }}
+              className="hidden"
+            />
+
+            <div className="shrink-0 border-b border-white/[0.06] px-3 py-2">
+              <div className="relative">
+                <Search
+                  size={14}
+                  strokeWidth={ICON_STROKE}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-openfmv-muted"
+                />
+                <input
+                  type="text"
+                  placeholder={assetsT('searchAssets')}
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/[0.08] bg-[#141416] pl-8 pr-2.5 text-xs text-white placeholder:text-openfmv-muted outline-none transition focus:border-[#00c1d4]/45"
+                />
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              {importError && (
+                <div className="mb-2 rounded-openfmv-tool border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs leading-5 text-rose-100">
+                  {importError}
+                </div>
+              )}
+
+              {isDropActive || visibleAssets.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void handleImportClick()}
+                  disabled={readOnly || isImporting}
+                  className="grid h-40 w-full place-items-center rounded-openfmv-tool border border-dashed border-white/14 bg-white/[0.035] text-center transition hover:border-[#00c1d4]/40 hover:bg-white/[0.06] disabled:opacity-55"
+                >
+                  <span>
+                    <CloudUpload size={32} strokeWidth={ICON_STROKE} className="mx-auto text-openfmv-sub" />
+                    <span className="mt-3 block text-sm text-openfmv-sub">
+                      {isImporting
+                        ? t('panel.importing')
+                        : activeTab === 'audio'
+                          ? t('panel.dropAudio')
+                          : t('panel.dropMedia')}
+                    </span>
+                    <span className="mt-1.5 block px-4 text-xs leading-5 text-openfmv-muted">
+                      {activeTab === 'audio' ? t('panel.dragAudioToTimeline') : t('panel.dragMediaToTimeline')}
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <div className={viewMode === 'grid' ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
+                  {visibleAssets.map((asset) => {
+                    const durationLabel = formatAssetDuration(asset);
+                    const isMedia = asset.type === 'video' || asset.type === 'image' || asset.type === 'audio';
+                    return (
+                      <div key={asset.id} className="group/card relative min-w-0">
+                        <button
+                          type="button"
+                          draggable={isMedia && !readOnly}
+                          disabled={!isMedia || readOnly}
+                          onClick={() => handleAddAssetToTimeline(asset)}
+                          onDragStart={(event) => {
+                            event.dataTransfer.setData('application/x-openfmv-asset', JSON.stringify(asset));
+                            event.dataTransfer.setData('text/plain', asset.name);
+                            event.dataTransfer.effectAllowed = 'copy';
+                          }}
+                          title={t('panel.addToTimeline')}
+                          className={`w-full min-w-0 rounded-openfmv-tool border border-white/[0.08] bg-white/[0.04] text-left transition hover:border-[#00c1d4]/35 hover:bg-white/[0.07] disabled:cursor-default disabled:opacity-55 ${
+                            viewMode === 'grid' ? 'p-2' : 'flex items-center gap-2 p-2 pr-9'
+                          }`}
+                        >
+                          <div
+                            className={`grid shrink-0 place-items-center overflow-hidden rounded-openfmv-tool bg-black/30 text-openfmv-sub ${
+                              viewMode === 'grid' ? 'mb-2 aspect-video w-full' : 'h-11 w-14'
+                            }`}
+                          >
+                            <AssetLibraryPreview asset={asset} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-semibold text-white">{asset.name}</div>
+                            <div className="mt-1 truncate text-[10px] text-openfmv-muted">
+                              {t(`mediaTypes.${asset.type}`)}
+                              {durationLabel ? ` / ${durationLabel}` : ''}
+                            </div>
+                            {projectTitle && (
+                              <div className="mt-0.5 truncate text-[10px] text-openfmv-muted">{projectTitle}</div>
+                            )}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            useProjectStore.getState().dispatch({
+                              type: 'assets.remove',
+                              payload: { assetId: asset.id },
+                            });
+                          }}
+                          className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-openfmv-tool border border-white/10 bg-black/70 text-openfmv-muted opacity-0 shadow-[0_10px_28px_rgba(0,0,0,0.35)] transition hover:border-red-300/35 hover:bg-red-500/16 hover:text-red-100 focus:opacity-100 group-hover/card:opacity-100 disabled:pointer-events-none"
+                          title={t('panel.removeAsset')}
+                          aria-label={t('panel.removeAsset')}
+                        >
+                          <Trash2 size={14} strokeWidth={ICON_STROKE} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'interactions' && (
+          <div className="min-h-0 overflow-y-auto p-3">
+            <div className="grid grid-cols-2 gap-2">
+              {interactionCards.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    draggable={!readOnly}
+                    disabled={readOnly}
+                    data-add-interaction={card.id}
+                    onClick={() => handleAddInteractionTemplate(card.id)}
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = 'copy';
+                      event.dataTransfer.setData('application/x-openfmv-interaction', card.id);
+                      event.dataTransfer.setData('text/plain', card.label);
+                    }}
+                    className="flex h-20 flex-col items-center justify-center gap-2 rounded-openfmv-tool border border-white/[0.08] bg-white/[0.04] px-2 text-center text-xs font-semibold text-openfmv-sub transition hover:border-[#00c1d4]/40 hover:bg-white/[0.07] hover:text-white disabled:opacity-45"
+                  >
+                    <Icon size={17} strokeWidth={ICON_STROKE} />
+                    <span className="max-w-full truncate px-1">{card.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'nodes' && (
+          <div className="min-h-0 space-y-1.5 overflow-y-auto p-3">
+            {nodes.map((node) => {
+              const isActive = node.id === nodeId;
+              const clipCount = getTimelineClips(node.data.timeline).length;
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  data-node-switch={node.id}
+                  onClick={() => {
+                    useProjectStore.getState().setSelectedNodeId(node.id);
+                    useTimelineView.getState().clearSelection();
+                    usePlayback.getState().reset();
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-openfmv-tool border px-3 py-2 text-left transition ${
+                    isActive
+                      ? 'border-[#00c1d4]/45 bg-[#00c1d4]/14 text-white'
+                      : 'border-white/[0.08] bg-white/[0.04] text-openfmv-sub hover:border-white/20 hover:bg-white/[0.07] hover:text-white'
+                  }`}
+                >
+                  <Layers
+                    size={14}
+                    strokeWidth={ICON_STROKE}
+                    className={isActive ? 'shrink-0 text-[#00d4e8]' : 'shrink-0 text-openfmv-muted'}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-semibold">{getNodeDisplayName(node)}</div>
+                    <div className="mt-0.5 truncate text-[10px] text-openfmv-muted">
+                      {t('panel.nodeMeta', { type: getNodeTypeLabel(node), clips: clipCount })}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </aside>
   );
 };

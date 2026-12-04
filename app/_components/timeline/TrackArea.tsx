@@ -1,18 +1,50 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, EyeOff, Film, Image as ImageIcon, MousePointerClick, Music, VolumeX, Zap } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import {
+  AlignLeft,
+  AlignRight,
+  Bookmark,
+  ClipboardPaste,
+  Copy,
+  Eye,
+  EyeOff,
+  Film,
+  Image as ImageIcon,
+  Lock,
+  MousePointerClick,
+  Music2,
+  Plus,
+  Scissors,
+  Snowflake,
+  Trash2,
+  Unlock,
+  Upload,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import {
   buildAudioWaveformPeaks,
   buildTimelineSnapPoints,
+  canDeleteTimelineTrack,
+  canTimelineClipHaveAudio,
+  canTimelineTrackBeHidden,
+  canTimelineTrackHaveAudio,
+  canToggleTimelineSourceAudio,
+  createButtonClip,
+  findTimelineClip,
   getClipEndTime,
   getNodeTimelineTrackHeight,
   getSnapAdjustedClipStart,
   getTimelineClipLabel,
   getTimelineRulerTicks,
+  getTrackMediaRole,
   isQteButtonClip,
+  isTimelineSourceAudioSeparated,
   MIN_TIMELINE_CLIP_DURATION,
   NodeTimeline,
   OpenFMVAsset,
@@ -22,9 +54,11 @@ import {
   TIMELINE_COLLAPSED_CLIP_HEIGHT_PX,
   TIMELINE_TRACK_GAP_PX,
   TimelineClip,
+  TimelineMediaClip,
   TimelineTrack,
   useProjectStore,
 } from '@/app/_core';
+import { useResolvedMediaSrc } from '@/app/_hooks/useResolvedMediaSrc';
 
 import { createMediaClipFromTimelineAsset } from './assetHelpers';
 import { usePlayback } from './usePlayback';
@@ -34,6 +68,10 @@ export interface TrackAreaProps {
   nodeId: string;
   timeline: NodeTimeline;
   readOnly?: boolean;
+  rippleEnabled?: boolean;
+  onScrollElementChange?: (element: HTMLDivElement | null) => void;
+  onVerticalScroll?: (scrollTop: number) => void;
+  onRequestMediaClip?: (trackId: string, startTime?: number) => void;
 }
 
 interface ClipDragPreview {
@@ -48,6 +86,15 @@ interface ClipDragPreview {
   snapTime: number | null;
 }
 
+interface TimelineContextMenuState {
+  kind: 'clip' | 'track';
+  x: number;
+  y: number;
+  time: number;
+  trackId: string;
+  clipId?: string;
+}
+
 const PlayheadCursor = React.memo(function PlayheadCursor({
   pixelsPerSecond,
 }: {
@@ -59,12 +106,39 @@ const PlayheadCursor = React.memo(function PlayheadCursor({
   return (
     <div
       data-testid="timeline-playhead-cursor"
-      className="pointer-events-none absolute bottom-0 top-0 z-30 w-px bg-openfmv-accent"
+      className="pointer-events-none absolute bottom-0 top-0 z-40 w-px bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
       style={{ transform: `translateX(${x}px)` }}
-    >
-      <div className="-ml-[5px] h-2.5 w-2.5 rotate-45 rounded-[1px] bg-openfmv-accent shadow-[0_0_8px_rgba(249,115,22,0.8)]" />
-    </div>
+    />
   );
+});
+
+const MediaClipThumbnail = React.memo(function MediaClipThumbnail({ clip }: { clip: TimelineMediaClip }) {
+  const resolvedSrc = useResolvedMediaSrc(clip.src);
+  const resolvedPoster = useResolvedMediaSrc(clip.poster);
+
+  if (clip.type === 'image') {
+    return (
+      <span aria-hidden="true" data-node-media-thumbnail className="pointer-events-none absolute inset-0 z-0">
+        {resolvedSrc && <img src={resolvedSrc} alt="" className="h-full w-full object-cover opacity-70" />}
+        <span className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/20 to-black/45" />
+      </span>
+    );
+  }
+
+  if (clip.type === 'video') {
+    return (
+      <span aria-hidden="true" data-node-media-thumbnail className="pointer-events-none absolute inset-0 z-0">
+        {resolvedPoster ? (
+          <img src={resolvedPoster} alt="" className="h-full w-full object-cover opacity-70" />
+        ) : resolvedSrc ? (
+          <video src={resolvedSrc} className="h-full w-full object-cover opacity-65" muted playsInline preload="metadata" />
+        ) : null}
+        <span className="absolute inset-0 bg-gradient-to-r from-black/72 via-black/24 to-black/48" />
+      </span>
+    );
+  }
+
+  return null;
 });
 
 const generateDeterministicWaveform = (clipId: string, barCount: number) => {
@@ -82,47 +156,112 @@ const generateDeterministicWaveform = (clipId: string, barCount: number) => {
   return buildAudioWaveformPeaks({ channels: [samples], barCount: safeCount });
 };
 
-const getClipColorClass = (clip: TimelineClip, isSelected: boolean) => {
-  const ring = isSelected ? 'ring-2 ring-white/90 border-white/80' : 'border-white/15';
-  if (clip.type === 'button') {
-    if (isQteButtonClip(clip)) {
-      return `${ring} bg-cyan-500/30 text-cyan-100 hover:bg-cyan-500/40`;
-    }
-    return `${ring} bg-openfmv-accent/30 text-orange-100 hover:bg-openfmv-accent/40`;
-  }
-  if (clip.type === 'audio') {
-    return `${ring} bg-emerald-500/25 text-emerald-100 hover:bg-emerald-500/35`;
-  }
-  if (clip.type === 'image') {
-    return `${ring} bg-violet-500/25 text-violet-100 hover:bg-violet-500/35`;
-  }
-  return `${ring} bg-sky-500/25 text-sky-100 hover:bg-sky-500/35`;
+const ICON_STROKE = 1.75;
+
+const getClipTone = (clip: TimelineClip, selected: boolean) => {
+  const base = 'group absolute flex min-w-10 select-none items-center overflow-hidden rounded-openfmv-tool border px-2 text-left text-xs font-semibold shadow-[0_12px_28px_rgba(0,0,0,0.28)] transition';
+  const ring = selected ? 'ring-2 ring-white/90' : 'hover:ring-1 hover:ring-white/50';
+  const disabled = clip.enabled === false || clip.hidden ? 'opacity-45 grayscale' : '';
+  const muted = canTimelineClipHaveAudio(clip) && clip.muted ? 'saturate-50' : '';
+  const linked = clip.linkGroupId ? 'outline outline-1 outline-offset-[-3px] outline-white/45' : '';
+  if (clip.type === 'video') return `${base} ${ring} ${disabled} ${muted} ${linked} border-[#00c1d4]/40 bg-[#133a43] text-cyan-50`;
+  if (clip.type === 'image') return `${base} ${ring} ${disabled} ${muted} ${linked} border-indigo-400/35 bg-[#1f2847] text-indigo-50`;
+  if (clip.type === 'audio') return `${base} ${ring} ${disabled} ${muted} ${linked} border-emerald-400/35 bg-[#133930] text-emerald-50`;
+  if (clip.type === 'button' && isQteButtonClip(clip)) return `${base} ${ring} ${disabled} ${muted} ${linked} border-[#00d4e8]/55 bg-[#0e414d] text-cyan-100`;
+  if (clip.type === 'button') return `${base} ${ring} ${disabled} ${muted} ${linked} border-sky-400/45 bg-[#17314a] text-sky-50`;
+  return `${base} ${ring} ${disabled} ${muted} ${linked} border-white/20 bg-white/12 text-white`;
 };
 
 const getClipBadgeIcon = (clip: TimelineClip) => {
   if (clip.type === 'button') return isQteButtonClip(clip) ? Zap : MousePointerClick;
-  if (clip.type === 'audio') return Music;
+  if (clip.type === 'audio') return Music2;
   if (clip.type === 'image') return ImageIcon;
   return Film;
 };
 
-export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly = false }) => {
-  const { zoom, selectedClipIds, activeTool, snapEnabled } = useTimelineView(
+function ContextMenuButton({
+  icon: Icon,
+  label,
+  disabled,
+  danger,
+  onClick,
+}: {
+  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+  label: string;
+  disabled?: boolean;
+  danger?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex h-openfmv-tool w-full items-center gap-2 rounded-openfmv-tool px-2 text-left text-xs transition hover:bg-white/[0.07] hover:text-white disabled:pointer-events-none disabled:opacity-35 ${
+        danger ? 'text-red-200 hover:bg-red-500/12' : ''
+      }`}
+    >
+      <Icon size={14} strokeWidth={ICON_STROKE} />
+      <span className="min-w-0 truncate">{label}</span>
+    </button>
+  );
+}
+
+export const TrackArea: React.FC<TrackAreaProps> = ({
+  nodeId,
+  timeline,
+  readOnly = false,
+  rippleEnabled = false,
+  onScrollElementChange,
+  onVerticalScroll,
+  onRequestMediaClip,
+}) => {
+  const t = useTranslations('nodeTimeline');
+  const { zoom, selectedClipIds, activeTool, snapEnabled, clipboard } = useTimelineView(
     useShallow((state) => ({
       zoom: state.zoom,
       selectedClipIds: state.selectedClipIds,
       activeTool: state.activeTool,
       snapEnabled: state.snapEnabled,
+      clipboard: state.clipboard,
     }))
   );
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [dragPreview, setDragPreview] = useState<ClipDragPreview | null>(null);
   const dragPreviewRef = useRef<ClipDragPreview | null>(null);
+  const [dragOverTrackId, setDragOverTrackId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<TimelineContextMenuState | null>(null);
+
+  useEffect(() => {
+    onScrollElementChange?.(scrollContainerRef.current);
+    return () => {
+      onScrollElementChange?.(null);
+    };
+  }, [onScrollElementChange]);
 
   useEffect(() => {
     dragPreviewRef.current = dragPreview;
   }, [dragPreview]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('[data-node-timeline-context-menu]')) {
+        setContextMenu(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setContextMenu(null);
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [contextMenu]);
 
   const selectedSet = useMemo(() => new Set(selectedClipIds), [selectedClipIds]);
   const pixelsPerSecond = zoom;
@@ -166,6 +305,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
   ) => {
     if (event.button !== 0) return;
     event.stopPropagation();
+    setContextMenu(null);
 
     if (activeTool === 'split' && kind === 'move') {
       if (readOnly || track.locked) return;
@@ -235,7 +375,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
         const laneEl = hovered?.closest?.('[data-track-lane]') as HTMLElement | null;
         const hoveredTrackId = laneEl?.dataset?.trackLane;
         if (hoveredTrackId) {
-          const hoveredTrack = timeline.tracks.find((t) => t.id === hoveredTrackId);
+          const hoveredTrack = timeline.tracks.find((item) => item.id === hoveredTrackId);
           if (hoveredTrack && hoveredTrack.type === track.type && !hoveredTrack.locked) {
             targetTrackId = hoveredTrack.id;
           }
@@ -319,7 +459,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
         });
       } else if (finalPreview.kind === 'trim-left') {
         useProjectStore.getState().dispatch({
-          type: 'timeline.trimClip',
+          type: rippleEnabled ? 'timeline.trimClipRipple' : 'timeline.trimClip',
           payload: {
             nodeId,
             clipId: finalPreview.clipId,
@@ -329,7 +469,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
         });
       } else {
         useProjectStore.getState().dispatch({
-          type: 'timeline.trimClip',
+          type: rippleEnabled ? 'timeline.trimClipRipple' : 'timeline.trimClip',
           payload: {
             nodeId,
             clipId: finalPreview.clipId,
@@ -342,17 +482,64 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
 
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);
-  }, [activeTool, clientXToTimelineTime, nodeId, pixelsPerSecond, readOnly, snapEnabled, timeline]);
+  }, [activeTool, clientXToTimelineTime, nodeId, pixelsPerSecond, readOnly, rippleEnabled, snapEnabled, timeline]);
 
   const handleTrackDrop = useCallback((event: React.DragEvent, track: TimelineTrack) => {
     event.preventDefault();
+    setDragOverTrackId(null);
     if (readOnly || track.locked) return;
+
+    const dropTime = clientXToTimelineTime(event.clientX);
+    const interactionTemplate = event.dataTransfer.getData('application/x-openfmv-interaction');
+    if (interactionTemplate && track.type === 'interaction') {
+      const clip = interactionTemplate === 'pause'
+        ? createButtonClip({
+            startTime: dropTime,
+            timelineDuration: timeline.duration,
+            mode: 'normal',
+            label: t('actions.continue'),
+            name: t('fields.pauseWait'),
+            pauseOnShow: true,
+          })
+        : interactionTemplate === 'qte-click'
+          ? createButtonClip({
+              startTime: dropTime,
+              timelineDuration: timeline.duration,
+              mode: 'qte',
+              label: `${t('fields.buttonModeQte')} · ${t('fields.qteInputClick')}`,
+              name: `${t('fields.buttonModeQte')} · ${t('fields.qteInputClick')}`,
+              qte: { input: 'click', clickCount: 3, prompt: t('fields.qtePromptClickPlaceholder'), showCountdown: true, showCueLabel: true },
+            })
+          : interactionTemplate === 'qte-space'
+            ? createButtonClip({
+                startTime: dropTime,
+                timelineDuration: timeline.duration,
+                mode: 'qte',
+                label: `${t('fields.buttonModeQte')} · ${t('fields.qteInputSpace')}`,
+                name: `${t('fields.buttonModeQte')} · ${t('fields.qteInputSpace')}`,
+                qte: { input: 'space', keyLabel: 'Space', prompt: t('fields.qtePromptSpacePlaceholder'), showCountdown: true, showCueLabel: true },
+              })
+            : createButtonClip({
+                startTime: dropTime,
+                timelineDuration: timeline.duration,
+                mode: 'normal',
+                label: t('clipTypes.button'),
+                name: t('clipTypes.button'),
+              });
+
+      useProjectStore.getState().dispatch({
+        type: 'timeline.addClip',
+        payload: { nodeId, clip, trackId: track.id },
+      });
+      useTimelineView.getState().selectClips([clip.id]);
+      return;
+    }
+
     const rawAsset = event.dataTransfer.getData('application/x-openfmv-asset');
     if (!rawAsset) return;
     try {
       const asset = JSON.parse(rawAsset) as OpenFMVAsset;
       if (asset.type !== 'video' && asset.type !== 'image' && asset.type !== 'audio') return;
-      const dropTime = clientXToTimelineTime(event.clientX);
       const clip = createMediaClipFromTimelineAsset({
         type: asset.type,
         src: asset.relativePath || asset.path,
@@ -369,32 +556,70 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
     } catch {
       // Ignore malformed drop payload
     }
-  }, [clientXToTimelineTime, nodeId, readOnly]);
+  }, [clientXToTimelineTime, nodeId, readOnly, t, timeline.duration]);
+
+  const openContextMenu = (
+    event: React.MouseEvent,
+    payload: Omit<TimelineContextMenuState, 'x' | 'y' | 'time'>
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const time = clientXToTimelineTime(event.clientX);
+    const maxX = (typeof window !== 'undefined' ? window.innerWidth : 1280) - 230;
+    const maxY = (typeof window !== 'undefined' ? window.innerHeight : 768) - 320;
+    setContextMenu({
+      ...payload,
+      time,
+      x: Math.max(8, Math.min(event.clientX, maxX)),
+      y: Math.max(8, Math.min(event.clientY, maxY)),
+    });
+  };
+
+  const contextTrack = contextMenu ? timeline.tracks.find((item) => item.id === contextMenu.trackId) ?? null : null;
+  const contextClipRef = contextMenu?.clipId ? findTimelineClip(timeline, contextMenu.clipId) : null;
+  const contextBookmark = contextMenu
+    ? timeline.bookmarks.find((item) => Math.abs(item.time - contextMenu.time) <= 0.05) ?? null
+    : null;
+
+  const runContextAction = (fn: () => void) => {
+    setContextMenu(null);
+    fn();
+  };
 
   return (
     <div
       ref={scrollContainerRef}
       data-testid="timeline-track-area"
-      onScroll={(event) => useTimelineView.getState().setScrollLeft(event.currentTarget.scrollLeft)}
-      className="relative flex-1 overflow-auto bg-[#090b10] select-none"
+      onScroll={(event) => {
+        useTimelineView.getState().setScrollLeft(event.currentTarget.scrollLeft);
+        onVerticalScroll?.(event.currentTarget.scrollTop);
+      }}
+      onWheel={(event) => {
+        if (!event.ctrlKey && !event.metaKey) return;
+        event.preventDefault();
+        const factor = event.deltaY < 0 ? 1.15 : 0.87;
+        useTimelineView.getState().setZoom(zoom * factor);
+      }}
+      className="relative min-w-0 flex-1 overflow-auto bg-[#171719] select-none"
     >
-      <div className="relative min-h-full" style={{ width: contentWidth }}>
+      <div className="relative min-h-full min-w-full" style={{ width: contentWidth }}>
         <div
           data-testid="timeline-ruler"
           onPointerDown={handleRulerPointerDown}
-          className="sticky top-0 z-20 h-8 cursor-ew-resize border-b border-white/10 bg-[#0d1017]/95 backdrop-blur-sm"
+          className="sticky top-0 z-20 h-9 cursor-crosshair border-b border-white/[0.08] bg-[#141416]"
         >
           {rulerTicks.map((tick) => {
             const left = tick.time * pixelsPerSecond;
             return (
               <div
                 key={`${tick.time}-${tick.label ?? 'minor'}`}
-                className="pointer-events-none absolute bottom-0 top-0"
+                className={`pointer-events-none absolute top-0 ${
+                  tick.label ? 'h-full border-l border-white/10' : 'h-2 border-l border-white/12'
+                }`}
                 style={{ left }}
               >
-                <div className={`w-px ${tick.label ? 'h-3.5 bg-white/30' : 'h-2 bg-white/15'} mt-auto`} />
                 {tick.label && (
-                  <span className="absolute left-1 top-1 font-mono text-[10px] text-openfmv-muted">
+                  <span className="absolute left-1.5 top-1.5 rounded-[3px] bg-[#141416] px-1 font-mono text-[10px] leading-4 text-openfmv-sub shadow-[0_0_0_1px_rgba(255,255,255,0.04)]">
                     {tick.label}
                   </span>
                 )}
@@ -407,7 +632,8 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
               key={bookmark.id}
               type="button"
               data-bookmark-id={bookmark.id}
-              title={bookmark.label || `Bookmark ${bookmark.time.toFixed(2)}s`}
+              title={bookmark.label || t('timeline.markerAt', { time: bookmark.time.toFixed(2) })}
+              aria-label={bookmark.label || t('timeline.markerAt', { time: bookmark.time.toFixed(2) })}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => usePlayback.getState().seek(bookmark.time)}
               onDoubleClick={() => {
@@ -418,18 +644,19 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
                 });
               }}
               style={{ left: bookmark.time * pixelsPerSecond }}
-              className="absolute bottom-0.5 -ml-2 flex h-4 w-4 items-center justify-center rounded-sm text-amber-400 transition hover:scale-110"
+              className="absolute top-1 z-30 -ml-2 grid h-7 w-4 cursor-pointer place-items-center text-[#00c1d4] transition hover:text-cyan-200"
             >
-              <Bookmark size={11} fill="currentColor" />
+              <Bookmark size={13} strokeWidth={ICON_STROKE} fill="currentColor" />
             </button>
           ))}
         </div>
 
         <div
-          className="relative px-0 py-2"
+          className="relative z-10 p-1.5 pt-1"
           onPointerDown={(event) => {
             if (event.target === event.currentTarget) {
               useTimelineView.getState().clearSelection();
+              usePlayback.getState().setPlayheadTime(clientXToTimelineTime(event.clientX));
             }
           }}
         >
@@ -437,69 +664,116 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
             {timeline.tracks.map((track) => {
               const trackHeight = getNodeTimelineTrackHeight(track);
               const clipHeight = track.collapsed ? TIMELINE_COLLAPSED_CLIP_HEIGHT_PX : TIMELINE_CLIP_HEIGHT_PX;
+              const clipTop = Math.max(0, (trackHeight - clipHeight) / 2);
+              const isDragTarget = dragOverTrackId === track.id;
 
               return (
                 <div
                   key={track.id}
                   data-track-lane={track.id}
+                  data-node-timeline-track-id={track.id}
                   onDragOver={(event) => {
-                    if (!readOnly && !track.locked) event.preventDefault();
+                    if (readOnly || track.locked) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'copy';
+                    setDragOverTrackId(track.id);
                   }}
+                  onDragLeave={() => setDragOverTrackId((current) => (current === track.id ? null : current))}
                   onDrop={(event) => handleTrackDrop(event, track)}
+                  onContextMenu={(event) => openContextMenu(event, { kind: 'track', trackId: track.id })}
+                  onPointerDown={(event) => {
+                    if (event.target === event.currentTarget && event.button === 0) {
+                      useTimelineView.getState().clearSelection();
+                      useTimelineView.getState().selectTrack(track.id);
+                      usePlayback.getState().setPlayheadTime(clientXToTimelineTime(event.clientX));
+                    }
+                  }}
                   style={{ height: trackHeight }}
-                  className={`relative border-y border-white/[0.05] bg-white/[0.02] ${
-                    track.hidden ? 'opacity-45' : ''
-                  } ${track.locked ? 'bg-amber-950/10' : ''}`}
+                  className={`relative border border-white/[0.06] bg-white/[0.02] transition ${
+                    isDragTarget ? 'border-[#00c1d4]/45 bg-[#00c1d4]/[0.08]' : ''
+                  } ${track.hidden ? 'opacity-45' : ''} ${track.locked ? 'bg-white/[0.04]' : ''}`}
                 >
+                  {track.type === 'media' && track.clips.length === 0 && onRequestMediaClip && (
+                    <button
+                      type="button"
+                      disabled={readOnly || track.locked}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRequestMediaClip(track.id);
+                      }}
+                      style={{ top: Math.max(2, (trackHeight - 28) / 2) }}
+                      className="absolute left-3 inline-flex h-7 items-center gap-1.5 rounded-openfmv-tool border border-dashed border-white/15 px-2 text-xs text-openfmv-muted transition hover:border-[#00c1d4]/40 hover:text-white disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Plus size={13} strokeWidth={ICON_STROKE} />
+                      {t('timeline.addMedia')}
+                    </button>
+                  )}
+
                   {track.clips.map((clip) => {
                     const isDraggingThis = dragPreview?.clipId === clip.id;
                     const displayStart = isDraggingThis ? dragPreview.previewStartTime : clip.startTime;
                     const displayDuration = isDraggingThis ? dragPreview.previewDuration : clip.duration;
                     const left = displayStart * pixelsPerSecond;
-                    const width = Math.max(18, displayDuration * pixelsPerSecond);
+                    const width = Math.max(24, displayDuration * pixelsPerSecond);
                     const isSelected = selectedSet.has(clip.id);
                     const BadgeIcon = getClipBadgeIcon(clip);
-                    const showWaveform = !track.collapsed && (clip.type === 'audio' || clip.type === 'video');
-                    const waveformBars = showWaveform ? generateDeterministicWaveform(clip.id, Math.floor(width / 5)) : [];
+                    const isVisualMedia = clip.type === 'video' || clip.type === 'image';
+                    const showWaveform = !track.collapsed && clip.type === 'audio';
+                    const waveformBars = showWaveform ? generateDeterministicWaveform(clip.id, Math.floor(width / 4)) : [];
 
                     return (
                       <div
                         key={clip.id}
                         data-clip-bar={clip.id}
+                        data-node-timeline-clip-id={clip.id}
                         data-clip-type={clip.type}
                         data-selected={isSelected ? 'true' : 'false'}
                         onPointerDown={(event) => startClipDrag(event, clip, track, 'move')}
+                        onContextMenu={(event) => {
+                          if (!selectedSet.has(clip.id)) {
+                            useTimelineView.getState().selectClips([clip.id]);
+                          }
+                          openContextMenu(event, { kind: 'clip', trackId: track.id, clipId: clip.id });
+                        }}
                         style={{
                           left,
                           width,
                           height: clipHeight,
-                          top: Math.max(2, (trackHeight - clipHeight) / 2),
+                          top: clipTop,
                         }}
-                        className={`group absolute flex items-center overflow-hidden rounded-md border px-2 transition-colors ${
+                        className={`${getClipTone(clip, isSelected)} ${
                           activeTool === 'split' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
-                        } ${getClipColorClass(clip, isSelected)} ${!clip.enabled || clip.hidden ? 'opacity-45' : ''}`}
+                        }`}
                       >
+                        {isVisualMedia && <MediaClipThumbnail clip={clip} />}
+
                         {showWaveform && waveformBars.length > 0 && (
-                          <div className="pointer-events-none absolute inset-x-1 bottom-0.5 flex h-4 items-end gap-[2px] opacity-30">
+                          <span
+                            aria-hidden="true"
+                            data-node-audio-waveform
+                            className="pointer-events-none absolute inset-x-1 bottom-1 top-1 z-0 flex items-center gap-px opacity-45"
+                          >
                             {waveformBars.map((fraction, idx) => (
                               <span
                                 key={idx}
-                                className="flex-1 rounded-t bg-current"
-                                style={{ height: `${Math.max(12, Math.round(fraction * 100))}%` }}
+                                className="min-w-px flex-1 rounded-full bg-emerald-200/70"
+                                style={{ height: `${Math.max(10, Math.round(fraction * 100))}%` }}
                               />
                             ))}
-                          </div>
+                          </span>
                         )}
 
-                        <div className="relative z-10 flex min-w-0 items-center gap-1.5 text-[11px] font-medium">
-                          <BadgeIcon size={12} className="shrink-0 opacity-85" />
+                        <span className="relative z-10 flex min-w-0 items-center gap-1.5 px-1 drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
+                          <BadgeIcon size={13} strokeWidth={ICON_STROKE} className="shrink-0" />
                           <span className="truncate">{getTimelineClipLabel(clip)}</span>
-                          {clip.hidden && <EyeOff size={10} className="shrink-0 opacity-70" />}
-                          {clip.type !== 'button' && clip.muted && <VolumeX size={10} className="shrink-0 opacity-70" />}
+                          {clip.hidden && <EyeOff size={12} strokeWidth={ICON_STROKE} className="shrink-0 opacity-80" />}
+                          {clip.type !== 'button' && clip.muted && <VolumeX size={12} strokeWidth={ICON_STROKE} className="shrink-0 opacity-80" />}
                           {clip.type === 'button' && clip.pauseOnShow && (
-                            <span className="shrink-0 rounded bg-black/35 px-1 py-0.2 text-[9px] uppercase">Pause</span>
+                            <span className="shrink-0 rounded bg-black/35 px-1 text-[9px] font-semibold">
+                              {t('fields.pauseShort')}
+                            </span>
                           )}
-                        </div>
+                        </span>
 
                         {clip.keyframes.map((keyframe) => {
                           const kfLeft = (keyframe.time / Math.max(0.01, clip.duration)) * 100;
@@ -507,14 +781,15 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
                             <button
                               key={keyframe.id}
                               type="button"
-                              title={`${keyframe.property} @ ${keyframe.time.toFixed(2)}s (${keyframe.interpolation})`}
+                              title={t('timeline.keyframeAt', { time: (clip.startTime + keyframe.time).toFixed(2) })}
+                              aria-label={t('timeline.keyframeAt', { time: (clip.startTime + keyframe.time).toFixed(2) })}
                               onPointerDown={(event) => event.stopPropagation()}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 usePlayback.getState().seek(clip.startTime + keyframe.time);
                               }}
-                              style={{ left: `${Math.max(2, Math.min(98, kfLeft))}%` }}
-                              className="absolute bottom-1 z-20 -ml-1 h-2 w-2 rotate-45 border border-black/60 bg-amber-300 transition hover:scale-125"
+                              style={{ left: `${Math.max(3, Math.min(97, kfLeft))}%` }}
+                              className="absolute bottom-1 z-20 -ml-1.5 h-2.5 w-2.5 rotate-45 rounded-[2px] border border-cyan-100 bg-[#00d4e8] shadow-[0_1px_5px_rgba(0,0,0,0.45)] transition hover:scale-125"
                             />
                           );
                         })}
@@ -524,12 +799,16 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
                             <div
                               data-trim-handle="left"
                               onPointerDown={(event) => startClipDrag(event, clip, track, 'trim-left')}
-                              className="absolute bottom-0 left-0 top-0 z-20 w-2 cursor-ew-resize bg-white/0 transition hover:bg-white/30"
+                              className={`absolute inset-y-0 left-0 z-20 w-2 cursor-w-resize transition ${
+                                isSelected ? 'bg-white/20 hover:bg-white/35' : 'bg-white/0 hover:bg-white/25'
+                              }`}
                             />
                             <div
                               data-trim-handle="right"
                               onPointerDown={(event) => startClipDrag(event, clip, track, 'trim-right')}
-                              className="absolute bottom-0 right-0 top-0 z-20 w-2 cursor-ew-resize bg-white/0 transition hover:bg-white/30"
+                              className={`absolute inset-y-0 right-0 z-20 w-2 cursor-e-resize transition ${
+                                isSelected ? 'bg-white/20 hover:bg-white/35' : 'bg-white/0 hover:bg-white/25'
+                              }`}
                             />
                           </>
                         )}
@@ -544,7 +823,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
           {dragPreview?.snapTime !== null && dragPreview?.snapTime !== undefined && (
             <div
               data-testid="timeline-snap-guide"
-              className="pointer-events-none absolute bottom-0 top-0 z-20 w-px bg-cyan-400/90"
+              className="pointer-events-none absolute bottom-0 top-0 z-30 w-px bg-[#00c1d4]"
               style={{ left: dragPreview.snapTime * pixelsPerSecond }}
             />
           )}
@@ -552,6 +831,302 @@ export const TrackArea: React.FC<TrackAreaProps> = ({ nodeId, timeline, readOnly
 
         <PlayheadCursor pixelsPerSecond={pixelsPerSecond} />
       </div>
+
+      {contextMenu && (
+        <div
+          data-node-timeline-context-menu
+          className="fixed z-50 w-[220px] overflow-hidden rounded-openfmv-tool border border-white/10 bg-[#1c1c1f] p-1.5 text-sm text-openfmv-sub shadow-[0_20px_70px_rgba(0,0,0,0.45)]"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+        >
+          {contextMenu.kind === 'clip' && contextClipRef ? (
+            <>
+              <ContextMenuButton
+                icon={Copy}
+                label={t('timeline.context.copy')}
+                onClick={() => runContextAction(() => {
+                  useTimelineView.getState().setClipboard([
+                    { clip: JSON.parse(JSON.stringify(contextClipRef.clip)), trackId: contextClipRef.track.id },
+                  ]);
+                })}
+              />
+              <ContextMenuButton
+                icon={ClipboardPaste}
+                label={t('timeline.context.paste')}
+                disabled={readOnly || clipboard.length === 0}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.pasteClips',
+                    payload: { nodeId, items: clipboard, startTime: contextMenu.time },
+                  });
+                })}
+              />
+              <ContextMenuButton
+                icon={Copy}
+                label={t('timeline.context.duplicate')}
+                disabled={readOnly || contextClipRef.track.locked}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.duplicateClips',
+                    payload: { nodeId, clipIds: [contextClipRef.clip.id] },
+                  });
+                })}
+              />
+              <ContextMenuButton
+                icon={Scissors}
+                label={t('timeline.context.split')}
+                disabled={
+                  readOnly
+                  || contextClipRef.track.locked
+                  || contextMenu.time <= contextClipRef.clip.startTime
+                  || contextMenu.time >= getClipEndTime(contextClipRef.clip)
+                }
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.splitClip',
+                    payload: { nodeId, clipId: contextClipRef.clip.id, time: contextMenu.time, retainSide: 'both' },
+                  });
+                })}
+              />
+              <ContextMenuButton
+                icon={AlignLeft}
+                label={t('timeline.context.splitLeft')}
+                disabled={
+                  readOnly
+                  || contextClipRef.track.locked
+                  || contextMenu.time <= contextClipRef.clip.startTime
+                  || contextMenu.time >= getClipEndTime(contextClipRef.clip)
+                }
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.splitClip',
+                    payload: { nodeId, clipId: contextClipRef.clip.id, time: contextMenu.time, retainSide: 'right' },
+                  });
+                })}
+              />
+              <ContextMenuButton
+                icon={AlignRight}
+                label={t('timeline.context.splitRight')}
+                disabled={
+                  readOnly
+                  || contextClipRef.track.locked
+                  || contextMenu.time <= contextClipRef.clip.startTime
+                  || contextMenu.time >= getClipEndTime(contextClipRef.clip)
+                }
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.splitClip',
+                    payload: { nodeId, clipId: contextClipRef.clip.id, time: contextMenu.time, retainSide: 'left' },
+                  });
+                })}
+              />
+              <ContextMenuButton
+                icon={contextClipRef.clip.hidden ? Eye : EyeOff}
+                label={contextClipRef.clip.hidden ? t('timeline.context.showClips') : t('timeline.context.hideClips')}
+                disabled={readOnly || contextClipRef.track.locked}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.setClipsHidden',
+                    payload: { nodeId, clipIds: [contextClipRef.clip.id], hidden: !contextClipRef.clip.hidden },
+                  });
+                })}
+              />
+              {canTimelineClipHaveAudio(contextClipRef.clip) && (
+                <ContextMenuButton
+                  icon={contextClipRef.clip.muted ? Volume2 : VolumeX}
+                  label={contextClipRef.clip.muted ? t('timeline.context.unmuteClips') : t('timeline.context.muteClips')}
+                  disabled={readOnly || contextClipRef.track.locked}
+                  onClick={() => runContextAction(() => {
+                    useProjectStore.getState().dispatch({
+                      type: 'timeline.setClipsMuted',
+                      payload: {
+                        nodeId,
+                        clipIds: [contextClipRef.clip.id],
+                        muted: !(canTimelineClipHaveAudio(contextClipRef.clip) && contextClipRef.clip.muted),
+                      },
+                    });
+                  })}
+                />
+              )}
+              {canToggleTimelineSourceAudio(contextClipRef.clip) && (
+                <ContextMenuButton
+                  icon={Music2}
+                  label={isTimelineSourceAudioSeparated(contextClipRef.clip) ? t('timeline.context.recoverAudio') : t('timeline.context.extractAudio')}
+                  disabled={readOnly || contextClipRef.track.locked}
+                  onClick={() => runContextAction(() => {
+                    useProjectStore.getState().dispatch({
+                      type: 'timeline.toggleSourceAudioSeparation',
+                      payload: { nodeId, clipId: contextClipRef.clip.id },
+                    });
+                  })}
+                />
+              )}
+              {contextClipRef.clip.type === 'video' && (
+                <ContextMenuButton
+                  icon={Snowflake}
+                  label={t('timeline.context.freeze')}
+                  disabled={readOnly || contextClipRef.track.locked}
+                  onClick={() => runContextAction(() => {
+                    useProjectStore.getState().dispatch({
+                      type: 'timeline.freezeVideoFrame',
+                      payload: { nodeId, clipId: contextClipRef.clip.id, time: contextMenu.time },
+                    });
+                  })}
+                />
+              )}
+              <ContextMenuButton
+                icon={Bookmark}
+                label={contextBookmark ? t('timeline.context.removeMarker') : t('timeline.context.addMarker')}
+                disabled={readOnly}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.toggleBookmark',
+                    payload: { nodeId, time: contextMenu.time },
+                  });
+                })}
+              />
+              <div className="my-1 h-px bg-white/10" />
+              <ContextMenuButton
+                icon={Trash2}
+                label={t('timeline.context.delete')}
+                disabled={readOnly || contextClipRef.track.locked}
+                danger
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: rippleEnabled ? 'timeline.removeClipsRipple' : 'timeline.removeClips',
+                    payload: { nodeId, clipIds: [contextClipRef.clip.id] },
+                  });
+                  useTimelineView.getState().clearSelection();
+                })}
+              />
+            </>
+          ) : contextTrack ? (
+            <>
+              <ContextMenuButton
+                icon={ClipboardPaste}
+                label={t('timeline.context.paste')}
+                disabled={readOnly || clipboard.length === 0}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.pasteClips',
+                    payload: { nodeId, items: clipboard, startTime: contextMenu.time },
+                  });
+                })}
+              />
+              <ContextMenuButton
+                icon={Bookmark}
+                label={contextBookmark ? t('timeline.context.removeMarker') : t('timeline.context.addMarker')}
+                disabled={readOnly}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.toggleBookmark',
+                    payload: { nodeId, time: contextMenu.time },
+                  });
+                })}
+              />
+              {contextTrack.type === 'media' && onRequestMediaClip && (
+                <ContextMenuButton
+                  icon={Upload}
+                  label={t('timeline.context.addMedia')}
+                  disabled={readOnly || contextTrack.locked}
+                  onClick={() => runContextAction(() => onRequestMediaClip(contextTrack.id, contextMenu.time))}
+                />
+              )}
+              {contextTrack.type === 'interaction' && (
+                <ContextMenuButton
+                  icon={MousePointerClick}
+                  label={t('clipTypes.button')}
+                  disabled={readOnly || contextTrack.locked}
+                  onClick={() => runContextAction(() => {
+                    const clip = createButtonClip({
+                      startTime: contextMenu.time,
+                      timelineDuration: timeline.duration,
+                      mode: 'normal',
+                      label: t('clipTypes.button'),
+                      name: t('clipTypes.button'),
+                    });
+                    useProjectStore.getState().dispatch({
+                      type: 'timeline.addClip',
+                      payload: { nodeId, clip, trackId: contextTrack.id },
+                    });
+                    useTimelineView.getState().selectClips([clip.id]);
+                  })}
+                />
+              )}
+              <div className="my-1 h-px bg-white/10" />
+              {canTimelineTrackHaveAudio(contextTrack) && (
+                <ContextMenuButton
+                  icon={contextTrack.muted ? Volume2 : VolumeX}
+                  label={contextTrack.muted ? t('timeline.toolbar.unmuteTrack') : t('timeline.toolbar.muteTrack')}
+                  disabled={readOnly}
+                  onClick={() => runContextAction(() => {
+                    useProjectStore.getState().dispatch({
+                      type: 'timeline.updateTrack',
+                      payload: { nodeId, trackId: contextTrack.id, patch: { muted: !contextTrack.muted } },
+                    });
+                  })}
+                />
+              )}
+              {canTimelineTrackBeHidden(contextTrack) && (
+                <ContextMenuButton
+                  icon={contextTrack.hidden ? Eye : EyeOff}
+                  label={contextTrack.hidden ? t('timeline.toolbar.showTrack') : t('timeline.toolbar.hideTrack')}
+                  disabled={readOnly}
+                  onClick={() => runContextAction(() => {
+                    useProjectStore.getState().dispatch({
+                      type: 'timeline.updateTrack',
+                      payload: { nodeId, trackId: contextTrack.id, patch: { hidden: !contextTrack.hidden } },
+                    });
+                  })}
+                />
+              )}
+              <ContextMenuButton
+                icon={contextTrack.locked ? Unlock : Lock}
+                label={contextTrack.locked ? t('timeline.toolbar.unlockTrack') : t('timeline.toolbar.lockTrack')}
+                disabled={readOnly}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.updateTrack',
+                    payload: { nodeId, trackId: contextTrack.id, patch: { locked: !contextTrack.locked } },
+                  });
+                })}
+              />
+              <ContextMenuButton
+                icon={Plus}
+                label={t('timeline.toolbar.addTrack')}
+                disabled={readOnly}
+                onClick={() => runContextAction(() => {
+                  useProjectStore.getState().dispatch({
+                    type: 'timeline.addTrack',
+                    payload: {
+                      nodeId,
+                      trackType: contextTrack.type,
+                      mediaRole: contextTrack.type === 'media' ? getTrackMediaRole(contextTrack) : undefined,
+                      afterTrackId: contextTrack.id,
+                    },
+                  });
+                })}
+              />
+              {canDeleteTimelineTrack(contextTrack) && (
+                <>
+                  <div className="my-1 h-px bg-white/10" />
+                  <ContextMenuButton
+                    icon={Trash2}
+                    label={t('timeline.context.deleteTrack')}
+                    disabled={readOnly}
+                    danger
+                    onClick={() => runContextAction(() => {
+                      useProjectStore.getState().dispatch({
+                        type: 'timeline.removeTrack',
+                        payload: { nodeId, trackId: contextTrack.id },
+                      });
+                    })}
+                  />
+                </>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 };

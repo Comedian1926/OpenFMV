@@ -1,4 +1,5 @@
 import React, { act } from 'react';
+import { NextIntlClientProvider } from 'next-intl';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,12 +19,19 @@ import {
   OpenFMVProject,
   useProjectStore,
 } from '@/app/_core';
+import zhMessages from '@/messages/zh-CN.json';
 
 vi.mock('@/app/_components/editor/TopBar', () => ({
   default: () => <div data-testid="mock-topbar" />,
 }));
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const withIntl = (children: React.ReactNode) => (
+  <NextIntlClientProvider locale="zh-CN" messages={zhMessages}>
+    {children}
+  </NextIntlClientProvider>
+);
 
 const createTestProject = (): OpenFMVProject => {
   const project = createEmptyProject('Timeline Test Project', { id: 'proj-timeline-test' });
@@ -55,6 +63,16 @@ const createTestProject = (): OpenFMVProject => {
         type: 'scene',
         title: 'Scene 1',
         timeline,
+      },
+    },
+    {
+      id: 'scene-2',
+      type: 'scene',
+      position: { x: 320, y: 0 },
+      data: {
+        type: 'scene',
+        title: 'Scene 2',
+        timeline: createEmptyNodeTimeline(8),
       },
     },
   ];
@@ -106,10 +124,12 @@ describe('Modular timeline components', () => {
 
     await act(async () => {
       root.render(
-        <div>
-          <TrackAreaHarness nodeId="scene-1" timeline={timeline} />
-          <ClipInspectorHarness nodeId="scene-1" timeline={timeline} />
-        </div>
+        withIntl(
+          <div>
+            <TrackAreaHarness nodeId="scene-1" timeline={timeline} />
+            <ClipInspectorHarness nodeId="scene-1" timeline={timeline} />
+          </div>
+        )
       );
     });
 
@@ -252,8 +272,14 @@ describe('Modular timeline components', () => {
     useProjectStore.getState().setSelectedNodeId('scene-1');
 
     await act(async () => {
-      root.render(<TimelineWorkspace hideTopBar />);
+      root.render(withIntl(<TimelineWorkspace hideTopBar />));
     });
+
+    const workspaceEl = container.querySelector('[data-testid="timeline-workspace"]') as HTMLElement;
+    expect(workspaceEl.className).toContain('h-full');
+    expect(workspaceEl.className).toContain('w-full');
+    expect(workspaceEl.className).toContain('bg-[#0e0e10]');
+    expect(workspaceEl.className).not.toContain('h-screen');
 
     const interactTab = container.querySelector('[data-asset-bin-tab="interactions"]') as HTMLButtonElement;
     expect(interactTab).not.toBeNull();
@@ -309,7 +335,7 @@ describe('Modular timeline components', () => {
     useProjectStore.getState().setSelectedNodeId('scene-1');
 
     await act(async () => {
-      root.render(<TimelineWorkspace hideTopBar />);
+      root.render(withIntl(<TimelineWorkspace hideTopBar />));
     });
 
     await act(async () => {
@@ -343,13 +369,30 @@ describe('Modular timeline components', () => {
     expect(updatedBtn?.keyframes).toHaveLength(1);
     expect(updatedBtn?.keyframes[0].time).toBe(2);
 
-    const addOverlayBtn = container.querySelector('button[title="Add overlay media track"]') as HTMLButtonElement;
+    const addTrackTrigger = container.querySelector('[data-testid="add-track-menu-trigger"]') as HTMLButtonElement;
+    expect(addTrackTrigger).not.toBeNull();
+    await act(async () => {
+      addTrackTrigger.click();
+    });
+
+    const addOverlayBtn = container.querySelector('[data-add-track="overlay"]') as HTMLButtonElement;
     expect(addOverlayBtn).not.toBeNull();
     const initialTrackCount = useProjectStore.getState().project?.graphData.nodes[0].data.timeline?.tracks.length ?? 0;
     await act(async () => {
       addOverlayBtn.click();
     });
     expect(useProjectStore.getState().project?.graphData.nodes[0].data.timeline?.tracks.length).toBe(initialTrackCount + 1);
+
+    await act(async () => {
+      useTimelineView.getState().selectClips(['clip-video-1']);
+    });
+    const colorGradingSection = container.querySelector('[data-testid="color-grading-section"]');
+    expect(colorGradingSection).not.toBeNull();
+    expect(colorGradingSection?.textContent).toContain('调色');
+
+    await act(async () => {
+      useTimelineView.getState().selectClips(['clip-btn-1']);
+    });
 
     await act(async () => {
       useProjectStore.getState().setReadOnlyByAi(true);
