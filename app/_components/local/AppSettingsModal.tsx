@@ -3,8 +3,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { CheckCircle2, Globe2, Loader2, Save, SlidersHorizontal, X, XCircle } from 'lucide-react';
 
+import {
+  Bot,
+  CheckCircle2,
+  Globe2,
+  Loader2,
+  RotateCcw,
+  Save,
+  SlidersHorizontal,
+  Terminal,
+  X,
+  XCircle,
+} from 'lucide-react';
+
+import { PASEO_SETTINGS_STORAGE_KEY, PaseoSettings } from '@/app/_components/ai/EditorAiPanel';
 import {
   OpenFMVConnectionTestResult,
   OpenFMVMediaProviderConfig,
@@ -28,10 +41,23 @@ interface AppSettingsModalProps {
   onClose: () => void;
 }
 
-type SettingsSection = 'language' | 'mediaProviders';
+type SettingsSection = 'coreEngine' | 'mediaProviders' | 'language';
 type ProviderTypeFilter = 'all' | OpenFMVMediaProviderType;
 
 const MEDIA_PROVIDERS_STORAGE_KEY = 'openfmv-media-providers-v2';
+
+const DEFAULT_PASEO_SETTINGS: PaseoSettings = {
+  paseoUrl: 'ws://127.0.0.1:6767/ws',
+  provider: 'claude/claude-sonnet-4-5',
+};
+
+const PASEO_PROVIDER_PRESETS = [
+  'auto',
+  'claude/claude-sonnet-4-5',
+  'claude/claude-opus-4-1',
+  'openai/gpt-5',
+  'gemini/gemini-2.5-pro',
+];
 
 const mediaProviderDefinitions = aiDefinitions.mediaProviderDefinitions as OpenFMVMediaProviderDefinition[];
 
@@ -42,6 +68,36 @@ const getDefaultConfig = (): OpenFMVMediaProvidersConfig => (
 const normalizeConfig = (value: unknown): OpenFMVMediaProvidersConfig => (
   aiDefinitions.normalizeMediaProvidersConfig(value) as OpenFMVMediaProvidersConfig
 );
+
+const loadPaseoSettings = (): PaseoSettings => {
+  if (typeof window === 'undefined') return { ...DEFAULT_PASEO_SETTINGS };
+  try {
+    const raw = window.localStorage.getItem(PASEO_SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PASEO_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<PaseoSettings>;
+    return {
+      paseoUrl: typeof parsed.paseoUrl === 'string' && parsed.paseoUrl.trim()
+        ? parsed.paseoUrl.trim()
+        : DEFAULT_PASEO_SETTINGS.paseoUrl,
+      provider: typeof parsed.provider === 'string' && parsed.provider.trim()
+        ? parsed.provider.trim()
+        : DEFAULT_PASEO_SETTINGS.provider,
+    };
+  } catch {
+    return { ...DEFAULT_PASEO_SETTINGS };
+  }
+};
+
+const persistPaseoSettings = (settings: PaseoSettings): PaseoSettings => {
+  const normalized: PaseoSettings = {
+    paseoUrl: settings.paseoUrl.trim() || DEFAULT_PASEO_SETTINGS.paseoUrl,
+    provider: settings.provider.trim() || 'auto',
+  };
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(PASEO_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
+  }
+  return normalized;
+};
 
 const loadMediaProvidersConfig = async (): Promise<OpenFMVMediaProvidersConfig> => {
   if (typeof window !== 'undefined' && window.openfmv?.getMediaProvidersConfig) {
@@ -94,7 +150,8 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
   const t = useTranslations('settings');
   const localeT = useTranslations('locale');
 
-  const [activeSection, setActiveSection] = useState<SettingsSection>('language');
+  const [activeSection, setActiveSection] = useState<SettingsSection>('coreEngine');
+  const [paseoSettings, setPaseoSettings] = useState<PaseoSettings>(() => loadPaseoSettings());
   const [config, setConfig] = useState<OpenFMVMediaProvidersConfig>(() => getDefaultConfig());
   const [isLoading, setIsLoading] = useState(true);
   const [savingState, setSavingState] = useState<'' | 'saving' | 'saved' | 'saveFailed'>('');
@@ -160,6 +217,23 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
     router.refresh();
   };
 
+  const handleSavePaseoSettings = (nextSettings: PaseoSettings = paseoSettings) => {
+    setSavingState('saving');
+    try {
+      const saved = persistPaseoSettings(nextSettings);
+      setPaseoSettings(saved);
+      setSavingState('saved');
+      window.setTimeout(() => setSavingState(''), 1500);
+    } catch (error) {
+      console.error('Failed to save Paseo settings:', error);
+      setSavingState('saveFailed');
+    }
+  };
+
+  const handleResetPaseoSettings = () => {
+    handleSavePaseoSettings({ ...DEFAULT_PASEO_SETTINGS });
+  };
+
   const updateProviderField = (
     providerId: OpenFMVMediaProviderId,
     field: 'apiKey' | 'baseUrl' | 'model',
@@ -206,6 +280,10 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
     }
   };
 
+  const providerSelectValue = PASEO_PROVIDER_PRESETS.includes(paseoSettings.provider)
+    ? paseoSettings.provider
+    : '__custom__';
+
   return (
     <div
       className="fixed inset-0 z-[220] grid place-items-center bg-black/45 px-4 py-5 backdrop-blur-md"
@@ -213,7 +291,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
       aria-modal="true"
       aria-label={t('title')}
     >
-      <section className="relative flex h-[min(760px,92vh)] w-full max-w-[1040px] overflow-hidden rounded-[18px] border border-white/10 bg-[#171717]/95 shadow-[0_34px_120px_rgba(0,0,0,0.58)]">
+      <section className="relative flex h-[min(760px,92vh)] w-full max-w-[1080px] overflow-hidden rounded-[18px] border border-white/10 bg-[#171717]/95 shadow-[0_34px_120px_rgba(0,0,0,0.58)]">
         <button
           type="button"
           onClick={onClose}
@@ -224,7 +302,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
           <X size={18} />
         </button>
 
-        <aside className="flex w-[268px] shrink-0 flex-col border-r border-white/10 bg-[#131313] p-5">
+        <aside className="flex w-[280px] shrink-0 flex-col border-r border-white/10 bg-[#131313] p-5">
           <div className="mb-6">
             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-openfmv-muted">{t('eyebrow')}</div>
             <h2 className="mt-2 text-xl font-semibold text-white">{t('title')}</h2>
@@ -233,11 +311,11 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
 
           <nav className="space-y-2">
             <SidebarButton
-              active={activeSection === 'language'}
-              icon={Globe2}
-              title={t('language')}
-              subtitle={currentLocaleLabel}
-              onClick={() => setActiveSection('language')}
+              active={activeSection === 'coreEngine'}
+              icon={Bot}
+              title={t('coreEngine')}
+              subtitle={t('coreEngineSubtitle')}
+              onClick={() => setActiveSection('coreEngine')}
             />
             <SidebarButton
               active={activeSection === 'mediaProviders'}
@@ -246,21 +324,122 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
               subtitle={t('configuredCount', { count: configuredCount, total: mediaProviderDefinitions.length })}
               onClick={() => setActiveSection('mediaProviders')}
             />
+            <SidebarButton
+              active={activeSection === 'language'}
+              icon={Globe2}
+              title={t('language')}
+              subtitle={currentLocaleLabel}
+              onClick={() => setActiveSection('language')}
+            />
           </nav>
 
-          <div className="mt-auto rounded-[12px] border border-white/10 bg-white/[0.045] p-4">
-            <div className="flex items-center justify-between text-xs text-openfmv-muted">
-              <span>{t('configuredProviders')}</span>
-              <span className="font-semibold text-white">
-                {configuredCount} / {mediaProviderDefinitions.length}
-              </span>
+          <div className="mt-auto space-y-3">
+            <div className="rounded-[12px] border border-white/10 bg-white/[0.045] p-4">
+              <div className="flex items-center justify-between text-xs text-openfmv-muted">
+                <span>{t('configuredProviders')}</span>
+                <span className="font-semibold text-white">
+                  {configuredCount} / {mediaProviderDefinitions.length}
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-6 text-openfmv-muted">{t('paseoSummaryHint')}</p>
             </div>
-            <p className="mt-2 text-xs leading-6 text-openfmv-muted">{t('mediaProvidersHint')}</p>
           </div>
         </aside>
 
         <div className="min-w-0 flex-1 overflow-y-auto">
-          {activeSection === 'language' ? (
+          {activeSection === 'coreEngine' ? (
+            <div className="p-7">
+              <div className="flex flex-wrap items-start justify-between gap-4 pr-10">
+                <PanelHeader title={t('coreEngine')} description={t('coreEngineDescription')} />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetPaseoSettings}
+                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.05] px-3 text-sm font-semibold text-openfmv-sub transition hover:bg-white/[0.09] hover:text-white"
+                  >
+                    <RotateCcw size={14} />
+                    {t('resetDefault')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="paseo-settings-save"
+                    onClick={() => handleSavePaseoSettings()}
+                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.08] px-3.5 text-sm font-semibold text-white transition hover:bg-white/[0.13]"
+                  >
+                    <Save size={15} />
+                    {t('save')}
+                  </button>
+                </div>
+              </div>
+
+              <section className="mt-6 space-y-4 rounded-[14px] border border-white/10 bg-white/[0.035] p-4">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('paseoDaemonUrl')}</span>
+                  <input
+                    type="text"
+                    data-testid="paseo-url-input"
+                    value={paseoSettings.paseoUrl}
+                    onChange={(event) => setPaseoSettings((current) => ({ ...current, paseoUrl: event.target.value }))}
+                    placeholder={t('paseoDaemonUrlPlaceholder')}
+                    className="h-10 w-full rounded-[10px] border border-white/10 bg-[#202020] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-white/25"
+                  />
+                </label>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('paseoProvider')}</span>
+                    <select
+                      data-testid="paseo-provider-select"
+                      value={providerSelectValue}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        if (next !== '__custom__') {
+                          setPaseoSettings((current) => ({ ...current, provider: next }));
+                        }
+                      }}
+                      className="h-10 w-full rounded-[10px] border border-white/10 bg-[#202020] px-3 text-sm text-white outline-none focus:border-white/25"
+                    >
+                      <option value="auto">{t('paseoProviderAuto')}</option>
+                      <option value="claude/claude-sonnet-4-5">claude/claude-sonnet-4-5</option>
+                      <option value="claude/claude-opus-4-1">claude/claude-opus-4-1</option>
+                      <option value="openai/gpt-5">openai/gpt-5</option>
+                      <option value="gemini/gemini-2.5-pro">gemini/gemini-2.5-pro</option>
+                      {providerSelectValue === '__custom__' && (
+                        <option value="__custom__">{paseoSettings.provider}</option>
+                      )}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('model')}</span>
+                    <input
+                      type="text"
+                      data-testid="paseo-provider-input"
+                      value={paseoSettings.provider}
+                      onChange={(event) => setPaseoSettings((current) => ({ ...current, provider: event.target.value }))}
+                      placeholder={t('paseoProviderPlaceholder')}
+                      className="h-10 w-full rounded-[10px] border border-white/10 bg-[#202020] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-white/25"
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="mt-4 rounded-[14px] border border-white/10 bg-white/[0.035] p-4">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white/[0.07] text-cyan-300">
+                    <Terminal size={17} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-white">{t('paseoStatusHintTitle')}</div>
+                    <p className="mt-1 text-xs leading-6 text-openfmv-muted">{t('paseoStatusHint')}</p>
+                    <div className="mt-3 inline-flex items-center rounded-[8px] border border-white/10 bg-black/30 px-3 py-1.5 font-mono text-xs text-white/85">
+                      paseo daemon start
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          ) : activeSection === 'language' ? (
             <div className="p-7">
               <PanelHeader title={t('interfaceLanguage')} description={t('languageDescription')} />
 
@@ -502,7 +681,7 @@ function PanelHeader({ title, description }: { title: string; description: strin
   return (
     <div>
       <h2 className="text-2xl font-semibold text-white">{title}</h2>
-      <p className="mt-2 text-sm leading-6 text-openfmv-muted">{description}</p>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-openfmv-muted">{description}</p>
     </div>
   );
 }

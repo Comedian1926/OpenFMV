@@ -18,6 +18,18 @@
     "saved": "Saved",
     "saveFailed": "Save failed",
     "save": "Save",
+    "resetDefault": "Reset default",
+    "coreEngine": "Core Engine",
+    "coreEngineSubtitle": "Paseo AI",
+    "coreEngineDescription": "Configure the local Paseo daemon endpoint and default provider/model for the in-editor AI assistant.",
+    "paseoDaemonUrl": "Paseo Daemon WebSocket URL",
+    "paseoDaemonUrlPlaceholder": "ws://127.0.0.1:6767/ws",
+    "paseoProvider": "Default Provider / Model",
+    "paseoProviderAuto": "Auto-detect (use Paseo default)",
+    "paseoProviderPlaceholder": "claude/claude-sonnet-4-5",
+    "paseoStatusHintTitle": "Local Daemon Status",
+    "paseoStatusHint": "Run paseo daemon start in your terminal before starting an AI session. All MCP tool calls communicate strictly over loopback 127.0.0.1 with the active project.",
+    "paseoSummaryHint": "AI edits are scoped to the open project inside Editor or Nodes.",
     "language": "Language",
     "interfaceLanguage": "Interface language",
     "languageDescription": "Choose the OpenFMV interface language. The preference is saved locally.",
@@ -497,6 +509,16 @@
       "y": "Y",
       "width": "Width",
       "height": "Height"
+    },
+    "colorGrading": {
+      "title": "Color Grading",
+      "brightness": "Brightness",
+      "contrast": "Contrast",
+      "saturation": "Saturation",
+      "temperature": "Temperature",
+      "tint": "Tint",
+      "blur": "Blur",
+      "reset": "Reset Grading"
     }
   },
   "assets": {

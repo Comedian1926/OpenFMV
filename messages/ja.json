@@ -18,6 +18,18 @@
     "saved": "保存済み",
     "saveFailed": "保存に失敗しました",
     "save": "保存",
+    "resetDefault": "既定に戻す",
+    "coreEngine": "コアエンジン",
+    "coreEngineSubtitle": "Paseo AI",
+    "coreEngineDescription": "エディター内の AI アシスタントが安全にプロジェクトを操作するためのローカル Paseo デーモン接続先と既定モデルを設定します。",
+    "paseoDaemonUrl": "Paseo Daemon アドレス (WebSocket URL)",
+    "paseoDaemonUrlPlaceholder": "ws://127.0.0.1:6767/ws",
+    "paseoProvider": "既定プロバイダー / モデル",
+    "paseoProviderAuto": "自動検出（Paseo の既定モデルを使用）",
+    "paseoProviderPlaceholder": "claude/claude-sonnet-4-5",
+    "paseoStatusHintTitle": "ローカル接続ヒント",
+    "paseoStatusHint": "AI セッションを開始する前にターミナルで paseo daemon start を実行してください。すべての MCP ツール呼び出しは 127.0.0.1 ループバック経由で現在のプロジェクトとのみ通信します。",
+    "paseoSummaryHint": "AI の編集は Editor またはノード画面で開いているプロジェクトに限定されます。",
     "language": "言語",
     "interfaceLanguage": "表示言語",
     "languageDescription": "OpenFMV の表示言語を選択します。設定はローカルに保存されます。",
@@ -497,6 +509,16 @@
       "video": "動画",
       "audio": "音声",
       "text": "テキスト"
+    },
+    "colorGrading": {
+      "title": "カラーグレーディング",
+      "brightness": "明るさ",
+      "contrast": "コントラスト",
+      "saturation": "彩度",
+      "temperature": "色温度",
+      "tint": "色合い",
+      "blur": "ぼかし",
+      "reset": "リセット"
     }
   },
   "assets": {

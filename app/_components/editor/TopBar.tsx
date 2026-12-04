@@ -259,7 +259,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
   return (
     <Header position="absolute" className="h-14 border-b border-white/[0.06] bg-black/24 px-3 shadow-[0_16px_44px_rgba(0,0,0,0.24)]">
       <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+        <div className="pointer-events-auto flex min-w-0 items-center">
           <div className="flex h-openfmv-control min-w-0 items-center gap-2 rounded-openfmv-pill border border-white/10 bg-white/[0.075] px-3 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl">
             <div className="h-6 w-6 shrink-0 rounded-openfmv-pill bg-[radial-gradient(circle_at_30%_24%,#fff7ad,transparent_31%),radial-gradient(circle_at_66%_25%,#7dd3fc,transparent_34%),radial-gradient(circle_at_42%_70%,#c084fc,transparent_38%),linear-gradient(135deg,#f97316,#14b8a6)] shadow-[0_0_16px_rgba(125,211,252,0.18)]" />
             <Input
@@ -274,18 +274,18 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
             <div className="flex h-openfmv-tool w-openfmv-tool shrink-0 items-center justify-center rounded-openfmv-tool bg-black/20" title={lastSaved ? t('lastSaved', { time: lastSaved.toLocaleTimeString() }) : t('autoSaveEnabled')} suppressHydrationWarning>
               <SaveStatusIcon size={14} className={`${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
             </div>
+            {readOnlyByAi && (
+              <div
+                role="status"
+                data-testid="ai-readonly-badge"
+                title={chatT('aiReplying')}
+                className="flex h-openfmv-tool w-openfmv-tool shrink-0 items-center justify-center rounded-openfmv-tool bg-amber-400/15 text-amber-200"
+              >
+                <Lock size={13} />
+                <span className="sr-only">{chatT('aiReplying')}</span>
+              </div>
+            )}
           </div>
-
-          {readOnlyByAi && (
-            <div
-              role="status"
-              data-testid="ai-readonly-badge"
-              className="inline-flex h-openfmv-control shrink-0 items-center gap-1.5 rounded-openfmv-pill border border-amber-300/30 bg-amber-400/15 px-3 text-xs font-semibold text-amber-100 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl"
-            >
-              <Lock size={12} className="shrink-0 text-amber-200" />
-              <span className="hidden md:inline">{chatT('aiReplying')}</span>
-            </div>
-          )}
         </div>
 
         <nav className="pointer-events-auto flex h-openfmv-control items-center gap-1 rounded-openfmv-pill border border-white/10 bg-white/[0.075] p-1 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl">
@@ -329,24 +329,26 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
               <Redo2 size={15} />
             </Button>
 
-            <Button
-              type="button"
-              onClick={() => onToggleAiPanel?.()}
-              disabled={!project}
-              variant="outline"
-              size="pill"
-              aria-pressed={isAiPanelOpen}
-              data-testid="topbar-ai-toggle"
-              title={aiT('togglePanel')}
-              className={`h-openfmv-tool border-0 px-2.5 text-xs font-bold shadow-none transition disabled:opacity-35 ${
-                isAiPanelOpen
-                  ? 'bg-openfmv-accent/25 text-openfmv-accent hover:bg-openfmv-accent/30'
-                  : 'bg-transparent text-openfmv-sub hover:bg-white/[0.10] hover:text-white'
-              }`}
-            >
-              <Sparkles size={13} />
-              <span className="hidden sm:inline">{aiT('togglePanel')}</span>
-            </Button>
+            {onToggleAiPanel && (
+              <Button
+                type="button"
+                onClick={() => onToggleAiPanel()}
+                disabled={!project}
+                variant="outline"
+                size="pill"
+                aria-pressed={isAiPanelOpen}
+                data-testid="topbar-ai-toggle"
+                title={aiT('togglePanel')}
+                className={`h-openfmv-tool border-0 px-2.5 text-xs font-bold shadow-none transition disabled:opacity-35 ${
+                  isAiPanelOpen
+                    ? 'bg-white/[0.17] text-white'
+                    : 'bg-transparent text-openfmv-sub hover:bg-white/[0.10] hover:text-white'
+                }`}
+              >
+                <Sparkles size={13} className="text-cyan-300" />
+                <span className="hidden sm:inline">{aiT('togglePanel')}</span>
+              </Button>
+            )}
 
             <div className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
 

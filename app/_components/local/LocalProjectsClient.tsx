@@ -552,13 +552,13 @@ export default function LocalProjectsClient() {
               {projectNotice && (
                 <div
                   role="alert"
-                  className="mb-5 flex items-center justify-between gap-3 rounded-openfmv-control border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+                  className="mb-5 flex items-center justify-between gap-3 rounded-openfmv-control border border-white/12 bg-white/[0.06] px-4 py-3 text-sm text-white/90"
                 >
                   <span>{projectNotice}</span>
                   <button
                     type="button"
                     onClick={() => setProjectNotice(null)}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-openfmv-tool text-red-200/80 transition hover:bg-red-500/20 hover:text-white"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-openfmv-tool text-openfmv-sub transition hover:bg-white/[0.08] hover:text-white"
                     aria-label={t('cancelSelection')}
                   >
                     <X size={15} />
