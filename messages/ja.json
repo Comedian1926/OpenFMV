@@ -17,26 +17,31 @@
     "saving": "保存中",
     "saved": "保存済み",
     "saveFailed": "保存に失敗しました",
+    "save": "保存",
     "language": "言語",
     "interfaceLanguage": "表示言語",
     "languageDescription": "OpenFMV の表示言語を選択します。設定はローカルに保存されます。",
-    "coreEngine": "コアエンジン",
-    "localCli": "ローカル CLI",
-    "availableCli": "利用可能な CLI",
-    "missingCli": "未検出の CLI",
-    "aiDescription": "ローカル CLI でストーリー、分岐、ショットプロンプトを生成します。",
-    "coreEngineDescription": "OpenFMV がストーリー、分岐、ショットプロンプトの生成に使用するローカル CLI を選択します。PATH をスキャンし、バージョンを読み取り、各 CLI の既定モデルを保存します。",
-    "rescan": "再スキャン",
-    "availableGroup": "利用可能 ({count})",
-    "missingGroup": "未検出 ({count})",
-    "noAvailableCli": "利用可能な CLI は検出されませんでした。",
-    "allCliInstalled": "すべての CLI がインストールされています。",
-    "installed": "インストール済み",
-    "missing": "未検出",
+    "mediaProviders": "メディア生成プロバイダー",
+    "mediaProvidersDescription": "画像・動画・音声生成用のエンドポイントと API キーを設定します。設定はローカルに保存されます。",
+    "mediaProvidersHint": "API キーとカスタムエンドポイントはこのデバイスにのみローカル保存されます。",
+    "configuredProviders": "設定済みプロバイダー",
+    "configuredCount": "{count}/{total} 設定済み",
+    "configured": "設定済み",
+    "notConfigured": "未設定",
     "configure": "設定",
     "test": "テスト",
+    "testFailed": "接続テストに失敗しました",
+    "apiKey": "API キー",
+    "apiKeyPlaceholder": "API キーを入力",
+    "baseUrl": "ベース URL",
+    "baseUrlPlaceholder": "https://api.example.com/v1",
     "model": "モデル",
-    "reasoningEffort": "推論強度"
+    "providerFilter": {
+      "all": "すべて",
+      "image": "画像",
+      "video": "動画",
+      "audio": "音声"
+    }
   },
   "editor": {
     "untitledProject": "無題のプロジェクト",
@@ -559,6 +564,7 @@
     "untitledProject": "無題のプロジェクト",
     "openProjectFailed": "ローカルプロジェクトを開けませんでした",
     "invalidProjectFile": "プロジェクトファイルの形式が正しくありません",
+    "unsupportedVersion": "このプロジェクトは旧バージョンで作成されたため、サポートされていません",
     "importProjectFailed": "プロジェクトファイルの読み込みに失敗しました",
     "deleteProjectConfirm": "「{title}」を削除しますか？ローカルのプロジェクト記録のみ削除されます。",
     "renameProjectPrompt": "新しいプロジェクト名を入力",
@@ -718,21 +724,6 @@
         "body": "公開前にインタラクション、素材パス、エクスポート結果をテストしてください。"
       }
     }
-  },
-  "debug": {
-    "eyebrow": "OpenFMV AI デバッグ",
-    "title": "AI デバッグ",
-    "description": "ローカル AI CLI のパス、バージョン、探測出力を確認します。",
-    "platform": "プラットフォーム",
-    "pathEntries": "PATH エントリ",
-    "loading": "読み込み中",
-    "effectiveSearchDirs": "有効な検索ディレクトリ",
-    "notResolved": "パス未解決",
-    "version": "バージョン",
-    "probeArgs": "探測引数",
-    "probeCode": "探測コード",
-    "candidateNames": "候補コマンド",
-    "probeOutput": "探測出力"
   },
   "routes": {
     "projects": "プロジェクト"

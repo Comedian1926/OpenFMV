@@ -17,26 +17,31 @@
     "saving": "Saving",
     "saved": "Saved",
     "saveFailed": "Save failed",
+    "save": "Save",
     "language": "Language",
     "interfaceLanguage": "Interface language",
     "languageDescription": "Choose the OpenFMV interface language. The preference is saved locally.",
-    "coreEngine": "Core engine",
-    "localCli": "Local CLI",
-    "availableCli": "Available CLI",
-    "missingCli": "Missing CLI",
-    "aiDescription": "Local CLIs generate stories, branches, and shot prompts.",
-    "coreEngineDescription": "Choose the local CLI OpenFMV uses to generate stories, branches, and shot prompts. This scans PATH, reads versions, and saves the default model for each CLI.",
-    "rescan": "Rescan",
-    "availableGroup": "Available ({count})",
-    "missingGroup": "Missing ({count})",
-    "noAvailableCli": "No available CLI detected.",
-    "allCliInstalled": "All CLI tools are installed.",
-    "installed": "Installed",
-    "missing": "Missing",
+    "mediaProviders": "Media Generation Providers",
+    "mediaProvidersDescription": "Configure endpoints and API keys for image, video, and audio generation. Configuration is stored locally.",
+    "mediaProvidersHint": "API keys and custom endpoints are saved locally on this device.",
+    "configuredProviders": "Configured providers",
+    "configuredCount": "{count}/{total} configured",
+    "configured": "Configured",
+    "notConfigured": "Not configured",
     "configure": "Configure",
     "test": "Test",
+    "testFailed": "Connection test failed",
+    "apiKey": "API Key",
+    "apiKeyPlaceholder": "Enter API key",
+    "baseUrl": "Base URL",
+    "baseUrlPlaceholder": "https://api.example.com/v1",
     "model": "Model",
-    "reasoningEffort": "Reasoning effort"
+    "providerFilter": {
+      "all": "All",
+      "image": "Image",
+      "video": "Video",
+      "audio": "Audio"
+    }
   },
   "editor": {
     "untitledProject": "Untitled project",
@@ -559,6 +564,7 @@
     "untitledProject": "Untitled project",
     "openProjectFailed": "Failed to open local project",
     "invalidProjectFile": "Invalid project file format",
+    "unsupportedVersion": "This project was created by an older version and is no longer supported",
     "importProjectFailed": "Failed to import project file",
     "deleteProjectConfirm": "Delete \"{title}\"? This only removes the local project record.",
     "renameProjectPrompt": "Enter a new project name",
@@ -718,21 +724,6 @@
         "body": "Test interactive flows, asset paths, and exported builds before publishing."
       }
     }
-  },
-  "debug": {
-    "eyebrow": "OpenFMV AI Debug",
-    "title": "AI Debug",
-    "description": "Inspect local AI CLI paths, versions, and probe output.",
-    "platform": "Platform",
-    "pathEntries": "PATH entries",
-    "loading": "Loading",
-    "effectiveSearchDirs": "Effective search dirs",
-    "notResolved": "Path not resolved",
-    "version": "Version",
-    "probeArgs": "Probe args",
-    "probeCode": "Probe code",
-    "candidateNames": "Candidate names",
-    "probeOutput": "Probe output"
   },
   "routes": {
     "projects": "Projects"
