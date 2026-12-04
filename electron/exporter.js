@@ -127,6 +127,66 @@ const collectGraphMediaPaths = (graphData) => {
   return Array.from(paths);
 };
 
+const BAKED_VIDEO_DATA_URL_PATTERN = /^data:video\/([a-z0-9.+-]+)(?:;[^;]*)*;base64,(.+)$/i;
+
+const isBakedVideoDataUrl = (value) => {
+  return typeof value === 'string' && BAKED_VIDEO_DATA_URL_PATTERN.test(value.trim());
+};
+
+const writeBakedDataUrlAsset = async (dataUrl, targetDir, nodeId, segmentId, usedNames, relativePrefix = 'assets') => {
+  const match = String(dataUrl).trim().match(BAKED_VIDEO_DATA_URL_PATTERN);
+  if (!match) return null;
+  const rawSubtype = match[1].toLowerCase();
+  const ext = rawSubtype === 'webm' ? '.webm' : rawSubtype === 'mp4' ? '.mp4' : `.${rawSubtype}`;
+  const baseName = `baked-${sanitizeName(nodeId)}-${sanitizeName(segmentId)}`;
+  let fileName = `${baseName}${ext}`;
+  let index = 1;
+  while (usedNames.has(fileName.toLowerCase())) {
+    fileName = `${baseName}-${index}${ext}`;
+    index += 1;
+  }
+  usedNames.add(fileName.toLowerCase());
+
+  const buffer = Buffer.from(match[2], 'base64');
+  await ensureDir(targetDir);
+  await fs.writeFile(path.join(targetDir, fileName), buffer);
+  return toPosixPath(path.join(relativePrefix, fileName));
+};
+
+const materializeBakedDataUrlSegments = async (metadata, targetDir, usedNames, relativePrefix = 'assets') => {
+  const bakedNodes = metadata?.bakedNodes;
+  if (!bakedNodes || typeof bakedNodes !== 'object') return 0;
+  let writtenCount = 0;
+
+  for (const [nodeId, manifest] of Object.entries(bakedNodes)) {
+    if (!manifest || !Array.isArray(manifest.segments)) continue;
+    for (let index = 0; index < manifest.segments.length; index += 1) {
+      const segment = manifest.segments[index];
+      const inlineSource = isBakedVideoDataUrl(segment?.src)
+        ? segment.src
+        : isBakedVideoDataUrl(segment?.videoPath)
+          ? segment.videoPath
+          : null;
+      if (!inlineSource) continue;
+
+      const relativePath = await writeBakedDataUrlAsset(
+        inlineSource,
+        targetDir,
+        manifest.nodeId || nodeId,
+        segment.id || `seg-${index}`,
+        usedNames,
+        relativePrefix
+      );
+      if (!relativePath) continue;
+
+      segment.src = relativePath;
+      segment.videoPath = relativePath;
+      writtenCount += 1;
+    }
+  }
+  return writtenCount;
+};
+
 const collectBakedSegmentPaths = (metadata) => {
   const paths = new Set();
   const bakedNodes = metadata?.bakedNodes;
@@ -267,6 +327,13 @@ const normalizeProjectAssets = async (project, projectDir) => {
 
   rewriteGraphMediaPaths(nextProject.graphData, pathMap);
   rewriteBakedSegmentPaths(nextProject.metadata, pathMap);
+
+  await materializeBakedDataUrlSegments(
+    nextProject.metadata,
+    path.join(projectDir, 'assets', 'videos'),
+    usedNames,
+    'assets/videos'
+  );
   return nextProject;
 };
 
@@ -884,6 +951,27 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
         element.addEventListener('loadedmetadata', syncAspectRatio);
         element.addEventListener('loadeddata', syncAspectRatio);
       }
+      if (!element.dataset.bakedEndedWired) {
+        element.dataset.bakedEndedWired = '1';
+        element.addEventListener('ended', () => {
+          const activeSegment = getActiveBakedSegment();
+          if (!activeSegment || !snapshot || snapshot.status !== 'running') return;
+          const segEndTime = Number(activeSegment.endTime) || 0;
+          const pauseIds = Array.isArray(activeSegment.pauseClipIds) ? activeSegment.pauseClipIds : [];
+          const unshownPauseIds = pauseIds.filter((clipId) => !timelineShownClipIds.has(clipId));
+          if (unshownPauseIds.length > 0) {
+            unshownPauseIds.forEach((clipId) => timelineShownClipIds.add(clipId));
+            snapshot = runtime.dispatch({ type: 'timeline.time.update', time: segEndTime, nodeId: snapshot.currentNodeId });
+            pauseTimelineClock(element);
+            render();
+            return;
+          }
+          if (segEndTime > (snapshot.timelineTime || 0)) {
+            snapshot = runtime.dispatch({ type: 'timeline.time.update', time: segEndTime, nodeId: snapshot.currentNodeId });
+            render();
+          }
+        });
+      }
       const segmentDuration = Math.max(0, (Number(segment.endTime) || 0) - (Number(segment.startTime) || 0));
       const localTime = Math.max(0, Math.min(segmentDuration, (snapshot && snapshot.timelineTime || 0) - (Number(segment.startTime) || 0)));
       const syncTime = () => {
@@ -995,6 +1083,24 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       timelineQteClickCounts.forEach((_count, clipId) => {
         if (!activeQteClipIds.has(clipId)) timelineQteClickCounts.delete(clipId);
       });
+
+      const bakedManifest = getNodeBakedManifest(snapshot.currentNodeId);
+      if (bakedManifest && Array.isArray(bakedManifest.segments)) {
+        for (const seg of bakedManifest.segments) {
+          const pauseIds = Array.isArray(seg.pauseClipIds) ? seg.pauseClipIds : [];
+          if (pauseIds.length === 0) continue;
+          const segEnd = Number(seg.endTime) || 0;
+          if (time < segEnd - 0.01) continue;
+          const unshown = pauseIds.filter((clipId) => !timelineShownClipIds.has(clipId));
+          if (unshown.length === 0) continue;
+          unshown.forEach((clipId) => timelineShownClipIds.add(clipId));
+          if (Math.abs(time - segEnd) > 0.01) {
+            snapshot = runtime.dispatch({ type: 'timeline.time.update', time: segEnd, nodeId: timeline.nodeId });
+          }
+          pauseTimelineClock(video);
+          break;
+        }
+      }
 
       activeClips.forEach((clip) => {
         if (timelineShownClipIds.has(clip.id)) return;
@@ -1214,6 +1320,7 @@ const createExportGamePayload = async ({ project, config, assetsDir }) => {
 
   rewriteGraphMediaPaths(graphData, pathMap);
   rewriteBakedSegmentPaths(metadata, pathMap);
+  await materializeBakedDataUrlSegments(metadata, assetsDir, usedNames, 'assets');
 
   const gameJson = JSON.stringify({
     schemaVersion: OPENFMV_PROJECT_SCHEMA_VERSION,
@@ -1294,7 +1401,9 @@ module.exports = {
   createGameShellMain,
   exportGamePackage,
   exportWebGamePackage,
+  isBakedVideoDataUrl,
   isLocalFilePath,
+  materializeBakedDataUrlSegments,
   normalizeProjectAssets,
   rewriteBakedSegmentPaths,
   rewriteGraphMediaPaths,

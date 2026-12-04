@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,27 +13,17 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 
 import {
-  ColorGradingConfig,
-  isTimelineClipActive,
-  isVisualMediaClip,
   NodeTimeline,
   OverlayRect,
-  resolveTimelineClipKeyframes,
   TIMELINE_FRAME_STEP_SECONDS,
   TimelineInteractionClip,
-  TimelineMediaClip,
   useProjectStore,
 } from '@/app/_core';
-import { useResolvedMediaSrc } from '@/app/_hooks/useResolvedMediaSrc';
+import { resolveTimelineCompositorLayers } from '@/app/_core/media-engine';
 
+import CompositorCanvasStage from './CompositorCanvasStage';
 import InteractionLayer from './InteractionLayer';
-import {
-  formatTimecode,
-  getTimelineMediaElementTime,
-  getTimelineMediaPlaybackRate,
-  hasTimelineMediaSourceEnded,
-  usePlayback,
-} from './usePlayback';
+import { formatTimecode, usePlayback } from './usePlayback';
 import { useTimelineView } from './useTimelineView';
 
 export interface PreviewStageProps {
@@ -43,183 +33,6 @@ export interface PreviewStageProps {
 }
 
 type PreviewZoomMode = 'fit' | 'fill' | 'actual';
-
-const buildColorGradingFilter = (grading?: ColorGradingConfig): string | undefined => {
-  if (!grading) return undefined;
-  const parts: string[] = [];
-  if (grading.brightness !== 0) parts.push(`brightness(${(1 + grading.brightness).toFixed(3)})`);
-  if (grading.contrast !== 0) parts.push(`contrast(${(1 + grading.contrast).toFixed(3)})`);
-  if (grading.saturation !== 0) parts.push(`saturate(${(1 + grading.saturation).toFixed(3)})`);
-  if (grading.temperature !== 0) {
-    parts.push(`sepia(${Math.min(1, Math.abs(grading.temperature) * 0.4).toFixed(3)})`);
-  }
-  if (grading.tint !== 0) parts.push(`hue-rotate(${(grading.tint * 45).toFixed(1)}deg)`);
-  if (grading.blur > 0) parts.push(`blur(${grading.blur.toFixed(1)}px)`);
-  return parts.length > 0 ? parts.join(' ') : undefined;
-};
-
-interface StageMediaItemProps {
-  clip: TimelineMediaClip;
-  trackMuted: boolean;
-  timelineTime: number;
-  isPlaying: boolean;
-}
-
-const StageVisualClip = React.memo(function StageVisualClip({
-  clip,
-  trackMuted,
-  timelineTime,
-  isPlaying,
-}: StageMediaItemProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const resolvedSrc = useResolvedMediaSrc(clip.src);
-  const resolvedPoster = useResolvedMediaSrc(clip.poster);
-  const resolved = resolveTimelineClipKeyframes(clip, timelineTime);
-  const rect = resolved.rect ?? { x: 0, y: 0, width: 1, height: 1 };
-  const targetTime = getTimelineMediaElementTime(resolved, timelineTime);
-  const sourceEnded = hasTimelineMediaSourceEnded(resolved, timelineTime);
-  const isFrozen = resolved.type === 'video' && Number.isFinite(Number(resolved.freezeFrameTime));
-  const isMuted = trackMuted || resolved.muted || !resolved.sourceAudioEnabled;
-  const effectiveVolume = Math.max(0, Math.min(1, resolved.volume));
-  const playbackRate = getTimelineMediaPlaybackRate(resolved);
-  const filter = buildColorGradingFilter(resolved.colorGrading);
-
-  useEffect(() => {
-    if (resolved.type !== 'video') return;
-    const video = videoRef.current;
-    if (!video) return;
-
-    video.muted = isMuted;
-    video.volume = effectiveVolume;
-    video.playbackRate = playbackRate;
-    if ('preservesPitch' in video) {
-      (video as HTMLVideoElement & { preservesPitch?: boolean }).preservesPitch = resolved.preservePitch !== false;
-    }
-
-    const syncCurrentTime = () => {
-      if (Number.isFinite(targetTime) && Math.abs(video.currentTime - targetTime) > 0.2) {
-        try {
-          video.currentTime = targetTime;
-        } catch {
-          // Ignore media seek errors before metadata is loaded
-        }
-      }
-    };
-
-    if (video.readyState >= 1) {
-      syncCurrentTime();
-    }
-
-    if (!isPlaying || isFrozen || sourceEnded) {
-      video.pause();
-    } else {
-      void video.play().catch(() => undefined);
-    }
-
-    video.addEventListener('loadedmetadata', syncCurrentTime, { once: true });
-    return () => video.removeEventListener('loadedmetadata', syncCurrentTime);
-  }, [
-    effectiveVolume,
-    isFrozen,
-    isMuted,
-    isPlaying,
-    playbackRate,
-    resolved.preservePitch,
-    resolved.type,
-    sourceEnded,
-    targetTime,
-  ]);
-
-  return (
-    <div
-      data-preview-media-clip={clip.id}
-      className="absolute overflow-hidden"
-      style={{
-        left: `${rect.x * 100}%`,
-        top: `${rect.y * 100}%`,
-        width: `${rect.width * 100}%`,
-        height: `${rect.height * 100}%`,
-        opacity: resolved.opacity,
-        transform: resolved.rotation ? `rotate(${resolved.rotation}deg)` : undefined,
-        transformOrigin: 'center',
-        filter,
-      }}
-    >
-      {resolved.type === 'image' ? (
-        resolvedSrc ? (
-          <img
-            src={resolvedSrc}
-            alt={resolved.name || ''}
-            draggable={false}
-            className={`h-full w-full ${resolved.fit === 'cover' ? 'object-cover' : 'object-contain'}`}
-          />
-        ) : null
-      ) : (
-        <video
-          ref={videoRef}
-          src={resolvedSrc}
-          poster={resolvedPoster}
-          muted={isMuted}
-          playsInline
-          preload="auto"
-          className={`h-full w-full ${resolved.fit === 'cover' ? 'object-cover' : 'object-contain'}`}
-        />
-      )}
-    </div>
-  );
-});
-
-const StageAudioClip = React.memo(function StageAudioClip({
-  clip,
-  trackMuted,
-  timelineTime,
-  isPlaying,
-}: StageMediaItemProps) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const resolvedSrc = useResolvedMediaSrc(clip.src);
-  const resolved = resolveTimelineClipKeyframes(clip, timelineTime);
-  const targetTime = getTimelineMediaElementTime(resolved, timelineTime);
-  const sourceEnded = hasTimelineMediaSourceEnded(resolved, timelineTime);
-  const isMuted = trackMuted || resolved.muted;
-  const effectiveVolume = Math.max(0, Math.min(1, resolved.volume));
-  const playbackRate = getTimelineMediaPlaybackRate(resolved);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !resolvedSrc) return;
-
-    audio.muted = isMuted;
-    audio.volume = effectiveVolume;
-    audio.playbackRate = playbackRate;
-    if ('preservesPitch' in audio) {
-      (audio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = resolved.preservePitch !== false;
-    }
-
-    const syncCurrentTime = () => {
-      if (Number.isFinite(targetTime) && Math.abs(audio.currentTime - targetTime) > 0.2) {
-        try {
-          audio.currentTime = targetTime;
-        } catch {
-          // Ignore seek errors before ready
-        }
-      }
-    };
-
-    if (audio.readyState >= 1) syncCurrentTime();
-
-    if (!isPlaying || isMuted || sourceEnded) {
-      audio.pause();
-    } else {
-      void audio.play().catch(() => undefined);
-    }
-
-    audio.addEventListener('loadedmetadata', syncCurrentTime, { once: true });
-    return () => audio.removeEventListener('loadedmetadata', syncCurrentTime);
-  }, [effectiveVolume, isMuted, isPlaying, playbackRate, resolved.preservePitch, resolvedSrc, sourceEnded, targetTime]);
-
-  if (!resolvedSrc || isMuted) return null;
-  return <audio ref={audioRef} src={resolvedSrc} preload="auto" className="hidden" />;
-});
 
 export const PreviewStage: React.FC<PreviewStageProps> = ({ nodeId, timeline, readOnly = false }) => {
   const { playheadTime, isPlaying, duration, loop } = usePlayback(
@@ -233,38 +46,25 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({ nodeId, timeline, re
   const selectedClipIds = useTimelineView((state) => state.selectedClipIds);
   const [zoomMode, setZoomMode] = useState<PreviewZoomMode>('fit');
 
-  const { activeVisualClips, activeAudioClips, visibleInteractionClips } = useMemo(() => {
-    const visuals: { clip: TimelineMediaClip; trackMuted: boolean }[] = [];
-    const audios: { clip: TimelineMediaClip; trackMuted: boolean }[] = [];
+  const { visualLayers, audioLayers, visibleInteractionClips } = useMemo(() => {
+    const resolved = resolveTimelineCompositorLayers(timeline, playheadTime);
     const interactions: TimelineInteractionClip[] = [];
 
     for (const track of timeline.tracks) {
-      if (track.hidden) continue;
-      if (track.type === 'media') {
-        for (const clip of track.clips) {
-          if (clip.type === 'button') continue;
-          if (!isTimelineClipActive(clip, playheadTime)) continue;
-          if (isVisualMediaClip(clip)) {
-            visuals.push({ clip, trackMuted: track.muted });
-          } else if (clip.type === 'audio') {
-            audios.push({ clip, trackMuted: track.muted });
-          }
-        }
-      } else if (track.type === 'interaction') {
-        for (const clip of track.clips) {
-          if (clip.type === 'button') {
-            interactions.push(clip);
-          }
+      if (track.hidden || track.type !== 'interaction') continue;
+      for (const clip of track.clips) {
+        if (clip.type === 'button') {
+          interactions.push(clip);
         }
       }
     }
 
     return {
-      activeVisualClips: visuals,
-      activeAudioClips: audios,
+      visualLayers: resolved.visualLayers,
+      audioLayers: resolved.audioLayers,
       visibleInteractionClips: interactions,
     };
-  }, [playheadTime, timeline.tracks]);
+  }, [playheadTime, timeline]);
 
   const handleSelectClip = useCallback((clipId: string, additive?: boolean) => {
     useTimelineView.getState().selectClips([clipId], additive);
@@ -298,21 +98,17 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({ nodeId, timeline, re
             }
           }}
         >
-          {activeVisualClips.length > 0 ? (
-            activeVisualClips.map(({ clip, trackMuted }) => (
-              <StageVisualClip
-                key={clip.id}
-                clip={clip}
-                trackMuted={trackMuted}
-                timelineTime={playheadTime}
-                isPlaying={isPlaying}
-              />
-            ))
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_50%_30%,rgba(249,115,22,0.12),transparent_48%),linear-gradient(135deg,#0f131b,#07090e)] text-xs text-openfmv-muted">
-              No visual media at {formatTimecode(playheadTime)}
-            </div>
-          )}
+          <CompositorCanvasStage
+            visualLayers={visualLayers}
+            audioLayers={audioLayers}
+            timelineTime={playheadTime}
+            isPlaying={isPlaying}
+            placeholder={
+              <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_50%_30%,rgba(249,115,22,0.12),transparent_48%),linear-gradient(135deg,#0f131b,#07090e)] text-xs text-openfmv-muted">
+                No visual media at {formatTimecode(playheadTime)}
+              </div>
+            }
+          />
 
           <InteractionLayer
             clips={visibleInteractionClips}
@@ -324,16 +120,6 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({ nodeId, timeline, re
             onCommitClipRect={handleCommitClipRect}
           />
         </div>
-
-        {activeAudioClips.map(({ clip, trackMuted }) => (
-          <StageAudioClip
-            key={clip.id}
-            clip={clip}
-            trackMuted={trackMuted}
-            timelineTime={playheadTime}
-            isPlaying={isPlaying}
-          />
-        ))}
       </div>
 
       <div className="flex h-11 shrink-0 items-center justify-between border-t border-white/10 bg-[#0d1017] px-4">
