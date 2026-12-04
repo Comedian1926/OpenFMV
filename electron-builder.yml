@@ -13,7 +13,10 @@ files:
   - public/**
   - package.json
   - '!node_modules/**'
+  - node_modules/@getpaseo/**
+  - node_modules/@noble/**
   - node_modules/argparse/**
+  - node_modules/base64-js/**
   - node_modules/builder-util-runtime/**
   - node_modules/debug/**
   - node_modules/electron-log/**
@@ -29,7 +32,9 @@ files:
   - node_modules/sax/**
   - node_modules/semver/**
   - node_modules/tiny-typed-emitter/**
+  - node_modules/tweetnacl/**
   - node_modules/universalify/**
+  - node_modules/ws/**
   - node_modules/zod/**
 
 extraResources:

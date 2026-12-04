@@ -14,7 +14,8 @@ const {
   getDefaultMediaProvidersConfig,
   normalizeMediaProvidersConfig,
 } = require('../shared/ai-definitions');
-const { registerIpcHandler, validateIpcResult } = require('../shared/ipc-contract.js');
+const { registerIpcHandler, validateIpcResult, AI_EVENT_CHANNEL, AI_TOOL_REQUEST_CHANNEL, AI_TOOL_RESPONSE_CHANNEL } = require('../shared/ipc-contract.js');
+const { createAiControlPlane } = require('./ai');
 
 const isDev = !app.isPackaged;
 const appIconPath = path.join(__dirname, '..', 'public', 'logo.png');
@@ -488,9 +489,90 @@ registerIpcHandler(ipcMain, 'testMediaProvider', async (_event, provider) => {
   return testMediaProvider(provider);
 });
 
+const pendingAiToolRequests = new Map();
+let activeAiWebContents = null;
+
+const rejectPendingAiToolRequests = (reason) => {
+  for (const [requestId, pending] of pendingAiToolRequests.entries()) {
+    clearTimeout(pending.timer);
+    pending.resolve({ ok: false, error: reason });
+    pendingAiToolRequests.delete(requestId);
+  }
+};
+
+ipcMain.on(AI_TOOL_RESPONSE_CHANNEL, (_event, payload) => {
+  if (!payload || typeof payload.requestId !== 'string') return;
+  const pending = pendingAiToolRequests.get(payload.requestId);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingAiToolRequests.delete(payload.requestId);
+  pending.resolve(
+    payload.result && typeof payload.result === 'object'
+      ? payload.result
+      : { ok: false, error: 'Invalid renderer tool response' }
+  );
+});
+
+const aiControlPlane = createAiControlPlane({
+  sendEventToRenderer: (event) => {
+    if (activeAiWebContents && !activeAiWebContents.isDestroyed()) {
+      activeAiWebContents.send(AI_EVENT_CHANNEL, event);
+    }
+  },
+  invokeRendererTool: (request) => new Promise((resolve) => {
+    if (!activeAiWebContents || activeAiWebContents.isDestroyed()) {
+      resolve({ ok: false, error: 'No active editor renderer connected' });
+      return;
+    }
+    const timer = setTimeout(() => {
+      pendingAiToolRequests.delete(request.requestId);
+      resolve({ ok: false, error: `AI tool "${request.toolName}" timed out waiting for editor` });
+    }, 30000);
+    pendingAiToolRequests.set(request.requestId, { resolve, timer });
+    activeAiWebContents.send(AI_TOOL_REQUEST_CHANNEL, request);
+  }),
+});
+
+const detachAiWebContents = () => {
+  activeAiWebContents = null;
+  rejectPendingAiToolRequests('Editor window closed');
+};
+
+registerIpcHandler(ipcMain, 'aiStartSession', async (event, options) => {
+  const sender = event?.sender || null;
+  if (activeAiWebContents !== sender) {
+    rejectPendingAiToolRequests('AI session switched to another window');
+    activeAiWebContents = sender;
+    if (sender && typeof sender.once === 'function') {
+      sender.once('destroyed', () => {
+        if (activeAiWebContents === sender) {
+          detachAiWebContents();
+          void aiControlPlane.stopSession('window_closed').catch(() => {});
+        }
+      });
+    }
+  }
+  return aiControlPlane.startSession(options);
+});
+
+registerIpcHandler(ipcMain, 'aiSendMessage', async (_event, text) => {
+  return aiControlPlane.sendMessage(text);
+});
+
+registerIpcHandler(ipcMain, 'aiStopSession', async () => {
+  rejectPendingAiToolRequests('AI session stopped');
+  return aiControlPlane.stopSession('user_stopped');
+});
+
+registerIpcHandler(ipcMain, 'aiGetStatus', () => {
+  return aiControlPlane.getStatus();
+});
+
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {
+  detachAiWebContents();
+  void aiControlPlane.dispose().catch(() => {});
   if (nextProcess) {
     nextProcess.kill();
     nextProcess = null;

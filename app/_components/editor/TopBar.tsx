@@ -19,6 +19,7 @@ import {
   Play,
   Redo2,
   Settings2,
+  Sparkles,
   Undo2,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -32,9 +33,15 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 
-export default function TopBar() {
+export interface TopBarProps {
+  isAiPanelOpen?: boolean;
+  onToggleAiPanel?: () => void;
+}
+
+export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBarProps = {}) {
   const locale = useLocale();
   const t = useTranslations('editor');
+  const aiT = useTranslations('ai');
   const timelineToolbarT = useTranslations('nodeTimeline.timeline.toolbar');
   const chatT = useTranslations('chat');
   const {
@@ -309,6 +316,25 @@ export default function TopBar() {
               data-testid="topbar-redo"
             >
               <Redo2 size={15} />
+            </Button>
+
+            <Button
+              type="button"
+              onClick={() => onToggleAiPanel?.()}
+              disabled={!project}
+              variant="outline"
+              size="pill"
+              aria-pressed={isAiPanelOpen}
+              data-testid="topbar-ai-toggle"
+              title={aiT('togglePanel')}
+              className={`h-openfmv-tool border-0 px-2.5 text-xs font-bold shadow-none transition disabled:opacity-35 ${
+                isAiPanelOpen
+                  ? 'bg-openfmv-accent/25 text-openfmv-accent hover:bg-openfmv-accent/30'
+                  : 'bg-transparent text-openfmv-sub hover:bg-white/[0.10] hover:text-white'
+              }`}
+            >
+              <Sparkles size={13} />
+              <span className="hidden sm:inline">{aiT('togglePanel')}</span>
             </Button>
 
             <div className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
