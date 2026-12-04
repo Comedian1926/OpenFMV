@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRuntimeMediaPlaybackRate, getRuntimeVideoSourceTimelineEnd, shouldResetRuntimeTimelineTriggerState, shouldUseRuntimeTimelineIntervalClock } from '@/app/_components/player/timelineClock';
+import {
+  collectRuntimePauseActions,
+  getRuntimeMediaPlaybackRate,
+  getRuntimeVideoSourceTimelineEnd,
+  shouldDispatchRuntimeTimelineUpdate,
+  shouldResetRuntimeTimelineTriggerState,
+  shouldUseRuntimeTimelineIntervalClock,
+} from '@/app/_components/player/timelineClock';
+import { createButtonClip } from '@/app/_core/schema';
 import { RuntimeEffect } from '@/app/_utils/graphRuntime';
 
 type PlayMediaEffect = Extract<RuntimeEffect, { type: 'playMedia' }>;
@@ -70,5 +78,37 @@ describe('player timeline clock helpers', () => {
       previousTime: 3,
       nextTime: 3.5,
     })).toBe(false);
+  });
+
+  it('evaluates timeline update threshold and pauseOnShow trigger actions for v3 clips', () => {
+    expect(shouldDispatchRuntimeTimelineUpdate(1, 1.01)).toBe(false);
+    expect(shouldDispatchRuntimeTimelineUpdate(1, 1.05)).toBe(true);
+
+    const qteClip = createButtonClip({
+      id: 'qte-pause',
+      mode: 'qte',
+      startTime: 1,
+      duration: 2,
+      pauseOnShow: true,
+    });
+    const buttonClip = createButtonClip({
+      id: 'btn-pause',
+      mode: 'normal',
+      startTime: 2,
+      duration: 2,
+      pauseOnShow: true,
+    });
+
+    expect(collectRuntimePauseActions({
+      clips: [qteClip, buttonClip],
+      timelineTime: 1.2,
+      shownPauseClipIds: new Set(),
+    })).toEqual([{ clipId: 'qte-pause' }]);
+
+    expect(collectRuntimePauseActions({
+      clips: [qteClip, buttonClip],
+      timelineTime: 4,
+      shownPauseClipIds: new Set(['qte-pause']),
+    })).toEqual([{ clipId: 'btn-pause', snapTime: 3.999 }]);
   });
 });
