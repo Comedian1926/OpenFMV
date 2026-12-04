@@ -6,6 +6,7 @@ import { Film } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useProjectStore } from '@/app/_core/store';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { getLocalizedPath } from '../../_utils/localePaths';
 
 interface OpenNodeTimelineButtonProps {
@@ -48,7 +49,7 @@ const OpenNodeTimelineButton = ({ nodeId }: OpenNodeTimelineButtonProps) => {
       title={t('nodePreview.openInNodes')}
       aria-label={t('nodePreview.openInNodes')}
     >
-      <Film size={13} />
+      <Film size={13} strokeWidth={ICON_STROKE_WIDTH} />
     </button>
   );
 };

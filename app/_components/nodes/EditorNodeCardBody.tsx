@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { Position } from '@xyflow/react';
-import { ArrowRight, GitBranch, ImageIcon, ListTree, Music2, Video } from 'lucide-react';
+import { ArrowRight, Film, GitBranch, Image as ImageIcon, ListTree, Music2 } from 'lucide-react';
 
 import { getNodeOutputs } from '@/app/_core/rules';
 import {
@@ -15,6 +15,7 @@ import {
   TimelineMediaClip,
 } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { useResolvedMediaSrc } from '../../_hooks/useResolvedMediaSrc';
 import OpenFMVVideo from '../video/OpenFMVVideo';
 import { CustomHandle } from './CustomHandle';
@@ -152,7 +153,7 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
       <div className="relative h-full w-full bg-black">
         <OpenFMVVideo src={clip.src} poster={clip.poster} controls={false} muted playsInline preload="metadata" className="h-full w-full object-cover" />
         <div className="absolute left-2 top-2 flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white/80">
-          <Video size={11} />
+          <Film size={11} strokeWidth={ICON_STROKE_WIDTH} />
           {t('nodePreview.video')}
         </div>
       </div>
@@ -164,7 +165,7 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
       <div className="relative h-full w-full bg-black">
         <img src={resolvedImageSrc} alt={clip.name || t('nodePreview.previewAlt')} className="h-full w-full object-cover" />
         <div className="absolute left-2 top-2 flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white/80">
-          <ImageIcon size={11} />
+          <ImageIcon size={11} strokeWidth={ICON_STROKE_WIDTH} />
           {t('nodePreview.image')}
         </div>
       </div>
@@ -173,9 +174,9 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
 
   if (clip?.type === 'audio') {
     return (
-      <div className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_35%,rgba(104,211,145,0.18),transparent_45%),linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.015))]">
+      <div className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_35%,rgba(16,185,129,0.16),transparent_45%),linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.015))]">
         <div className="flex flex-col items-center gap-2 text-openfmv-sub">
-          <Music2 size={24} />
+          <Music2 size={24} strokeWidth={ICON_STROKE_WIDTH} />
           <span className="text-xs font-medium">{t('nodePreview.audioOnly')}</span>
         </div>
       </div>
@@ -185,7 +186,7 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
   return (
     <div className="grid h-full w-full place-items-center bg-[linear-gradient(135deg,rgba(255,255,255,0.06),rgba(255,255,255,0.015))]">
       <div className="flex flex-col items-center gap-2 text-openfmv-muted">
-        <ImageIcon size={24} />
+        <ImageIcon size={24} strokeWidth={ICON_STROKE_WIDTH} />
         <span className="text-xs font-medium">{t('nodePreview.noMedia')}</span>
       </div>
     </div>
@@ -256,7 +257,7 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
       <div className="border-t border-white/10 pt-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-openfmv-muted">
-            <ListTree size={12} />
+            <ListTree size={12} strokeWidth={ICON_STROKE_WIDTH} />
             {t('nodePreview.outputs')}
           </div>
           {outputRows.length > 0 && (
@@ -269,7 +270,7 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
             {outputRows.map((row) => (
               <div key={row.key} className="group/output relative flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-white/[0.035] px-2.5 transition hover:border-white/20 hover:bg-white/[0.055]">
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold text-openfmv-text">{row.label}</span>
-                <ArrowRight size={12} className="shrink-0 text-openfmv-muted" />
+                <ArrowRight size={12} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-openfmv-muted" />
                 <span className={`max-w-[105px] shrink-0 truncate text-right text-xs font-medium ${row.unlinked ? 'text-openfmv-muted' : 'text-openfmv-sub'}`}>
                   {row.targetLabel}
                 </span>
@@ -281,7 +282,7 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
           </div>
         ) : (
           <div className="flex h-9 items-center gap-2 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 text-xs text-openfmv-muted">
-            <GitBranch size={13} />
+            <GitBranch size={13} strokeWidth={ICON_STROKE_WIDTH} />
             {data.type === 'end' ? t('nodePreview.endState') : t('nodePreview.noOutputs')}
           </div>
         )}

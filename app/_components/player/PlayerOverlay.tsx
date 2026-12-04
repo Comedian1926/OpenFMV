@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { ArrowRight, Info, RotateCcw, X } from 'lucide-react';
 
 import { InteractionLayer } from '@/app/_components/timeline/InteractionLayer';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { BakedNodeManifest } from '@/app/_types';
 import { RuntimeEffect, RuntimeEvent } from '@/app/_utils/graphRuntime';
 
@@ -176,13 +177,13 @@ export default function PlayerOverlay({ bakedNodes: bakedNodesProp }: PlayerOver
   const isEnded = snapshot.status === 'ended' || currentNode?.type === 'end';
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[linear-gradient(135deg,#090b10,#15110d)] text-white">
+    <div className="fixed inset-0 z-[100] bg-[#0a0a0c] text-white">
       <div className="absolute left-4 top-4 z-50 flex items-center gap-2">
         <button type="button" onClick={closePlayer} className="flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.11] px-4 py-2 text-sm font-medium text-white/85 backdrop-blur-3xl transition hover:border-openfmv-accent/70 hover:text-white">
-          <X size={16} />{t('exit')}
+          <X size={16} strokeWidth={ICON_STROKE_WIDTH} />{t('exit')}
         </button>
         <button type="button" onClick={() => dispatch({ type: 'restart' })} className="flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.11] px-4 py-2 text-sm font-medium text-white/85 backdrop-blur-3xl transition hover:border-openfmv-accent/70 hover:text-white">
-          <RotateCcw size={16} />{t('replay')}
+          <RotateCcw size={16} strokeWidth={ICON_STROKE_WIDTH} />{t('replay')}
         </button>
         {hasSceneInfo && (
           <div className="relative">
@@ -194,7 +195,7 @@ export default function PlayerOverlay({ bakedNodes: bakedNodesProp }: PlayerOver
               title="Info"
               className={`grid h-10 w-10 place-items-center rounded-full border text-white/85 backdrop-blur-3xl transition hover:border-openfmv-accent/70 hover:text-white ${isSceneInfoOpen ? 'border-openfmv-accent/70 bg-white/[0.16]' : 'border-white/15 bg-white/[0.11]'}`}
             >
-              <Info size={17} />
+              <Info size={17} strokeWidth={ICON_STROKE_WIDTH} />
             </button>
             {isSceneInfoOpen && (
               <div className="absolute left-0 top-12 w-80 max-w-[calc(100vw-2rem)] rounded-openfmv-card border border-white/15 bg-black/[0.78] p-4 text-white shadow-[0_18px_56px_rgba(0,0,0,0.48)] backdrop-blur-3xl">
@@ -232,12 +233,12 @@ export default function PlayerOverlay({ bakedNodes: bakedNodesProp }: PlayerOver
       <div className="relative z-10 flex min-h-full flex-col justify-end px-5 py-8 md:px-12 md:py-12">
         <div className="mx-auto w-full max-w-5xl">
           {isEnded ? (
-            <button type="button" onClick={() => dispatch({ type: 'restart' })} className="inline-flex items-center gap-2 rounded-full bg-openfmv-accent px-6 py-3 text-sm font-semibold text-white transition hover:bg-openfmv-accent-hover">
-              <RotateCcw size={16} />{t('restart')}
+            <button type="button" onClick={() => dispatch({ type: 'restart' })} className="inline-flex items-center gap-2 rounded-full bg-openfmv-accent px-6 py-3 text-sm font-semibold text-[#081014] transition hover:bg-openfmv-accent-hover">
+              <RotateCcw size={16} strokeWidth={ICON_STROKE_WIDTH} />{t('restart')}
             </button>
           ) : continueEffect ? (
-            <button type="button" onClick={() => dispatch({ type: 'navigate', nodeId: continueEffect.targetNodeId })} className="inline-flex items-center gap-2 rounded-full bg-openfmv-accent px-6 py-3 text-sm font-semibold text-white transition hover:bg-openfmv-accent-hover">
-              {t('continue')}<ArrowRight size={16} />
+            <button type="button" onClick={() => dispatch({ type: 'navigate', nodeId: continueEffect.targetNodeId })} className="inline-flex items-center gap-2 rounded-full bg-openfmv-accent px-6 py-3 text-sm font-semibold text-[#081014] transition hover:bg-openfmv-accent-hover">
+              {t('continue')}<ArrowRight size={16} strokeWidth={ICON_STROKE_WIDTH} />
             </button>
           ) : null}
         </div>

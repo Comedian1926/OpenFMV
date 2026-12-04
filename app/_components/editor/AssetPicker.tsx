@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { ChevronLeft, FileText, Image as ImageIcon, Music, Plus, Search, Upload, Video, X } from 'lucide-react';
+import { ChevronLeft, Plus, Search, Upload, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import {
@@ -17,6 +17,7 @@ import type { OpenFMVAsset } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
 import { useResolvedMediaSrc } from '@/app/_hooks/useResolvedMediaSrc';
 import { Button } from '@/app/_components/ui/button';
+import { AssetTypeIcon, ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { Input } from '@/app/_components/ui/input';
 import { PickerAsset } from './canvas/assetBinding';
 
@@ -75,12 +76,11 @@ const toPickerAsset = (asset: OpenFMVAsset): PickerAsset => ({
 });
 
 const AssetPreview = ({ asset }: { asset: OpenFMVAsset }) => {
-  const Icon = asset.type === 'image' ? ImageIcon : asset.type === 'video' ? Video : asset.type === 'audio' ? Music : FileText;
   const src = useResolvedMediaSrc(asset.path || asset.relativePath);
 
   if (asset.type === 'image') return <img src={src} alt={asset.name} className="h-full w-full object-cover" />;
   if (asset.type === 'video') return <video src={src} className="h-full w-full object-cover" muted />;
-  return <Icon size={21} />;
+  return <AssetTypeIcon type={asset.type} size={21} strokeWidth={ICON_STROKE_WIDTH} />;
 };
 
 export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = false }: AssetPickerProps) {
@@ -201,29 +201,29 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
       <div className="pointer-events-auto absolute bottom-5 left-5 top-24 flex w-[390px] flex-col overflow-hidden rounded-[22px] border border-white/10 bg-[#171717]/96 shadow-[0_30px_120px_rgba(0,0,0,0.58)] backdrop-blur-3xl">
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-4">
           <Button type="button" onClick={onClose} variant="icon" size="compactIcon" className="rounded-full" title={t('back')}>
-            <ChevronLeft size={19} />
+            <ChevronLeft size={19} strokeWidth={ICON_STROKE_WIDTH} />
           </Button>
           <h2 className="min-w-0 flex-1 text-xl font-semibold text-white">{t('title')}</h2>
           {useNativeAssetPicker ? (
             <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} variant="glass" size="sm">
-              <Plus size={17} />
+              <Plus size={17} strokeWidth={ICON_STROKE_WIDTH} />
               {isImporting ? t('importing') : t('import')}
             </Button>
           ) : (
             <label className={`${importButtonClassName} ${isImporting || readOnlyByAi ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}>
-              <Plus size={17} />
+              <Plus size={17} strokeWidth={ICON_STROKE_WIDTH} />
               {isImporting ? t('importing') : t('import')}
               <input ref={inputRef} type="file" disabled={readOnlyByAi} accept="image/*,video/*,audio/*,.txt,.md" className="sr-only" onChange={(event) => { void handleFiles(event.target.files); }} />
             </label>
           )}
           <Button type="button" onClick={onClose} variant="icon" size="compactIcon" title={t('close')}>
-            <X size={18} />
+            <X size={18} strokeWidth={ICON_STROKE_WIDTH} />
           </Button>
         </div>
 
         <div className="space-y-4 border-b border-white/10 p-4">
           <div className="relative">
-            <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-openfmv-muted" />
+            <Search size={17} strokeWidth={ICON_STROKE_WIDTH} className="absolute left-4 top-1/2 -translate-y-1/2 text-openfmv-muted" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -253,12 +253,12 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
           {filteredAssets.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center rounded-[18px] border border-dashed border-white/12 bg-white/[0.035] px-6 text-center">
               <div className="mb-4 grid h-14 w-14 place-items-center rounded-[18px] border border-white/10 bg-white/[0.08] text-openfmv-sub">
-                <Upload size={25} />
+                <Upload size={25} strokeWidth={ICON_STROKE_WIDTH} />
               </div>
               <div className="text-base font-semibold text-white">{t('noAssetsYet')}</div>
               <p className="mt-2 text-sm leading-6 text-openfmv-muted">{t('noAssetsYetDescription')}</p>
               <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} variant="glass" size="default" className="mt-5 text-white">
-                <Upload size={16} />
+                <Upload size={16} strokeWidth={ICON_STROKE_WIDTH} />
                 {isImporting ? t('importing') : t('importAsset')}
               </Button>
             </div>
@@ -296,7 +296,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                       )}
                     </div>
                     <span className="grid h-8 w-8 place-items-center rounded-openfmv-tool border border-white/10 bg-white/[0.05] text-openfmv-muted transition group-hover:border-openfmv-accent/60 group-hover:bg-openfmv-accent/12 group-hover:text-white">
-                      <Plus size={15} />
+                      <Plus size={15} strokeWidth={ICON_STROKE_WIDTH} />
                     </span>
                   </button>
                 );

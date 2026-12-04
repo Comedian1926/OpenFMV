@@ -7,6 +7,7 @@ import { FolderOpen, LayoutList, MousePointer2, Plus, X } from 'lucide-react';
 
 import { NodeType } from '@/app/_core/schema';
 import { nodeRegistry } from '@/app/_registry/nodeRegistry';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 
 interface FloatingToolbarProps {
   onAddNode: (type: NodeType) => void;
@@ -52,18 +53,18 @@ export default function FloatingToolbar({
           title={t('addNode')}
           aria-label={t('addNode')}
         >
-          {showAddMenu ? <X size={22} /> : <Plus size={24} />}
-          <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-sky-400" />
+          {showAddMenu ? <X size={22} strokeWidth={ICON_STROKE_WIDTH} /> : <Plus size={24} strokeWidth={ICON_STROKE_WIDTH} />}
+          <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-openfmv-accent" />
         </button>
         <div className="my-2 h-px w-8 bg-white/10" />
         <button type="button" onClick={onOpenAssets} className="flex h-11 w-11 items-center justify-center rounded-full text-openfmv-sub transition hover:bg-white/[0.10] hover:text-white" title={assetsT('title')} aria-label={assetsT('title')}>
-          <FolderOpen size={20} />
+          <FolderOpen size={20} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
         <button type="button" onClick={() => onToolModeChange(toolMode === 'hand' ? 'select' : 'hand')} className={`flex h-11 w-11 items-center justify-center rounded-full transition ${toolMode === 'select' ? 'bg-white/[0.12] text-white' : 'text-openfmv-sub hover:bg-white/[0.10] hover:text-white'}`} title={t('selectTool')} aria-label={t('selectTool')}>
-          <MousePointer2 size={20} />
+          <MousePointer2 size={20} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
         <button type="button" disabled={readOnly} onClick={onLayout} className="flex h-11 w-11 items-center justify-center rounded-full text-openfmv-sub transition hover:bg-white/[0.10] hover:text-white disabled:cursor-not-allowed disabled:opacity-40" title={t('autoLayout')} aria-label={t('autoLayout')}>
-          <LayoutList size={20} />
+          <LayoutList size={20} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
       </div>
 
@@ -79,7 +80,7 @@ export default function FloatingToolbar({
               return (
                 <button key={definition.type} type="button" onClick={() => handleAdd(definition.type)} className="group flex items-center gap-3 rounded-[15px] px-3 py-3 text-left transition-colors hover:bg-white/[0.075]">
                   <div className={`rounded-[12px] border border-white/10 p-2 transition-colors ${definition.iconColorClass} group-hover:border-white/20`}>
-                    <Icon size={18} />
+                    <Icon size={18} strokeWidth={ICON_STROKE_WIDTH} />
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-openfmv-text group-hover:text-white">{t(`nodeTypes.${definition.type}.name`)}</div>

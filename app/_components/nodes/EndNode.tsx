@@ -5,6 +5,7 @@ import { NodeProps, Position } from '@xyflow/react';
 import { CheckCircle2 } from 'lucide-react';
 
 import type { AppNode } from '@/app/_core/schema';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { CustomHandle } from './CustomHandle';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
@@ -20,7 +21,7 @@ const EndNode = ({ id, data }: NodeProps<AppNode>) => {
       <div className="w-[320px] rounded-lg border border-white/12 bg-[#1f1f1f] shadow-[0_18px_50px_rgba(0,0,0,0.34)] transition group-hover:border-white/28">
         <div className="flex h-11 items-center gap-2 border-b border-white/10 bg-white/[0.045] px-3">
           <div className={nodeHeaderIconClassName}>
-            <CheckCircle2 size={15} />
+            <CheckCircle2 size={15} strokeWidth={ICON_STROKE_WIDTH} />
           </div>
           <div className={`${nodeTitleClassName} truncate`}>{label}</div>
           <OpenNodeTimelineButton nodeId={id} />

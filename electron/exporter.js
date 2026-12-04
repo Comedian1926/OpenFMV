@@ -428,7 +428,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
   <title>OpenFMV Game</title>
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: #050505; color: white; font-family: Inter, Arial, sans-serif; overflow: hidden; }
-    #app { position: fixed; inset: 0; background: linear-gradient(135deg,#090b10,#15110d); }
+    #app { position: fixed; inset: 0; background: linear-gradient(135deg,#0a0a0c,#141418); }
     .scene { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
     .stage-wrap { position: absolute; inset: 0; display: grid; place-items: center; background: #000; }
     .runtime-stage { position: relative; max-width: 100vw; max-height: 100vh; overflow: hidden; background: #000; }
@@ -437,29 +437,29 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     .media-item { display: block; width: 100%; height: 100%; background: #000; }
     .media-contain { object-fit: contain; }
     .media-cover { object-fit: cover; }
-    .empty-stage { position: absolute; inset: 0; background: radial-gradient(circle at 50% 24%, rgba(249,115,22,.22), transparent 34%), radial-gradient(circle at 78% 12%, rgba(255,255,255,.09), transparent 30%), linear-gradient(135deg,#151821,#070a10 62%,#17120f); }
+    .empty-stage { position: absolute; inset: 0; background: radial-gradient(circle at 50% 24%, rgba(0,193,212,.12), transparent 36%), radial-gradient(circle at 78% 12%, rgba(255,255,255,.06), transparent 30%), linear-gradient(135deg,#141418,#0a0a0c 62%,#0f1014); }
     .audio-layer { display: none; }
     .shade { pointer-events: none; position: absolute; inset: 0; z-index: 10; background: linear-gradient(to bottom, rgba(0,0,0,.62), rgba(0,0,0,.18), rgba(0,0,0,.88)); }
-    .bottom-glow { pointer-events: none; position: absolute; inset: auto 0 0; z-index: 10; height: 50%; background: radial-gradient(circle at 50% 100%, rgba(249,115,22,.15), transparent 45%); }
+    .bottom-glow { pointer-events: none; position: absolute; inset: auto 0 0; z-index: 10; height: 50%; background: radial-gradient(circle at 50% 100%, rgba(0,193,212,.10), transparent 45%); }
     .content { position: relative; z-index: 2; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; padding: 32px 20px; }
     .content-inner { width: 100%; max-width: 1024px; margin: 0 auto; }
     .scene-copy { max-width: 768px; margin-bottom: 32px; }
-    .node-type { margin-bottom: 12px; color: #f97316; font-size: 12px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; }
+    .node-type { margin-bottom: 12px; color: #00c1d4; font-size: 12px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(40px, 6vw, 72px); line-height: 1; font-weight: 650; letter-spacing: -.02em; text-shadow: 0 18px 48px rgba(0,0,0,.6); }
     p { margin: 20px 0 0; color: rgba(255,255,255,.86); font-size: clamp(16px, 2vw, 20px); line-height: 1.8; white-space: pre-wrap; text-shadow: 0 12px 34px rgba(0,0,0,.65); }
     .actions { display: grid; gap: 12px; }
     .actions-single { grid-template-columns: minmax(0, 1fr); }
     .actions-start { justify-items: start; }
     .action-button { display: flex; min-height: 64px; width: 100%; max-width: 576px; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.15); border-radius: 22px; background: rgba(255,255,255,.1); color: white; padding: 16px 20px; font-size: 18px; text-align: left; box-shadow: 0 18px 60px rgba(0,0,0,.22); backdrop-filter: blur(24px); cursor: pointer; transition: transform .16s ease, border-color .16s ease, background .16s ease; }
-    .action-button:hover { transform: translateY(-2px); border-color: rgba(249,115,22,.7); background: rgba(255,255,255,.16); }
+    .action-button:hover { transform: translateY(-2px); border-color: rgba(0,193,212,.7); background: rgba(255,255,255,.16); }
     .action-label { min-width: 0; overflow-wrap: anywhere; }
     .action-arrow { flex: none; opacity: .62; transition: transform .16s ease, opacity .16s ease; }
     .action-button:hover .action-arrow { transform: translateX(4px); opacity: 1; }
     .timeline-overlay { pointer-events: none; position: absolute; inset: 0; z-index: 20; }
     .timeline-clip { pointer-events: auto; position: absolute; display: flex; min-width: 48px; min-height: 40px; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; border-radius: 12px; padding: 0 12px; color: white; font-size: 12px; line-height: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 18px 54px rgba(0,0,0,.32); backdrop-filter: blur(24px); transition: transform .16s ease; }
     .timeline-clip:hover { transform: scale(1.02); }
-    .timeline-clip.button { border: 1px solid rgba(253,186,116,.9); background: rgba(249,115,22,.92); }
-    .timeline-clip.qte { border-color: rgba(165,243,252,.9); background: rgba(6,182,212,.92); }
+    .timeline-clip.button { border: 1px solid rgba(103,232,249,.85); background: rgba(8,145,178,.92); }
+    .timeline-clip.qte { border-color: rgba(165,243,252,.9); background: rgba(0,172,193,.92); }
     .timeline-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .timeline-qte-label { display: flex; min-width: 0; max-width: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; line-height: 1.1; }
     .timeline-qte-cue { display: block; max-width: 100%; overflow: hidden; color: rgba(255,255,255,.75); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 650; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
@@ -664,9 +664,9 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       return {
         preset,
         shape: 'rounded',
-        fillColor: isQte ? '#06b6d4' : '#f97316',
+        fillColor: isQte ? '#00acc1' : '#0891b2',
         textColor: '#ffffff',
-        borderColor: isQte ? '#a5f3fc' : '#fed7aa',
+        borderColor: isQte ? '#a5f3fc' : '#67e8f9',
         fillOpacity: presetDefaults.fillOpacity,
         borderOpacity: presetDefaults.borderOpacity,
         borderWidth: presetDefaults.borderWidth,

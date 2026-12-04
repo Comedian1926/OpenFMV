@@ -9,19 +9,19 @@
   --card-foreground: 220 30% 97%;
   --popover: 224 25% 10%;
   --popover-foreground: 220 30% 97%;
-  --primary: 24 95% 53%;
-  --primary-foreground: 0 0% 100%;
+  --primary: 187 100% 42%;
+  --primary-foreground: 192 50% 6%;
   --secondary: 220 17% 17%;
   --secondary-foreground: 220 30% 97%;
   --muted: 220 15% 18%;
   --muted-foreground: 220 13% 68%;
-  --accent: 24 95% 53%;
-  --accent-foreground: 0 0% 100%;
+  --accent: 187 100% 42%;
+  --accent-foreground: 192 50% 6%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
   --border: 220 15% 25%;
   --input: 220 15% 25%;
-  --ring: 24 95% 53%;
+  --ring: 187 100% 42%;
   --radius: 0.625rem;
   --radius-openfmv-tool: 0.5rem;
   --radius-openfmv-control: 0.75rem;
@@ -36,12 +36,12 @@
   --space-openfmv-compact: 0.75rem;
   --space-openfmv-control: 1rem;
   --space-openfmv-workspace: 1.5rem;
-  --accent-primary: #f97316;
-  --accent-primary-rgb: 249 115 22;
-  --accent-hover: #ea580c;
-  --accent-hover-rgb: 234 88 12;
-  --accent-dim: #3b2413;
-  --accent-dim-rgb: 59 36 19;
+  --accent-primary: #00c1d4;
+  --accent-primary-rgb: 0 193 212;
+  --accent-hover: #1ad1e3;
+  --accent-hover-rgb: 26 209 227;
+  --accent-dim: #0c2b31;
+  --accent-dim-rgb: 12 43 49;
   --bg-canvas: #020202;
   --bg-canvas-rgb: 2 2 2;
   --bg-sidebar: #151923;
@@ -75,10 +75,8 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
   color: var(--text-main);
   background:
-    radial-gradient(circle at 14% 8%, rgba(249, 115, 22, 0.28), transparent 30%),
-    radial-gradient(circle at 78% 6%, rgba(251, 146, 60, 0.16), transparent 34%),
-    radial-gradient(circle at 50% 92%, rgba(245, 158, 11, 0.10), transparent 34%),
-    linear-gradient(135deg, #111827 0%, #070a12 52%, #111318 100%);
+    radial-gradient(circle at 18% 8%, rgba(0, 193, 212, 0.045), transparent 32%),
+    linear-gradient(180deg, #141416 0%, #0c0c0e 100%);
 }
 
 button,
@@ -103,9 +101,8 @@ select {
 
 .openfmv-infinite-canvas {
   background:
-    radial-gradient(circle at 18% 10%, rgba(56, 189, 248, 0.05), transparent 24%),
-    radial-gradient(circle at 84% 18%, rgba(249, 115, 22, 0.04), transparent 26%),
-    linear-gradient(180deg, #020202 0%, #050505 100%);
+    radial-gradient(circle at 18% 10%, rgba(0, 193, 212, 0.04), transparent 26%),
+    linear-gradient(180deg, #0b0b0d 0%, #0f1013 100%);
 }
 
 .openfmv-infinite-canvas::before {
@@ -218,8 +215,8 @@ body:has(.openfmv-editor-shell) .openfmv-editor-shell * {
 .asset-studio-canvas .tl-theme__dark,
 .asset-studio-canvas .tl-theme__light {
   --tl-color-background: transparent;
-  --tl-color-selection-stroke: rgba(249, 115, 22, 0.98);
-  --tl-color-selection-fill: rgba(249, 115, 22, 0.14);
+  --tl-color-selection-stroke: rgba(0, 193, 212, 0.95);
+  --tl-color-selection-fill: rgba(0, 193, 212, 0.14);
   background: transparent !important;
 }
 

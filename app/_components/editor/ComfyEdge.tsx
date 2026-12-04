@@ -179,7 +179,7 @@ export default function ComfyEdge(props: EdgeProps) {
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        style={selected ? { ...EDGE_STYLE, stroke: '#f97316', strokeWidth: 3 } : EDGE_STYLE}
+        style={selected ? { ...EDGE_STYLE, stroke: '#00c1d4', strokeWidth: 3 } : EDGE_STYLE}
       />
 
       <path
@@ -213,7 +213,7 @@ export default function ComfyEdge(props: EdgeProps) {
             {!menuOpen ? (
               <button
                 type="button"
-                className="h-6 w-6 rounded-full border border-white/20 bg-white/[0.12] text-xs text-white shadow-sm backdrop-blur-3xl hover:border-orange-300/60 hover:bg-openfmv-accent"
+                className="h-6 w-6 rounded-full border border-white/20 bg-white/[0.12] text-xs text-white shadow-sm backdrop-blur-3xl hover:border-openfmv-accent/60 hover:bg-openfmv-accent hover:text-[#081014]"
                 onClick={(event) => {
                   event.stopPropagation();
                   setSelectingType(false);
