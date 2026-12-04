@@ -10,8 +10,8 @@ import {
   createShapesForAssets,
   toRichText,
 } from 'tldraw';
+import { listProjects } from '@/app/_core/persistence';
 import { OpenFMVAsset, OpenFMVProject } from '@/app/_types';
-import { listLocalProjects } from '@/app/_utils/localProjects';
 import { resolveMediaSrcAsync } from '@/app/_utils/mediaSrc';
 
 interface AssetStudioClientProps {
@@ -135,7 +135,7 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
   const [hasSelection, setHasSelection] = useState(false);
 
   useEffect(() => {
-    setProjects(listLocalProjects());
+    setProjects(listProjects());
   }, []);
 
   const { asset } = useMemo(() => findAsset(projects, projectId, assetId), [assetId, projectId, projects]);

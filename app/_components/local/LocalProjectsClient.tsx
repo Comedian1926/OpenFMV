@@ -7,8 +7,18 @@ import { useLocale, useTranslations } from 'next-intl';
 import { CheckSquare2, Clock3, Copy, Download, Edit3, FileJson, FileText, Film, Grid2X2, Image as ImageIcon, Layout, Library, List, PackageOpen, Play, Plus, Search, Square, Trash2, Upload, X } from 'lucide-react';
 import BorderGlow from '@/app/_components/ui/BorderGlow';
 import LocalAboutPanel from '@/app/_components/local/LocalAboutPanel';
-import { AppNode, OpenFMVAsset, OpenFMVProject } from '@/app/_types';
-import { createAndSaveLocalProject, deleteLocalProject, exportProjectJson, importAssetFromFile, listLocalProjects, openLocalProject, registerLocalProject, saveLocalProject } from '@/app/_utils/localProjects';
+import {
+  createAndSaveProject,
+  deleteProject,
+  duplicateProject,
+  exportProjectJson,
+  importAssetFile,
+  listProjects,
+  openProjectFromDiskOrFile,
+  saveProject,
+} from '@/app/_core/persistence';
+import { useProjectStore } from '@/app/_core/store';
+import { OpenFMVAsset, OpenFMVProject } from '@/app/_types';
 import { getLocalizedPath } from '@/app/_utils/localePaths';
 import { resolveMediaSrc } from '@/app/_utils/mediaSrc';
 
@@ -149,11 +159,15 @@ export default function LocalProjectsClient() {
   const [assetQuery, setAssetQuery] = useState('');
   const [assetFilter, setAssetFilter] = useState<AssetFilter>('all');
   const [isImportingAssets, setIsImportingAssets] = useState(false);
+  const [projectNotice, setProjectNotice] = useState<string | null>(null);
 
   const refreshProjects = () => {
-    const nextProjects = listLocalProjects();
+    const nextProjects = listProjects();
     setProjects(nextProjects);
-    setSelectedProjectId((current) => current || nextProjects[0]?.id || '');
+    setSelectedProjectId((current) => {
+      if (current && nextProjects.some((project) => project.id === current)) return current;
+      return nextProjects[0]?.id || '';
+    });
   };
 
   useEffect(() => {
@@ -203,25 +217,54 @@ export default function LocalProjectsClient() {
   }, [assetFilter, assetQuery, assets]);
 
   const handleCreate = async (name?: string) => {
-    const projectTitle = (name ?? title).trim() || t('untitledProject');
-    const project = await createAndSaveLocalProject(projectTitle);
-    setTitle('');
-    refreshProjects();
-    router.push(getEditorHref(locale, project.id));
-  };
-
-  const handleOpenProject = async () => {
     try {
-      const project = await openLocalProject();
-      if (!project) {
-        projectFileInputRef.current?.click();
-        return;
-      }
+      const projectTitle = (name ?? title).trim() || t('untitledProject');
+      const project = await createAndSaveProject(projectTitle);
+      setTitle('');
+      setProjectNotice(null);
       refreshProjects();
       router.push(getEditorHref(locale, project.id));
     } catch (error) {
+      console.error('Failed to create project', error);
+      const message = t('openProjectFailed');
+      setProjectNotice(message);
+      alert(message);
+    }
+  };
+
+  const handleOpenProjectResult = (result: Awaited<ReturnType<typeof openProjectFromDiskOrFile>>) => {
+    if (result.status === 'ok') {
+      setProjectNotice(null);
+      refreshProjects();
+      router.push(getEditorHref(locale, result.project.id));
+      return;
+    }
+    if (result.status === 'unsupported_version') {
+      const message = t('unsupportedVersion');
+      setProjectNotice(message);
+      alert(message);
+      return;
+    }
+    if (result.status === 'invalid_file') {
+      const message = t('invalidProjectFile');
+      setProjectNotice(message);
+      alert(message);
+    }
+  };
+
+  const handleOpenProject = async () => {
+    if (typeof window === 'undefined' || !window.openfmv?.openProject) {
+      projectFileInputRef.current?.click();
+      return;
+    }
+    try {
+      const result = await openProjectFromDiskOrFile();
+      handleOpenProjectResult(result);
+    } catch (error) {
       console.error('Failed to open local project', error);
-      alert(t('openProjectFailed'));
+      const message = t('openProjectFailed');
+      setProjectNotice(message);
+      alert(message);
     }
   };
 
@@ -229,18 +272,13 @@ export default function LocalProjectsClient() {
     const file = files?.[0];
     if (!file) return;
     try {
-      const content = await file.text();
-      const parsed = JSON.parse(content) as OpenFMVProject;
-      if (!parsed?.id || !parsed?.title || !parsed?.graphData) {
-        alert(t('invalidProjectFile'));
-        return;
-      }
-      const importedProject = registerLocalProject(parsed);
-      refreshProjects();
-      router.push(getEditorHref(locale, importedProject.id));
+      const result = await openProjectFromDiskOrFile(file);
+      handleOpenProjectResult(result);
     } catch (error) {
       console.error('Failed to import project file', error);
-      alert(t('importProjectFailed'));
+      const message = t('importProjectFailed');
+      setProjectNotice(message);
+      alert(message);
     } finally {
       if (projectFileInputRef.current) projectFileInputRef.current.value = '';
     }
@@ -248,7 +286,10 @@ export default function LocalProjectsClient() {
 
   const handleDelete = (projectId: string, projectTitle: string) => {
     if (!window.confirm(t('deleteProjectConfirm', { title: projectTitle }))) return;
-    deleteLocalProject(projectId);
+    deleteProject(projectId);
+    if (useProjectStore.getState().project?.id === projectId) {
+      useProjectStore.getState().resetSession();
+    }
     setSelectedProjectIds((ids) => ids.filter((id) => id !== projectId));
     refreshProjects();
   };
@@ -283,7 +324,11 @@ export default function LocalProjectsClient() {
   const handleDeleteSelectedProjects = () => {
     if (selectedProjects.length === 0) return;
     if (!window.confirm(t('deleteSelectedProjectsConfirm', { count: selectedProjects.length }))) return;
-    selectedProjects.forEach((project) => deleteLocalProject(project.id));
+    const activeProjectId = useProjectStore.getState().project?.id;
+    selectedProjects.forEach((project) => deleteProject(project.id));
+    if (activeProjectId && selectedProjects.some((project) => project.id === activeProjectId)) {
+      useProjectStore.getState().resetSession();
+    }
     clearProjectSelection();
     refreshProjects();
   };
@@ -291,25 +336,12 @@ export default function LocalProjectsClient() {
   const handleRename = async (project: OpenFMVProject) => {
     const nextTitle = window.prompt(t('renameProjectPrompt'), project.title)?.trim();
     if (!nextTitle || nextTitle === project.title) return;
-    await saveLocalProject({ ...project, title: nextTitle });
+    await saveProject({ ...project, title: nextTitle });
     refreshProjects();
   };
 
   const handleDuplicate = async (project: OpenFMVProject) => {
-    const timestamp = new Date().toISOString();
-    await saveLocalProject({
-      ...project,
-      id: crypto.randomUUID(),
-      title: t('copyTitle', { title: project.title }),
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      graphData: {
-        nodes: project.graphData.nodes.map((node) => ({ ...node, data: { ...node.data } as AppNode['data'] })),
-        edges: project.graphData.edges.map((edge) => ({ ...edge })),
-      },
-      assets: project.assets.map((asset) => ({ ...asset, id: crypto.randomUUID() })),
-      metadata: { ...project.metadata },
-    });
+    await duplicateProject(project.id, t('copyTitle', { title: project.title }));
     refreshProjects();
   };
 
@@ -317,16 +349,16 @@ export default function LocalProjectsClient() {
     if (!files || files.length === 0 || !selectedProject) return;
     setIsImportingAssets(true);
     try {
-      const importedAssets = await Promise.all(Array.from(files).map((file) => importAssetFromFile(file)));
+      const importedAssets = await Promise.all(Array.from(files).map((file) => importAssetFile(file)));
       const existingKeys = new Set(selectedProject.assets.map((asset) => asset.path || asset.relativePath));
       const nextAssets = importedAssets.filter((asset) => !existingKeys.has(asset.path || asset.relativePath));
-      await saveLocalProject({
+      await saveProject({
         ...selectedProject,
         assets: [...selectedProject.assets, ...nextAssets],
       });
       refreshProjects();
     } catch (error) {
-      console.error('导入素材失败:', error);
+      console.error('Failed to import assets:', error);
       alert(assetsT('importFailed'));
     } finally {
       setIsImportingAssets(false);
@@ -337,13 +369,13 @@ export default function LocalProjectsClient() {
   const handleDeleteAsset = async (project: OpenFMVProject, asset: OpenFMVAsset) => {
     if (!window.confirm(t('deleteAssetConfirm', { projectTitle: project.title, assetName: asset.name }))) return;
     try {
-      await saveLocalProject({
+      await saveProject({
         ...project,
         assets: project.assets.filter((item) => item.id !== asset.id),
       });
       refreshProjects();
     } catch (error) {
-      console.error('删除素材失败:', error);
+      console.error('Failed to delete asset:', error);
       alert(t('deleteAssetFailed'));
     }
   };
@@ -517,6 +549,22 @@ export default function LocalProjectsClient() {
             </section>
 
             <section className="mt-12 scroll-mt-8">
+              {projectNotice && (
+                <div
+                  role="alert"
+                  className="mb-5 flex items-center justify-between gap-3 rounded-openfmv-control border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+                >
+                  <span>{projectNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setProjectNotice(null)}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-openfmv-tool text-red-200/80 transition hover:bg-red-500/20 hover:text-white"
+                    aria-label={t('cancelSelection')}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
               <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="min-w-0">
                   <h2 className="text-[26px] font-bold text-white">{t('localDrafts')}</h2>
@@ -545,6 +593,10 @@ export default function LocalProjectsClient() {
                   </div>
                 ) : projects.length > 0 && (
                   <div className="flex w-full flex-wrap items-center gap-3 lg:w-auto lg:justify-end">
+                    <button type="button" onClick={() => void handleOpenProject()} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
+                      <FileJson size={15} />
+                      {t('importProject')}
+                    </button>
                     <button type="button" onClick={() => setIsProjectSelectionMode(true)} className="inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control border border-white/10 bg-white/[0.06] px-4 text-sm font-semibold text-openfmv-sub transition hover:border-white/25 hover:text-white">
                       <CheckSquare2 size={16} />
                       {t('selectProjects')}

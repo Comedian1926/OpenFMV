@@ -9,8 +9,12 @@ const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { initializeAutoUpdates } = require('./auto-updates');
 const { exportWebGamePackage, sanitizeName, saveProjectToDirectory } = require('./exporter');
-const { registerAiSettingsIpc } = require('./ai-settings');
-const { registerIpcHandler } = require('../shared/ipc-contract.js');
+const {
+  mediaProviderDefinitions,
+  getDefaultMediaProvidersConfig,
+  normalizeMediaProvidersConfig,
+} = require('../shared/ai-definitions');
+const { registerIpcHandler, validateIpcResult } = require('../shared/ipc-contract.js');
 
 const isDev = !app.isPackaged;
 const appIconPath = path.join(__dirname, '..', 'public', 'logo.png');
@@ -56,6 +60,67 @@ const getWorkspaceDir = async () => {
 
 const getAssetDir = async () => {
   return ensureDir(path.join(app.getPath('userData'), 'assets'));
+};
+
+const mediaProviderIds = new Set(mediaProviderDefinitions.map((item) => item.id));
+
+const getMediaProvidersConfigPath = () => {
+  return path.join(app.getPath('userData'), 'media-providers.json');
+};
+
+const readMediaProvidersConfig = async () => {
+  try {
+    const raw = await fs.readFile(getMediaProvidersConfigPath(), 'utf8');
+    return normalizeMediaProvidersConfig(JSON.parse(raw));
+  } catch {
+    return getDefaultMediaProvidersConfig();
+  }
+};
+
+const saveMediaProvidersConfig = async (config) => {
+  const normalized = normalizeMediaProvidersConfig(config);
+  const configPath = getMediaProvidersConfigPath();
+  await ensureDir(path.dirname(configPath));
+  await fs.writeFile(configPath, `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
+  return normalized;
+};
+
+const probeMediaProviderUrl = async (baseUrl, apiKey) => {
+  if (!baseUrl) return { ok: true, message: 'Configuration looks valid' };
+  if (typeof fetch !== 'function') {
+    return { ok: true, message: 'Configuration shape is valid, but this runtime cannot probe HTTP.' };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
+  try {
+    const response = await fetch(baseUrl, {
+      method: 'GET',
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      signal: controller.signal,
+    });
+    return response.status < 500
+      ? { ok: true, message: `HTTP ${response.status}` }
+      : { ok: false, message: `HTTP ${response.status}` };
+  } catch {
+    return { ok: false, message: 'HTTP probe failed' };
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+const testMediaProvider = async (provider) => {
+  const normalized = normalizeMediaProvidersConfig({ mediaProviders: [provider] })
+    .mediaProviders.find((item) => item.providerId === provider?.providerId);
+  if (!normalized || !mediaProviderIds.has(normalized.providerId)) {
+    return { ok: false, message: 'Unknown provider' };
+  }
+  if (!normalized.apiKey.trim()) {
+    return { ok: false, message: 'Enter API key' };
+  }
+  if (!normalized.model.trim()) {
+    return { ok: false, message: 'Enter a default model' };
+  }
+  return probeMediaProviderUrl(normalized.baseUrl.trim(), normalized.apiKey.trim());
 };
 
 const decodeWithLabel = (bytes, label) => {
@@ -319,18 +384,50 @@ registerIpcHandler(ipcMain, 'openProject', async () => {
     filters: [{ name: 'OpenFMV Project', extensions: ['json', 'openfmv'] }],
     properties: ['openFile'],
   });
-  if (result.canceled || !result.filePaths[0]) return null;
+  if (result.canceled || !result.filePaths[0]) {
+    return { status: 'canceled' };
+  }
   const projectPath = result.filePaths[0];
-  const raw = await fs.readFile(projectPath, 'utf8');
-  const project = JSON.parse(raw);
-  return {
-    ...project,
+  let raw;
+  try {
+    raw = await fs.readFile(projectPath, 'utf8');
+  } catch (error) {
+    return {
+      status: 'invalid_file',
+      message: error instanceof Error ? error.message : 'Failed to read project file',
+    };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    return {
+      status: 'invalid_file',
+      message: error instanceof Error ? error.message : 'Invalid project JSON',
+    };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { status: 'invalid_file', message: 'Invalid project JSON' };
+  }
+  if (parsed.schemaVersion !== 2) {
+    return { status: 'unsupported_version' };
+  }
+  const project = {
+    ...parsed,
     metadata: {
-      ...project.metadata,
-      projectDirectory: project.metadata?.projectDirectory || path.dirname(projectPath),
+      ...(parsed.metadata && typeof parsed.metadata === 'object' ? parsed.metadata : {}),
+      projectDirectory: parsed.metadata?.projectDirectory || path.dirname(projectPath),
       projectPath,
     },
   };
+  try {
+    return validateIpcResult('openProject', { status: 'ok', project });
+  } catch (error) {
+    return {
+      status: 'invalid_file',
+      message: error instanceof Error ? error.message : 'Invalid project file',
+    };
+  }
 });
 
 registerIpcHandler(ipcMain, 'saveProject', async (_event, project) => {
@@ -379,7 +476,17 @@ registerIpcHandler(ipcMain, 'closeWindow', (event) => {
   BrowserWindow.fromWebContents(event.sender)?.close();
 });
 
-registerAiSettingsIpc({ ipcMain, app });
+registerIpcHandler(ipcMain, 'getMediaProvidersConfig', async () => {
+  return readMediaProvidersConfig();
+});
+
+registerIpcHandler(ipcMain, 'saveMediaProvidersConfig', async (_event, config) => {
+  return saveMediaProvidersConfig(config);
+});
+
+registerIpcHandler(ipcMain, 'testMediaProvider', async (_event, provider) => {
+  return testMediaProvider(provider);
+});
 
 app.whenReady().then(createWindow);
 

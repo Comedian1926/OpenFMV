@@ -17,26 +17,31 @@
     "saving": "저장 중",
     "saved": "저장됨",
     "saveFailed": "저장 실패",
+    "save": "저장",
     "language": "언어",
     "interfaceLanguage": "인터페이스 언어",
     "languageDescription": "OpenFMV 인터페이스 언어를 선택합니다. 언어 설정은 로컬에 저장됩니다.",
-    "coreEngine": "코어 엔진",
-    "localCli": "로컬 CLI",
-    "availableCli": "사용 가능한 CLI",
-    "missingCli": "누락된 CLI",
-    "aiDescription": "로컬 CLI로 스토리, 분기, 샷 프롬프트를 생성합니다.",
-    "coreEngineDescription": "OpenFMV가 스토리, 분기, 샷 프롬프트를 생성할 때 사용할 로컬 CLI를 선택합니다. PATH를 스캔하고 버전을 읽고 각 CLI의 기본 모델을 저장합니다.",
-    "rescan": "다시 스캔",
-    "availableGroup": "사용 가능 ({count})",
-    "missingGroup": "누락 ({count})",
-    "noAvailableCli": "사용 가능한 CLI가 감지되지 않았습니다.",
-    "allCliInstalled": "모든 CLI가 설치되어 있습니다.",
-    "installed": "설치됨",
-    "missing": "누락",
+    "mediaProviders": "미디어 생성 제공자",
+    "mediaProvidersDescription": "이미지, 비디오, 오디오 생성을 위한 엔드포인트와 API 키를 설정합니다. 설정은 로컬에 저장됩니다.",
+    "mediaProvidersHint": "API 키와 사용자 지정 엔드포인트는 현재 기기에만 로컬로 저장됩니다.",
+    "configuredProviders": "구성된 제공자",
+    "configuredCount": "{count}/{total} 구성됨",
+    "configured": "구성됨",
+    "notConfigured": "미구성",
     "configure": "구성",
     "test": "테스트",
+    "testFailed": "연결 테스트 실패",
+    "apiKey": "API 키",
+    "apiKeyPlaceholder": "API 키 입력",
+    "baseUrl": "기본 URL",
+    "baseUrlPlaceholder": "https://api.example.com/v1",
     "model": "모델",
-    "reasoningEffort": "추론 강도"
+    "providerFilter": {
+      "all": "전체",
+      "image": "이미지",
+      "video": "비디오",
+      "audio": "오디오"
+    }
   },
   "editor": {
     "untitledProject": "제목 없는 프로젝트",
@@ -559,6 +564,7 @@
     "untitledProject": "제목 없는 프로젝트",
     "openProjectFailed": "로컬 프로젝트 열기 실패",
     "invalidProjectFile": "프로젝트 파일 형식이 올바르지 않습니다",
+    "unsupportedVersion": "이 프로젝트는 이전 버전에서 생성되어 더 이상 지원되지 않습니다",
     "importProjectFailed": "프로젝트 파일 가져오기 실패",
     "deleteProjectConfirm": "\"{title}\"을(를) 삭제할까요? 로컬 프로젝트 기록만 제거됩니다.",
     "renameProjectPrompt": "새 프로젝트 이름 입력",
@@ -718,21 +724,6 @@
         "body": "게시 전 인터랙션 흐름, 소재 경로, 내보내기 결과를 직접 테스트하세요."
       }
     }
-  },
-  "debug": {
-    "eyebrow": "OpenFMV AI 디버그",
-    "title": "AI 디버그",
-    "description": "로컬 AI CLI 경로, 버전, 탐지 출력을 확인합니다.",
-    "platform": "플랫폼",
-    "pathEntries": "PATH 항목",
-    "loading": "로딩 중",
-    "effectiveSearchDirs": "유효 검색 디렉터리",
-    "notResolved": "경로 확인 안 됨",
-    "version": "버전",
-    "probeArgs": "탐지 인수",
-    "probeCode": "탐지 코드",
-    "candidateNames": "후보 명령",
-    "probeOutput": "탐지 출력"
   },
   "routes": {
     "projects": "프로젝트"

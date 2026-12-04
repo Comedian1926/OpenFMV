@@ -11,7 +11,7 @@ import { Button } from '@/app/_components/ui/button';
 import { Input } from '@/app/_components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/_components/ui/select';
 import { OpenFMVAsset, OpenFMVProject } from '@/app/_types';
-import { importAssetFromFile, listLocalProjects, saveLocalProject } from '@/app/_utils/localProjects';
+import { importAssetFile, listProjects, saveProject } from '@/app/_core/persistence';
 import { getLocalizedPath } from '@/app/_utils/localePaths';
 import { resolveMediaSrc } from '@/app/_utils/mediaSrc';
 
@@ -78,9 +78,12 @@ export default function AssetsPage() {
   const [assetToDelete, setAssetToDelete] = useState<ProjectAsset | null>(null);
 
   const refreshProjects = () => {
-    const nextProjects = listLocalProjects();
+    const nextProjects = listProjects();
     setProjects(nextProjects);
-    setSelectedProjectId((current) => current || nextProjects[0]?.id || '');
+    setSelectedProjectId((current) => {
+      if (current && nextProjects.some((project) => project.id === current)) return current;
+      return nextProjects[0]?.id || '';
+    });
   };
 
   useEffect(() => {
@@ -108,16 +111,16 @@ export default function AssetsPage() {
     if (!files || files.length === 0 || !selectedProject) return;
     setIsImporting(true);
     try {
-      const importedAssets = await Promise.all(Array.from(files).map((file) => importAssetFromFile(file)));
+      const importedAssets = await Promise.all(Array.from(files).map((file) => importAssetFile(file)));
       const existingKeys = new Set(selectedProject.assets.map((asset) => asset.path || asset.relativePath));
       const nextAssets = importedAssets.filter((asset) => !existingKeys.has(asset.path || asset.relativePath));
-      await saveLocalProject({
+      await saveProject({
         ...selectedProject,
         assets: [...selectedProject.assets, ...nextAssets],
       });
       refreshProjects();
     } catch (error) {
-      console.error('导入素材失败:', error);
+      console.error('Failed to import assets:', error);
       alert(t('importFailed'));
     } finally {
       setIsImporting(false);
@@ -128,7 +131,7 @@ export default function AssetsPage() {
   const handleDeleteAsset = async () => {
     if (!assetToDelete) return;
     const { project, asset } = assetToDelete;
-    await saveLocalProject({
+    await saveProject({
       ...project,
       assets: project.assets.filter((item) => item.id !== asset.id),
     });
@@ -141,7 +144,7 @@ export default function AssetsPage() {
     const { project, asset } = assetToRename;
     const nextName = name.trim();
     if (!nextName || nextName === asset.name) return;
-    await saveLocalProject({
+    await saveProject({
       ...project,
       assets: project.assets.map((item) => (item.id === asset.id ? { ...item, name: nextName } : item)),
     });
