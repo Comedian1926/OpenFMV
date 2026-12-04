@@ -112,7 +112,7 @@ export const getDefaultButtonStyleConfig = (mode?: ButtonMode): ResolvedButtonSt
     shape: 'rounded',
     fillColor: isQte ? '#00acc1' : '#0891b2',
     textColor: '#ffffff',
-    borderColor: isQte ? '#a5f3fc' : '#fed7aa',
+    borderColor: isQte ? '#a5f3fc' : '#67e8f9',
     fillOpacity: presetDefaults.fillOpacity ?? 0.92,
     borderOpacity: presetDefaults.borderOpacity ?? 0.9,
     borderWidth: presetDefaults.borderWidth ?? 1,
