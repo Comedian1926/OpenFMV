@@ -5,9 +5,12 @@ try {
   fs = require('fs/promises');
 }
 const path = require('path');
-const crypto = require('crypto');
 const { fileURLToPath, pathToFileURL } = require('url');
 const { classifyAssetSource, isProjectAssetSourceKind } = require('../shared/assetPaths');
+
+const OPENFMV_PROJECT_SCHEMA_VERSION = 2;
+const NODE_TIMELINE_VERSION = 3;
+const UNSUPPORTED_PROJECT_VERSION_MESSAGE = '此项目由旧版本创建，不再支持';
 
 const ensureDir = async (target) => {
   await fs.mkdir(target, { recursive: true });
@@ -21,6 +24,14 @@ const getGraphRuntimeCore = () => {
     graphRuntimeCorePromise = import(pathToFileURL(path.join(__dirname, '..', 'shared', 'graphRuntimeCore.mjs')).href);
   }
   return graphRuntimeCorePromise;
+};
+
+const validateProjectSchemaVersion = (project) => {
+  if (!project || typeof project !== 'object' || project.schemaVersion !== OPENFMV_PROJECT_SCHEMA_VERSION) {
+    const error = new Error(UNSUPPORTED_PROJECT_VERSION_MESSAGE);
+    error.code = 'UNSUPPORTED_PROJECT_VERSION';
+    throw error;
+  }
 };
 
 const sanitizeName = (value) => {
@@ -94,15 +105,37 @@ const assetFolderForPath = (sourcePath) => {
   return 'files';
 };
 
+const getV3TimelineTracks = (node) => {
+  const timeline = node?.data?.timeline;
+  if (!timeline || timeline.version !== NODE_TIMELINE_VERSION || !Array.isArray(timeline.tracks)) {
+    return [];
+  }
+  return timeline.tracks;
+};
+
 const collectGraphMediaPaths = (graphData) => {
   const paths = new Set();
-  for (const node of graphData.nodes || []) {
-    for (const track of node.data?.timeline?.tracks || []) {
+  for (const node of graphData?.nodes || []) {
+    for (const track of getV3TimelineTracks(node)) {
       for (const clip of track.clips || []) {
         if (isExportableAssetPath(clip?.src)) paths.add(clip.src);
         if (isExportableAssetPath(clip?.poster)) paths.add(clip.poster);
         if (isExportableAssetPath(clip?.style?.backgroundImageSrc)) paths.add(clip.style.backgroundImageSrc);
       }
+    }
+  }
+  return Array.from(paths);
+};
+
+const collectBakedSegmentPaths = (metadata) => {
+  const paths = new Set();
+  const bakedNodes = metadata?.bakedNodes;
+  if (!bakedNodes || typeof bakedNodes !== 'object') return [];
+  for (const manifest of Object.values(bakedNodes)) {
+    if (!manifest || !Array.isArray(manifest.segments)) continue;
+    for (const segment of manifest.segments) {
+      if (isExportableAssetPath(segment?.src)) paths.add(segment.src);
+      if (isExportableAssetPath(segment?.videoPath)) paths.add(segment.videoPath);
     }
   }
   return Array.from(paths);
@@ -154,9 +187,8 @@ const copyProjectAsset = async (sourcePath, projectDir, usedNames, baseDir) => {
 };
 
 const rewriteGraphMediaPaths = (graphData, pathMap) => {
-  for (const node of graphData.nodes || []) {
-    if (!node.data) continue;
-    for (const track of node.data.timeline?.tracks || []) {
+  for (const node of graphData?.nodes || []) {
+    for (const track of getV3TimelineTracks(node)) {
       for (const clip of track.clips || []) {
         if (pathMap.has(clip?.src)) {
           clip.src = pathMap.get(clip.src);
@@ -172,7 +204,24 @@ const rewriteGraphMediaPaths = (graphData, pathMap) => {
   }
 };
 
+const rewriteBakedSegmentPaths = (metadata, pathMap) => {
+  const bakedNodes = metadata?.bakedNodes;
+  if (!bakedNodes || typeof bakedNodes !== 'object') return;
+  for (const manifest of Object.values(bakedNodes)) {
+    if (!manifest || !Array.isArray(manifest.segments)) continue;
+    for (const segment of manifest.segments) {
+      if (pathMap.has(segment?.src)) {
+        segment.src = pathMap.get(segment.src);
+      }
+      if (pathMap.has(segment?.videoPath)) {
+        segment.videoPath = pathMap.get(segment.videoPath);
+      }
+    }
+  }
+};
+
 const normalizeProjectAssets = async (project, projectDir) => {
+  validateProjectSchemaVersion(project);
   const nextProject = JSON.parse(JSON.stringify(project));
   const baseDir = project.metadata?.projectDirectory || projectDir;
   const pathMap = new Map();
@@ -209,16 +258,25 @@ const normalizeProjectAssets = async (project, projectDir) => {
     }
   }
 
+  for (const bakedPath of collectBakedSegmentPaths(nextProject.metadata)) {
+    try {
+      await normalizePath(bakedPath);
+    } catch {
+    }
+  }
+
   rewriteGraphMediaPaths(nextProject.graphData, pathMap);
+  rewriteBakedSegmentPaths(nextProject.metadata, pathMap);
   return nextProject;
 };
 
 const saveProjectToDirectory = async (project, projectDir) => {
+  validateProjectSchemaVersion(project);
   await ensureDir(projectDir);
   const projectPath = path.join(projectDir, 'project.openfmv.json');
   const normalizedProject = await normalizeProjectAssets(project, projectDir);
   const nextProject = {
-    schemaVersion: normalizedProject.schemaVersion,
+    schemaVersion: OPENFMV_PROJECT_SCHEMA_VERSION,
     id: normalizedProject.id,
     title: normalizedProject.title,
     graphData: normalizedProject.graphData,
@@ -269,33 +327,27 @@ const exportPlayerMessages = {
     playEnded: '播放结束',
     restart: '重新开始',
     continue: '继续',
-    answerPlaceholder: '输入你的回答...',
-    swipeUnlock: '滑动解锁',
   },
   en: {
     playEnded: 'Playback ended',
     restart: 'Restart',
     continue: 'Continue',
-    answerPlaceholder: 'Enter your answer...',
-    swipeUnlock: 'Swipe to unlock',
   },
   ja: {
     playEnded: '再生が終了しました',
     restart: '最初から',
     continue: '続ける',
-    answerPlaceholder: '回答を入力...',
-    swipeUnlock: 'スワイプして解除',
   },
   ko: {
     playEnded: '재생 종료',
     restart: '다시 시작',
     continue: '계속',
-    answerPlaceholder: '답변을 입력하세요...',
-    swipeUnlock: '밀어서 잠금 해제',
   },
 };
 
-const getExportLocale = (config) => Object.prototype.hasOwnProperty.call(exportPlayerMessages, config?.locale) ? config.locale : 'zh-CN';
+const getExportLocale = (config) => (
+  Object.prototype.hasOwnProperty.call(exportPlayerMessages, config?.locale) ? config.locale : 'zh-CN'
+);
 
 const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
   const game = JSON.parse(gameJson);
@@ -314,6 +366,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     .stage-wrap { position: absolute; inset: 0; display: grid; place-items: center; background: #000; }
     .runtime-stage { position: relative; max-width: 100vw; max-height: 100vh; overflow: hidden; background: #000; }
     .media-layer { position: absolute; overflow: hidden; }
+    .baked-layer { inset: 0; }
     .media-item { display: block; width: 100%; height: 100%; background: #000; }
     .media-contain { object-fit: contain; }
     .media-cover { object-fit: cover; }
@@ -362,6 +415,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     const runtimeCore = window.OpenFMVRuntimeCore;
     const playerMessagesByLocale = ${JSON.stringify(exportPlayerMessages)};
     let playerMessages = playerMessagesByLocale['${locale}'] || playerMessagesByLocale['zh-CN'];
+    let gameData = null;
     let runtime = null;
     let snapshot = null;
     let timelineNodeId = null;
@@ -404,9 +458,57 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       if (!Number.isFinite(sourceDuration) || sourceDuration <= 0) return null;
       return Math.max(0, Number(item && item.sourceStart) || 0) + sourceDuration;
     };
+    const buildColorGradingCssFilter = (colorGrading) => {
+      if (!colorGrading || typeof colorGrading !== 'object') return '';
+      const filters = [];
+      const brightness = Number(colorGrading.brightness) || 0;
+      const contrast = Number(colorGrading.contrast) || 0;
+      const saturation = Number(colorGrading.saturation) || 0;
+      const temperature = Number(colorGrading.temperature) || 0;
+      const tint = Number(colorGrading.tint) || 0;
+      const blur = Number(colorGrading.blur) || 0;
+      if (brightness !== 0) filters.push('brightness(' + Math.max(0, 1 + brightness).toFixed(3) + ')');
+      if (contrast !== 0) filters.push('contrast(' + Math.max(0, 1 + contrast).toFixed(3) + ')');
+      if (saturation !== 0) filters.push('saturate(' + Math.max(0, 1 + saturation).toFixed(3) + ')');
+      if (temperature > 0) {
+        filters.push('sepia(' + Math.min(1, temperature * 0.45).toFixed(3) + ')');
+        filters.push('saturate(' + (1 + temperature * 0.25).toFixed(3) + ')');
+      } else if (temperature < 0) {
+        filters.push('hue-rotate(' + (temperature * 24).toFixed(1) + 'deg)');
+      }
+      if (tint !== 0) filters.push('hue-rotate(' + (tint * 30).toFixed(1) + 'deg)');
+      if (blur > 0) filters.push('blur(' + Math.max(0, Math.min(50, blur)).toFixed(2) + 'px)');
+      return filters.join(' ');
+    };
     const getNaturalMediaAspectRatio = (width, height) => {
       if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) return null;
       return Math.max(0.25, Math.min(4, width / height));
+    };
+    const getNodeBakedManifest = (nodeId) => {
+      if (!nodeId || !gameData || !gameData.metadata || !gameData.metadata.bakedNodes) return null;
+      return gameData.metadata.bakedNodes[nodeId] || null;
+    };
+    const getBakedSegmentSrc = (segment) => {
+      if (!segment) return '';
+      if (typeof segment.src === 'string' && segment.src.trim()) return segment.src;
+      if (typeof segment.videoPath === 'string' && segment.videoPath.trim()) return segment.videoPath;
+      return '';
+    };
+    const findActiveBakedSegment = (manifest, time) => {
+      const segments = manifest && Array.isArray(manifest.segments) ? manifest.segments : [];
+      if (segments.length === 0) return null;
+      const sorted = segments.slice().sort((a, b) => (Number(a.startTime) || 0) - (Number(b.startTime) || 0));
+      const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
+      const exact = sorted.find((segment) => safeTime >= (Number(segment.startTime) || 0) && safeTime < (Number(segment.endTime) || 0));
+      if (exact) return exact;
+      if (safeTime < (Number(sorted[0].startTime) || 0)) return sorted[0];
+      return sorted[sorted.length - 1];
+    };
+    const getActiveBakedSegment = () => {
+      const nodeId = snapshot && snapshot.currentNodeId;
+      const manifest = getNodeBakedManifest(nodeId);
+      const segment = findActiveBakedSegment(manifest, snapshot && snapshot.timelineTime || 0);
+      return segment && getBakedSegmentSrc(segment) ? segment : null;
     };
     const runtimeStageCssText = (aspectRatio) => 'aspect-ratio:' + aspectRatio + ';width:min(100vw, calc(100vh * ' + aspectRatio + '))';
     const mediaLayerCssText = (item) => {
@@ -435,12 +537,15 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       const scene = effect('scene');
       const next = effect('showContinue');
       const timeline = timelineOverlayEffect();
+      const bakedSegment = getActiveBakedSegment();
       return JSON.stringify({
         status: snapshot && snapshot.status,
         nodeId: snapshot && snapshot.currentNodeId,
         scene,
-        visual: visualMediaEffects().map(mediaIdentity),
-        audio: audioMediaEffects().map(mediaIdentity),
+        bakedSegmentId: bakedSegment && bakedSegment.id,
+        bakedSegmentSrc: bakedSegment && getBakedSegmentSrc(bakedSegment),
+        visual: bakedSegment ? [] : visualMediaEffects().map(mediaIdentity),
+        audio: bakedSegment ? [] : audioMediaEffects().map(mediaIdentity),
         timelineNodeId: timeline && timeline.nodeId,
         hasTimelineOverlay: Boolean(timeline),
         next: next && next.targetNodeId,
@@ -457,7 +562,6 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       if (clip && clip.rect) return clip.rect;
       return { x: 0.38, y: 0.76, width: 0.24, height: 0.1 };
     };
-
     const timelineClipLabel = (clip) => {
       if (!clip) return '';
       return typeof clip.label === 'string' ? clip.label : clip.name || 'Continue';
@@ -485,6 +589,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       if (preset === 'ghost') return { fillOpacity: 0, borderOpacity: 0, borderWidth: 0, shadow: 'none' };
       return { fillOpacity: 0.92, borderOpacity: 0.9, borderWidth: 1, shadow: 'strong' };
     };
+    const isTimelineQteClip = (clip) => clip && clip.type === 'button' && clip.mode === 'qte';
     const timelineButtonModeDefaults = (clip) => {
       const isQte = isTimelineQteClip(clip);
       const preset = 'solid';
@@ -591,12 +696,10 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
           ? clip.name
           : undefined;
       if (typeof rawLabel !== 'string') return 'QTE';
-      const label = typeof rawLabel === 'string' ? rawLabel.trim() : '';
+      const label = rawLabel.trim();
       if (!label) return '';
       return label === 'New choice' || label === 'Choice' ? 'QTE' : label;
     };
-
-    const isTimelineQteClip = (clip) => clip && clip.type === 'button' && clip.mode === 'qte';
     const timelineQteClickCount = (config) => {
       const count = Number(config && config.clickCount);
       return Number.isFinite(count) ? Math.max(1, Math.min(20, Math.round(count))) : 1;
@@ -637,7 +740,6 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       return [event.key, event.code, codeAlias, event.key === ' ' ? 'Space' : undefined]
         .some((candidate) => normalizeTimelineQteKeyToken(candidate) === expected);
     };
-
     const isTextEditingTarget = (target) => {
       if (!target || !target.tagName) return false;
       const tagName = target.tagName.toLowerCase();
@@ -655,7 +757,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       if (video) video.pause();
     };
 
-    const completeTimelineQte = (clip, reason, video) => {
+    const completeTimelineQte = (clip, reason) => {
       if (!isTimelineQteClip(clip) || timelineResolvedQteClipIds.has(clip.id)) return false;
       timelineResolvedQteClipIds.add(clip.id);
       timelineQteClickCounts.delete(clip.id);
@@ -699,6 +801,8 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     };
 
     const getTimelineSyncVideo = () => {
+      const bakedVideo = appRoot.querySelector('video[data-baked-video="1"]');
+      if (bakedVideo) return bakedVideo;
       const visuals = visualMediaEffects();
       let videoIndex = -1;
       visuals.forEach((item, index) => {
@@ -765,7 +869,54 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       if (stage) stage.setAttribute('style', runtimeStageCssText(runtimeStageAspectRatio));
     };
 
+    const updateBakedMediaLayer = (segment) => {
+      const element = appRoot.querySelector('video[data-baked-video="1"]');
+      if (!element || !segment) return;
+      if (element.videoWidth && element.videoHeight) {
+        const aspectRatio = getNaturalMediaAspectRatio(element.videoWidth, element.videoHeight);
+        if (aspectRatio) setRuntimeStageAspectRatio(aspectRatio);
+      } else if (!element.dataset.aspectReadyWired) {
+        element.dataset.aspectReadyWired = '1';
+        const syncAspectRatio = () => {
+          const aspectRatio = getNaturalMediaAspectRatio(element.videoWidth, element.videoHeight);
+          if (aspectRatio) setRuntimeStageAspectRatio(aspectRatio);
+        };
+        element.addEventListener('loadedmetadata', syncAspectRatio);
+        element.addEventListener('loadeddata', syncAspectRatio);
+      }
+      const segmentDuration = Math.max(0, (Number(segment.endTime) || 0) - (Number(segment.startTime) || 0));
+      const localTime = Math.max(0, Math.min(segmentDuration, (snapshot && snapshot.timelineTime || 0) - (Number(segment.startTime) || 0)));
+      const syncTime = () => {
+        if (Number.isFinite(localTime) && Math.abs((element.currentTime || 0) - localTime) > 0.25) {
+          try {
+            element.currentTime = localTime;
+          } catch {
+          }
+        }
+      };
+      if (element.readyState >= 1) {
+        syncTime();
+      } else if (!element.dataset.timeSyncWired) {
+        element.dataset.timeSyncWired = '1';
+        element.addEventListener('loadedmetadata', () => {
+          delete element.dataset.timeSyncWired;
+          syncTime();
+        }, { once: true });
+      }
+      const segmentEnded = segmentDuration > 0 && localTime >= segmentDuration;
+      if (!snapshot || snapshot.status !== 'running' || timelineClockPaused || segmentEnded) {
+        element.pause();
+      } else {
+        void element.play().catch(() => undefined);
+      }
+    };
+
     const updateVisualMediaLayers = () => {
+      const bakedSegment = getActiveBakedSegment();
+      if (bakedSegment) {
+        updateBakedMediaLayer(bakedSegment);
+        return;
+      }
       const visuals = visualMediaEffects();
       if (visuals.length === 0) {
         setRuntimeStageAspectRatio(16 / 9);
@@ -777,6 +928,8 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
         const element = appRoot.querySelector('[data-visual-index="' + index + '"]');
         if (!element) return;
         element.className = 'media-item ' + (item.fit === 'cover' ? 'media-cover' : 'media-contain');
+        const filter = buildColorGradingCssFilter(item.colorGrading);
+        element.style.filter = filter || '';
         if (item.mediaType === 'image') {
           if (index === 0 && element.naturalWidth && element.naturalHeight) {
             const aspectRatio = getNaturalMediaAspectRatio(element.naturalWidth, element.naturalHeight);
@@ -808,6 +961,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     };
 
     const updateAudioMediaLayers = () => {
+      if (getActiveBakedSegment()) return;
       audioMediaEffects().forEach((item, index) => {
         const element = appRoot.querySelector('audio[data-audio-index="' + index + '"]');
         if (!element || item.muted) return;
@@ -864,7 +1018,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
         if (!isTimelineQteClip(clip) || timelineResolvedQteClipIds.has(clip.id)) continue;
         const startedAt = timelineQteStartedAt.get(clip.id) || performance.now();
         const durationMs = Math.max(0, (clip.duration || 0) * 1000);
-        if (performance.now() - startedAt >= durationMs && completeTimelineQte(clip, 'timeout', video)) return;
+        if (performance.now() - startedAt >= durationMs && completeTimelineQte(clip, 'timeout')) return;
       }
 
       renderTimelineOverlay(overlay, activeClips.filter((clip) => !isTimelineQteClip(clip) || !timelineResolvedQteClipIds.has(clip.id)));
@@ -880,7 +1034,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
             const nextCount = (timelineQteClickCounts.get(clip.id) || 0) + 1;
             timelineQteClickCounts.set(clip.id, nextCount);
             if (nextCount >= clickCount) {
-              if (!completeTimelineQte(clip, 'success', video)) render();
+              if (!completeTimelineQte(clip, 'success')) render();
               return;
             }
             render();
@@ -928,21 +1082,30 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     };
 
     const renderVisualMediaLayers = () => {
+      const bakedSegment = getActiveBakedSegment();
+      if (bakedSegment) {
+        return '<div class="media-layer baked-layer" data-baked-segment="' + escapeHtml(bakedSegment.id) + '"><video class="media-item media-contain" data-baked-video="1" src="' + escapeHtml(getBakedSegmentSrc(bakedSegment)) + '" autoplay playsinline></video></div>';
+      }
       const visuals = visualMediaEffects();
       if (visuals.length === 0) return '<div class="empty-stage"></div>';
       return visuals.map((item, index) => {
         const fitClassName = item.fit === 'cover' ? 'media-cover' : 'media-contain';
         const style = mediaLayerCssText(item);
+        const filter = buildColorGradingCssFilter(item.colorGrading);
+        const filterAttr = filter ? ' style="filter:' + escapeHtml(filter) + '"' : '';
         if (item.mediaType === 'video') {
-          return '<div class="media-layer" data-visual-layer="' + index + '" style="' + style + '"><video class="media-item ' + fitClassName + '" data-visual-index="' + index + '" src="' + escapeHtml(item.src || '') + '" poster="' + escapeHtml(item.poster || '') + '" autoplay playsinline' + (item.muted ? ' muted' : '') + '></video></div>';
+          return '<div class="media-layer" data-visual-layer="' + index + '" style="' + style + '"><video class="media-item ' + fitClassName + '" data-visual-index="' + index + '" src="' + escapeHtml(item.src || '') + '" poster="' + escapeHtml(item.poster || '') + '"' + filterAttr + ' autoplay playsinline' + (item.muted ? ' muted' : '') + '></video></div>';
         }
-        return '<div class="media-layer" data-visual-layer="' + index + '" style="' + style + '"><img class="media-item ' + fitClassName + '" data-visual-index="' + index + '" src="' + escapeHtml(item.src || '') + '" alt="" /></div>';
+        return '<div class="media-layer" data-visual-layer="' + index + '" style="' + style + '"><img class="media-item ' + fitClassName + '" data-visual-index="' + index + '" src="' + escapeHtml(item.src || '') + '"' + filterAttr + ' alt="" /></div>';
       }).join('');
     };
 
-    const renderAudioMediaLayers = () => audioMediaEffects()
-      .map((item, index) => item.muted ? '' : '<audio class="audio-layer" data-audio-index="' + index + '" src="' + escapeHtml(item.src || '') + '" autoplay></audio>')
-      .join('');
+    const renderAudioMediaLayers = () => {
+      if (getActiveBakedSegment()) return '';
+      return audioMediaEffects()
+        .map((item, index) => item.muted ? '' : '<audio class="audio-layer" data-audio-index="' + index + '" src="' + escapeHtml(item.src || '') + '" autoplay></audio>')
+        .join('');
+    };
 
     const wireActions = () => {
       appRoot.querySelectorAll('button').forEach((button) => {
@@ -991,14 +1154,13 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       const clip = activeClips.find((item) => isTimelineQteClip(item) && !timelineResolvedQteClipIds.has(item.id) && timelineQteMatchesKeyEvent(event, timelineQteConfig(item)));
       if (!clip) return;
       event.preventDefault();
-      const video = getTimelineSyncVideo();
-      if (!completeTimelineQte(clip, 'success', video)) render();
+      if (!completeTimelineQte(clip, 'success')) render();
     });
 
     try {
-      const game = JSON.parse(document.getElementById('game-data').textContent);
-      playerMessages = playerMessagesByLocale[game.metadata && game.metadata.locale] || playerMessagesByLocale['zh-CN'];
-      runtime = runtimeCore.createRuntime(game.graphData, { entryNodeId: game.metadata && game.metadata.entryNodeId });
+      gameData = JSON.parse(document.getElementById('game-data').textContent);
+      playerMessages = playerMessagesByLocale[gameData.metadata && gameData.metadata.locale] || playerMessagesByLocale['zh-CN'];
+      runtime = runtimeCore.createRuntime(gameData.graphData, { entryNodeId: gameData.metadata && gameData.metadata.entryNodeId });
       snapshot = runtime.start();
       render();
     } catch (error) {
@@ -1011,8 +1173,10 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
 };
 
 const createExportGamePayload = async ({ project, config, assetsDir }) => {
+  validateProjectSchemaVersion(project);
   const graphData = JSON.parse(JSON.stringify(project.graphData));
   const assets = JSON.parse(JSON.stringify(project.assets || []));
+  const metadata = JSON.parse(JSON.stringify(project.metadata || {}));
   const pathMap = new Map();
   const usedNames = new Set();
   const baseDir = project.metadata?.projectDirectory;
@@ -1039,15 +1203,25 @@ const createExportGamePayload = async ({ project, config, assetsDir }) => {
     }
   }
 
+  for (const bakedPath of collectBakedSegmentPaths(metadata)) {
+    if (pathMap.has(bakedPath)) continue;
+    try {
+      const relativePath = await copyExportAsset(bakedPath, assetsDir, usedNames, baseDir);
+      pathMap.set(bakedPath, relativePath);
+    } catch {
+    }
+  }
+
   rewriteGraphMediaPaths(graphData, pathMap);
+  rewriteBakedSegmentPaths(metadata, pathMap);
 
   const gameJson = JSON.stringify({
-    schemaVersion: project.schemaVersion,
+    schemaVersion: OPENFMV_PROJECT_SCHEMA_VERSION,
     title: project.title,
     graphData,
     assets,
     metadata: {
-      ...project.metadata,
+      ...metadata,
       entryNodeId: config.entryNodeId,
       locale: getExportLocale(config),
       resolution: config.resolution,
@@ -1062,6 +1236,7 @@ const createExportGamePayload = async ({ project, config, assetsDir }) => {
 };
 
 const exportWebGamePackage = async ({ project, config }) => {
+  validateProjectSchemaVersion(project);
   const gameTitle = sanitizeName(config.gameTitle || project.title);
   const outputRoot = await ensureDir(config.outputDirectory);
   const gameDir = path.join(outputRoot, gameTitle);
@@ -1076,7 +1251,8 @@ const exportWebGamePackage = async ({ project, config }) => {
   return { outputDirectory: gameDir };
 };
 
-const exportGamePackage = async ({ project, config, electronExecutablePath, electronRuntimeDir, isDev }) => {
+const exportGamePackage = async ({ project, config, electronExecutablePath, electronRuntimeDir }) => {
+  validateProjectSchemaVersion(project);
   const gameTitle = sanitizeName(config.gameTitle || project.title);
   const outputRoot = await ensureDir(config.outputDirectory);
   const gameDir = path.join(outputRoot, gameTitle);
@@ -1109,6 +1285,10 @@ const exportGamePackage = async ({ project, config, electronExecutablePath, elec
 };
 
 module.exports = {
+  OPENFMV_PROJECT_SCHEMA_VERSION,
+  NODE_TIMELINE_VERSION,
+  UNSUPPORTED_PROJECT_VERSION_MESSAGE,
+  collectBakedSegmentPaths,
   collectGraphMediaPaths,
   createGameShellHtml,
   createGameShellMain,
@@ -1116,7 +1296,9 @@ module.exports = {
   exportWebGamePackage,
   isLocalFilePath,
   normalizeProjectAssets,
+  rewriteBakedSegmentPaths,
   rewriteGraphMediaPaths,
   saveProjectToDirectory,
   sanitizeName,
+  validateProjectSchemaVersion,
 };

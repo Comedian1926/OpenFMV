@@ -3,24 +3,27 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRuntimeSessionStore } from '@/app/_features/runtime-session/store';
-import { usePlayerStore } from '@/app/_store/usePlayerStore';
-import { getLocalProject } from '@/app/_utils/localProjects';
+
+import PlayerOverlay from '@/app/_components/player/PlayerOverlay';
+import { usePlayerSessionStore } from '@/app/_components/player/usePlayerSession';
+import { loadProject } from '@/app/_core/persistence';
 import { getEntryNodeId } from '@/app/_utils/graphRuntime';
 import { getLocalizedPath } from '@/app/_utils/localePaths';
-import PlayerOverlay from '@/app/_components/player/PlayerOverlay';
 
 export default function GameClient({ projectId }: { projectId: string }) {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('player');
-  const startRuntimeSession = useRuntimeSessionStore((state) => state.start);
-  const stopRuntimeSession = useRuntimeSessionStore((state) => state.stop);
-  const { isPlaying, setIsPlaying, setCurrentNode, reset: resetPlayer } = usePlayerStore();
+  const isPlaying = usePlayerSessionStore((state) => state.isPlaying);
+  const startSession = usePlayerSessionStore((state) => state.start);
+  const stopSession = usePlayerSessionStore((state) => state.stop);
+  const setIsPlaying = usePlayerSessionStore((state) => state.setIsPlaying);
+  const setCurrentNode = usePlayerSessionStore((state) => state.setCurrentNode);
+  const resetSession = usePlayerSessionStore((state) => state.reset);
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
-    const project = getLocalProject(projectId);
+    const project = loadProject(projectId);
     const graphData = project?.graphData;
     if (!graphData) {
       setInitialized(true);
@@ -29,9 +32,12 @@ export default function GameClient({ projectId }: { projectId: string }) {
 
     const entryNodeId = getEntryNodeId(graphData, project.metadata?.entryNodeId);
     const startNode = graphData.nodes.find((node) => node.id === entryNodeId) ?? graphData.nodes[0];
-    resetPlayer();
+    resetSession();
     if (startNode) {
-      startRuntimeSession(graphData, { entryNodeId });
+      startSession(graphData, {
+        entryNodeId,
+        bakedNodes: project.metadata?.bakedNodes,
+      });
       setCurrentNode(startNode.id);
       setIsPlaying(true);
     }
@@ -39,10 +45,10 @@ export default function GameClient({ projectId }: { projectId: string }) {
 
     return () => {
       setIsPlaying(false);
-      resetPlayer();
-      stopRuntimeSession();
+      resetSession();
+      stopSession();
     };
-  }, [projectId, resetPlayer, setCurrentNode, setIsPlaying, startRuntimeSession, stopRuntimeSession]);
+  }, [projectId, resetSession, setCurrentNode, setIsPlaying, startSession, stopSession]);
 
   useEffect(() => {
     if (initialized && !isPlaying) {
