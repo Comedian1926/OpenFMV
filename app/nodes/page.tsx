@@ -1,5 +1,5 @@
-import NodeTimelinePageClient from '@/app/_components/editor/timeline/NodeTimelinePageClient';
+import TimelinePageClient from './TimelinePageClient';
 
 export default function NodesPage() {
-  return <NodeTimelinePageClient />;
+  return <TimelinePageClient />;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildTimelineAssetLibraryItems } from '@/app/_features/node-timeline/assetLibrary';
-import { OpenFMVAsset, OpenFMVProject } from '@/app/_types';
+import { buildTimelineAssetLibraryItems, getTimelineAssetItemKey } from '@/app/_components/timeline/assetHelpers';
+import { OpenFMVAsset, OpenFMVProject } from '@/app/_core';
 
 const asset = (patch: Partial<OpenFMVAsset>): OpenFMVAsset => ({
   id: 'asset-1',
@@ -15,7 +15,7 @@ const asset = (patch: Partial<OpenFMVAsset>): OpenFMVAsset => ({
 });
 
 const project = (patch: Partial<OpenFMVProject>): OpenFMVProject => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: 'project-1',
   title: 'Project',
   graphData: { nodes: [], edges: [] },
@@ -38,7 +38,7 @@ describe('node timeline asset library', () => {
         }),
         project({
           id: 'active',
-          title: '未命名项目',
+          title: 'Active Project',
           assets: [asset({ id: 'active-copy', path: 'file:///D:/OpenFMV/assets/active.mp4' })],
         }),
       ],
@@ -46,6 +46,25 @@ describe('node timeline asset library', () => {
 
     expect(items).toHaveLength(1);
     expect(items[0].projectId).toBe('active');
-    expect(items[0].projectTitle).toBe('未命名项目');
+    expect(items[0].projectTitle).toBe('Active Project');
+    expect(getTimelineAssetItemKey(items[0])).toBe('active:active-copy');
+  });
+
+  it('filters unsupported assets when isAssetSupported is provided', () => {
+    const items = buildTimelineAssetLibraryItems({
+      projects: [
+        project({
+          id: 'p1',
+          assets: [
+            asset({ id: 'v1', type: 'video', path: 'assets/v1.mp4', relativePath: 'assets/v1.mp4', metadata: {} }),
+            asset({ id: 't1', type: 'text', path: 'assets/t1.txt', relativePath: 'assets/t1.txt', metadata: {} }),
+          ],
+        }),
+      ],
+      isAssetSupported: (item) => item.type !== 'text',
+    });
+
+    expect(items).toHaveLength(1);
+    expect(items[0].asset.id).toBe('v1');
   });
 });
