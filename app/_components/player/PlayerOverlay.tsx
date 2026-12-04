@@ -4,11 +4,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useTranslations } from 'next-intl';
 import { ArrowRight, Info, RotateCcw, X } from 'lucide-react';
 
+import { InteractionLayer } from '@/app/_components/timeline/InteractionLayer';
 import { BakedNodeManifest } from '@/app/_types';
 import { RuntimeEffect, RuntimeEvent } from '@/app/_utils/graphRuntime';
 
 import { AudioMediaEffect, MediaStageLayer, PlayMediaEffect, VisualMediaEffect } from './MediaStageLayer';
-import { RuntimeInteractionOverlay } from './RuntimeInteractionOverlay';
 import {
   collectRuntimePauseActions,
   shouldDispatchRuntimeTimelineUpdate,
@@ -218,7 +218,7 @@ export default function PlayerOverlay({ bakedNodes: bakedNodesProp }: PlayerOver
         videoRef={videoRef}
       >
         {timelineEffect && snapshotStatus === 'running' && (
-          <RuntimeInteractionOverlay
+          <InteractionLayer
             clips={timelineEffect.clips}
             timelineTime={timelineTime}
             mode="runtime"

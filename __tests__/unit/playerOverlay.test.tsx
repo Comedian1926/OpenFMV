@@ -9,15 +9,15 @@ import {
   MediaStageLayer,
 } from '@/app/_components/player/MediaStageLayer';
 import PlayerOverlay from '@/app/_components/player/PlayerOverlay';
-import { RuntimeInteractionOverlay } from '@/app/_components/player/RuntimeInteractionOverlay';
 import { usePlayerSessionStore } from '@/app/_components/player/usePlayerSession';
+import { InteractionLayer } from '@/app/_components/timeline/InteractionLayer';
 import { createButtonClip, createMediaClip, createTimelineTrack } from '@/app/_core/schema';
 import { BakedNodeManifest, OpenFMVGraph } from '@/app/_types';
 import messages from '@/messages/zh-CN.json';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe('PlayerOverlay, MediaStageLayer, and RuntimeInteractionOverlay', () => {
+describe('PlayerOverlay, MediaStageLayer, and shared InteractionLayer', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -149,7 +149,7 @@ describe('PlayerOverlay, MediaStageLayer, and RuntimeInteractionOverlay', () => 
     expect(container.querySelector('audio[data-openfmv-audio-media]')).toBeNull();
   });
 
-  it('triggers normal and QTE interactions via RuntimeInteractionOverlay', async () => {
+  it('triggers normal and QTE interactions via shared InteractionLayer', async () => {
     const onTriggerClip = vi.fn();
     const normalClip = createButtonClip({
       id: 'btn-normal',
@@ -176,7 +176,7 @@ describe('PlayerOverlay, MediaStageLayer, and RuntimeInteractionOverlay', () => 
 
     await act(async () => {
       root.render(
-        <RuntimeInteractionOverlay
+        <InteractionLayer
           clips={[normalClip, clickQteClip, spaceQteClip]}
           timelineTime={1}
           mode="runtime"

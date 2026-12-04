@@ -1,6 +1,6 @@
 import dagre from 'dagre';
-import { AppNode, AppEdge } from '../_types';
-import { Position } from '@xyflow/react';
+
+import { AppEdge, AppNode } from '../_types';
 
 const nodeWidth = 300;
 const nodeHeight = 150;
@@ -50,8 +50,6 @@ const findConnectedComponents = (nodes: AppNode[], edges: AppEdge[]): string[][]
 };
 
 export const getLayoutedElements = (nodes: AppNode[], edges: AppEdge[], direction = 'LR') => {
-  const isHorizontal = direction === 'LR';
-  
   // 1. Identify independent subgraphs
   const components = findConnectedComponents(nodes, edges);
   
@@ -105,10 +103,7 @@ export const getLayoutedElements = (nodes: AppNode[], edges: AppEdge[], directio
 
       return {
         ...node,
-        targetPosition: isHorizontal ? Position.Left : Position.Top,
-        sourcePosition: isHorizontal ? Position.Right : Position.Bottom,
         position: { x, y },
-        style: { ...node.style, opacity: 1 },
       };
     });
 

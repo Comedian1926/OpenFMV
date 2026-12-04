@@ -23,10 +23,9 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { usePlayerStore, useRuntimeSessionStore } from '@/app/_components/player/usePlayerSession';
 import { EdgeCurveStyle, useProjectStore } from '@/app/_core/store';
-import { useRuntimeSessionStore } from '@/app/_features/runtime-session/store';
 import { useClickOutside } from '@/app/_hooks/useClickOutside';
-import { usePlayerStore } from '@/app/_store/usePlayerStore';
 import { getLocalizedPath, stripLocaleFromPath } from '@/app/_utils/localePaths';
 import { Header } from '../ui/Header';
 import { Button } from '../ui/button';
