@@ -299,7 +299,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
           title={t('close')}
           aria-label={t('close')}
         >
-          <X size={18} />
+          <X size={16} strokeWidth={1.75} />
         </button>
 
         <aside className="flex w-[280px] shrink-0 flex-col border-r border-white/10 bg-[#131313] p-5">
@@ -357,7 +357,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     onClick={handleResetPaseoSettings}
                     className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.05] px-3 text-sm font-semibold text-openfmv-sub transition hover:bg-white/[0.09] hover:text-white"
                   >
-                    <RotateCcw size={14} />
+                    <RotateCcw size={14} strokeWidth={1.75} />
                     {t('resetDefault')}
                   </button>
                   <button
@@ -366,7 +366,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     onClick={() => handleSavePaseoSettings()}
                     className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.08] px-3.5 text-sm font-semibold text-white transition hover:bg-white/[0.13]"
                   >
-                    <Save size={15} />
+                    <Save size={15} strokeWidth={1.75} />
                     {t('save')}
                   </button>
                 </div>
@@ -426,8 +426,8 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
 
               <section className="mt-4 rounded-[14px] border border-white/10 bg-white/[0.035] p-4">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white/[0.07] text-cyan-300">
-                    <Terminal size={17} />
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white/[0.07] text-[#00d4e8]">
+                    <Terminal size={16} strokeWidth={1.75} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-white">{t('paseoStatusHintTitle')}</div>
@@ -463,7 +463,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                           <span className="block text-sm font-semibold">{localeT(localeOption)}</span>
                           <span className="mt-1 block text-xs text-openfmv-muted">{localeOption}</span>
                         </span>
-                        {isCurrentLocale ? <CheckCircle2 size={18} className="shrink-0 text-openfmv-accent" /> : null}
+                        {isCurrentLocale ? <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0 text-openfmv-accent" /> : null}
                       </button>
                     );
                   })}
@@ -472,7 +472,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
             </div>
           ) : isLoading ? (
             <div className="grid h-full min-h-[420px] place-items-center text-openfmv-sub">
-              <Loader2 size={24} className="animate-spin" />
+              <Loader2 size={22} strokeWidth={1.75} className="animate-spin" />
             </div>
           ) : (
             <div className="p-7">
@@ -484,7 +484,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                   disabled={savingState === 'saving'}
                   className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.08] px-3.5 text-sm font-semibold text-white transition hover:bg-white/[0.13] disabled:opacity-50"
                 >
-                  {savingState === 'saving' ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                  {savingState === 'saving' ? <Loader2 size={15} strokeWidth={1.75} className="animate-spin" /> : <Save size={15} strokeWidth={1.75} />}
                   {t('save')}
                 </button>
               </div>
@@ -606,7 +606,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                             <div className="flex items-center gap-2 text-xs">
                               {result ? (
                                 <span className={`inline-flex items-center gap-1.5 ${result.ok ? 'text-emerald-300' : 'text-red-300'}`}>
-                                  {result.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                                  {result.ok ? <CheckCircle2 size={14} strokeWidth={1.75} /> : <XCircle size={14} strokeWidth={1.75} />}
                                   {result.message}
                                 </span>
                               ) : null}
@@ -619,7 +619,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 disabled={isTesting}
                                 className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-white/10 bg-white/[0.05] px-3 text-xs font-semibold text-openfmv-sub transition hover:bg-white/[0.1] hover:text-white disabled:opacity-50"
                               >
-                                {isTesting ? <Loader2 size={13} className="animate-spin" /> : null}
+                                {isTesting ? <Loader2 size={13} strokeWidth={1.75} className="animate-spin" /> : null}
                                 {t('test')}
                               </button>
                               <button
@@ -628,7 +628,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 disabled={savingState === 'saving'}
                                 className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-white/12 bg-white/[0.1] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.16] disabled:opacity-50"
                               >
-                                <Save size={13} />
+                                <Save size={13} strokeWidth={1.75} />
                                 {t('save')}
                               </button>
                             </div>
@@ -668,7 +668,7 @@ function SidebarButton({
         active ? 'bg-white/[0.10] text-white' : 'text-openfmv-sub hover:bg-white/[0.055] hover:text-white'
       }`}
     >
-      <Icon size={18} />
+      <Icon size={16} strokeWidth={1.75} />
       <span className="min-w-0">
         <span className="block text-sm font-semibold">{title}</span>
         <span className="mt-0.5 block truncate text-xs text-openfmv-muted">{subtitle}</span>

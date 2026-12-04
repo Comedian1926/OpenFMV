@@ -145,7 +145,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
         : t('statusIdle');
 
   const statusTone = sessionState === 'running'
-    ? 'border-amber-300/25 bg-amber-400/10 text-amber-200/90'
+    ? 'border-cyan-400/25 bg-cyan-400/12 text-cyan-100'
     : sessionState === 'ready'
       ? 'border-emerald-300/25 bg-emerald-400/10 text-emerald-200/90'
       : sessionState === 'error'
@@ -153,7 +153,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
         : 'border-white/[0.08] bg-white/[0.045] text-white/[0.58]';
 
   const statusDotTone = sessionState === 'running'
-    ? 'bg-amber-300'
+    ? 'bg-[#00d4e8]'
     : sessionState === 'ready'
       ? 'bg-emerald-300'
       : sessionState === 'error'
@@ -211,7 +211,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
               title={floating ? chatT('dockWindow') : chatT('floatWindow')}
               aria-label={floating ? chatT('dockWindow') : chatT('floatWindow')}
             >
-              <PanelTop size={17} />
+              <PanelTop size={16} strokeWidth={1.75} />
             </button>
           )}
 
@@ -223,7 +223,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
             data-testid="ai-panel-close"
             className="grid h-7 w-7 place-items-center rounded-[7px] text-white/[0.62] transition hover:bg-white/[0.08] hover:text-white"
           >
-            <X size={17} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
       </header>
@@ -232,9 +232,9 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
         <div
           role="status"
           data-testid="ai-panel-readonly-banner"
-          className="flex items-center gap-2 border-b border-white/[0.08] bg-white/[0.05] px-4 py-2 text-xs font-medium text-amber-200/90"
+          className="flex items-center gap-2 border-b border-cyan-400/25 bg-cyan-400/12 px-4 py-2 text-xs font-medium text-cyan-100"
         >
-          <Lock size={13} className="shrink-0 text-amber-200/90" />
+          <Lock size={13} strokeWidth={1.75} className="shrink-0 text-[#00d4e8]" />
           <span>{t('readOnlyBanner')}</span>
         </div>
       )}
@@ -263,7 +263,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
           data-testid="ai-panel-error"
           className="flex items-start gap-2 border-b border-rose-400/20 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
         >
-          <AlertCircle size={14} className="mt-0.5 shrink-0 text-rose-300" />
+          <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-rose-300" />
           <span className="break-words">{error}</span>
         </div>
       )}
@@ -317,18 +317,18 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
                       isToolFailed
                         ? 'border-rose-400/25 bg-rose-500/10 text-rose-200'
                         : isToolRunning
-                          ? 'border-white/[0.10] bg-white/[0.05] text-amber-200/90'
+                          ? 'border-cyan-400/25 bg-cyan-400/12 text-cyan-100'
                           : 'border-white/[0.08] bg-white/[0.035] text-white/[0.72]'
                     }`}
                   >
                     {isToolRunning ? (
-                      <Loader2 size={12} className="shrink-0 animate-spin text-amber-200" />
+                      <Loader2 size={13} strokeWidth={1.75} className="shrink-0 animate-spin text-[#00d4e8]" />
                     ) : isToolFailed ? (
-                      <AlertCircle size={12} className="shrink-0 text-rose-300" />
+                      <AlertCircle size={13} strokeWidth={1.75} className="shrink-0 text-rose-300" />
                     ) : (
-                      <CheckCircle2 size={12} className="shrink-0 text-emerald-300/90" />
+                      <CheckCircle2 size={13} strokeWidth={1.75} className="shrink-0 text-emerald-300/90" />
                     )}
-                    <Wrench size={11} className="shrink-0 opacity-65" />
+                    <Wrench size={12} strokeWidth={1.75} className="shrink-0 opacity-65" />
                     <span className="truncate font-mono text-[11px]">
                       {isToolRunning
                         ? t('toolRunning', { tool: entry.toolName || '' })
@@ -363,7 +363,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
             {isRunning && (
               <div className="flex justify-start">
                 <div className="inline-flex items-center gap-2 rounded-[10px] bg-transparent px-1 py-1.5 text-sm text-openfmv-sub">
-                  <Loader2 size={15} className="animate-spin" />
+                  <Loader2 size={15} strokeWidth={1.75} className="animate-spin text-[#00d4e8]" />
                   <span>{chatT('aiReplying')}</span>
                 </div>
               </div>
@@ -393,9 +393,9 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
                   data-testid="ai-revert-turn"
                   disabled={isRunning}
                   onClick={onRevertTurn}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-[7px] border border-white/10 bg-white/[0.06] px-2.5 text-xs font-medium text-white/[0.82] transition hover:bg-white/[0.11] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-[7px] border border-white/15 bg-white/[0.08] px-2.5 text-xs font-medium text-white transition hover:bg-white/[0.14] disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  <RotateCcw size={12} />
+                  <RotateCcw size={13} strokeWidth={1.75} />
                   <span>{t('revertTurn')}</span>
                 </button>
               )}
@@ -407,7 +407,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
                   onClick={onStop}
                   className="inline-flex h-7 items-center gap-1.5 rounded-[7px] border border-rose-400/25 bg-rose-500/12 px-2.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
                 >
-                  <Square size={10} fill="currentColor" />
+                  <Square size={10} strokeWidth={1.75} fill="currentColor" />
                   <span>{t('stop')}</span>
                 </button>
               )}
@@ -422,7 +422,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
               title={t('send')}
               className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-white/[0.10] bg-white/[0.08] text-white/[0.82] transition hover:bg-white/[0.13] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
             >
-              {isRunning ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+              {isRunning ? <Loader2 size={15} strokeWidth={1.75} className="animate-spin" /> : <Send size={15} strokeWidth={1.75} />}
             </button>
           </div>
         </div>

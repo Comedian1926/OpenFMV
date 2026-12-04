@@ -41,7 +41,7 @@ export default function AppNavigation({
           className={`inline-flex items-center gap-2 rounded-[10px] font-semibold transition ${compact ? 'h-7 px-2.5 text-xs' : 'h-8 px-3 text-sm'} ${chatOpen ? 'bg-white/[0.17] text-white' : 'bg-white/[0.09] text-white/86 hover:bg-white/[0.14] hover:text-white'}`}
           title={t('askAi')}
         >
-          <Sparkles size={compact ? 14 : 16} className="text-cyan-300" />
+          <Sparkles size={compact ? 14 : 16} strokeWidth={1.75} className="text-[#00d4e8]" />
           <span>{t('askAi')}</span>
         </button>
         <button
@@ -51,17 +51,17 @@ export default function AppNavigation({
           title={settingsT('open')}
           aria-label={settingsT('open')}
         >
-          <Settings size={compact ? 14 : 16} />
+          <Settings size={compact ? 14 : 16} strokeWidth={1.75} />
         </button>
         <span aria-hidden="true" className={`select-none leading-none text-white/30 ${compact ? 'text-base' : 'text-lg'}`}>|</span>
         <button type="button" onClick={() => void window.openfmv?.minimizeWindow?.()} className={`flex items-center justify-center text-white/75 transition hover:text-white ${compact ? 'h-7 w-7' : 'h-8 w-8'}`} title={t('minimize')}>
-          <Minus size={17} />
+          <Minus size={16} strokeWidth={1.75} />
         </button>
         <button type="button" onClick={() => void window.openfmv?.toggleMaximizeWindow?.()} className={`flex items-center justify-center text-white/75 transition hover:text-white ${compact ? 'h-7 w-7' : 'h-8 w-8'}`} title={t('maximize')}>
-          <Square size={14} />
+          <Square size={13} strokeWidth={1.75} />
         </button>
         <button type="button" onClick={() => void window.openfmv?.closeWindow?.()} className={`flex items-center justify-center text-white/75 transition hover:bg-red-500 hover:text-white ${compact ? 'h-7 w-7' : 'h-8 w-8'}`} title={t('close')}>
-          <X size={17} />
+          <X size={16} strokeWidth={1.75} />
         </button>
       </div>
     </header>
