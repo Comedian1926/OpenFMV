@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 import type {
+  AiSessionStartOptions,
+  AiSessionStatus,
+} from '../app/_core/ai/types';
+import type {
   GameExportConfig,
   OpenFMVAsset,
   OpenFMVConnectionTestResult,
@@ -84,6 +88,35 @@ const connectionTestResultSchema: z.ZodType<OpenFMVConnectionTestResult> = z.obj
 
 const outputDirectoryResultSchema = z.object({ outputDirectory: nonEmptyString });
 
+const aiSessionStartOptionsSchema: z.ZodType<AiSessionStartOptions> = z.object({
+  projectId: nonEmptyString,
+  projectTitle: z.string().optional(),
+  provider: z.string().optional(),
+  paseoUrl: z.string().optional(),
+  backend: enumFrom(['paseo', 'scripted']).optional(),
+});
+
+const aiSessionStatusSchema: z.ZodType<AiSessionStatus> = z.object({
+  active: z.boolean(),
+  sessionId: z.string().nullable(),
+  backend: nonEmptyString,
+  state: enumFrom(['idle', 'starting', 'ready', 'running', 'error', 'stopped']),
+  projectId: z.string().nullable(),
+  provider: z.string().optional(),
+  mcpUrl: z.string().nullable().optional(),
+  sandboxCwd: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+});
+
+const aiSendMessageResultSchema = z.object({
+  ok: z.boolean(),
+  error: z.string().optional(),
+});
+
+export const AI_EVENT_CHANNEL = 'openfmv:ai-event';
+export const AI_TOOL_REQUEST_CHANNEL = 'openfmv:ai-tool-request';
+export const AI_TOOL_RESPONSE_CHANNEL = 'openfmv:ai-tool-response';
+
 export const openfmvIpcContract = {
   openProject: {
     channel: 'openfmv:open-project',
@@ -144,6 +177,26 @@ export const openfmvIpcContract = {
     channel: 'openfmv:test-media-provider',
     args: z.tuple([mediaProviderConfigSchema]),
     result: connectionTestResultSchema,
+  },
+  aiStartSession: {
+    channel: 'openfmv:ai-start-session',
+    args: z.tuple([aiSessionStartOptionsSchema]),
+    result: aiSessionStatusSchema,
+  },
+  aiSendMessage: {
+    channel: 'openfmv:ai-send-message',
+    args: z.tuple([nonEmptyString]),
+    result: aiSendMessageResultSchema,
+  },
+  aiStopSession: {
+    channel: 'openfmv:ai-stop-session',
+    args: z.tuple([]),
+    result: aiSessionStatusSchema,
+  },
+  aiGetStatus: {
+    channel: 'openfmv:ai-get-status',
+    args: z.tuple([]),
+    result: aiSessionStatusSchema,
   },
 } as const;
 

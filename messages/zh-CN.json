@@ -727,5 +727,28 @@
   },
   "routes": {
     "projects": "项目"
+  },
+  "ai": {
+    "togglePanel": "AI 助手",
+    "panelTitle": "AI 创作助手",
+    "panelSubtitle": "通过 MCP 工具安全编辑当前项目的蓝图与时间轴",
+    "close": "关闭",
+    "openProjectRequired": "请先打开一个项目后再使用 AI 助手。",
+    "desktopRequired": "AI 助手需要桌面端 Electron 环境与本地 Paseo 服务。",
+    "readOnlyBanner": "AI 正在执行修改，编辑器已临时进入只读保护状态",
+    "statusIdle": "未连接",
+    "statusReady": "已就绪",
+    "statusRunning": "执行中",
+    "statusError": "连接异常",
+    "revertTurn": "撤销这轮",
+    "stop": "停止",
+    "send": "发送",
+    "inputPlaceholder": "例如：加 3 个分支场景，给场景 1 加一个 5 秒 QTE 按钮",
+    "emptyState": "直接描述你想对故事蓝图或节点时间轴做的改动，AI 会通过工具实时修改并支持一键撤销这轮。",
+    "toolRunning": "调用工具：{tool}",
+    "toolCompleted": "已完成：{tool}",
+    "toolFailed": "工具失败：{tool}",
+    "turnReverted": "已撤销上一轮 AI 修改。",
+    "sessionStopped": "AI 会话已停止。"
   }
 }

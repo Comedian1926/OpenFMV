@@ -727,5 +727,28 @@
   },
   "routes": {
     "projects": "プロジェクト"
+  },
+  "ai": {
+    "togglePanel": "AI アシスタント",
+    "panelTitle": "AI ストーリーアシスタント",
+    "panelSubtitle": "MCP ツールで現在のプロジェクトのブループリントとタイムラインを安全に編集します",
+    "close": "閉じる",
+    "openProjectRequired": "AI アシスタントを使うにはプロジェクトを開いてください。",
+    "desktopRequired": "AI アシスタントには Electron デスクトップ環境とローカル Paseo サービスが必要です。",
+    "readOnlyBanner": "AI が編集中です。競合を防ぐためエディターは一時的に読み取り専用です",
+    "statusIdle": "待機中",
+    "statusReady": "準備完了",
+    "statusRunning": "実行中",
+    "statusError": "エラー",
+    "revertTurn": "このターンを取り消す",
+    "stop": "停止",
+    "send": "送信",
+    "inputPlaceholder": "例：分岐シーンを3つ追加し、シーン1に5秒のQTEボタンを追加",
+    "emptyState": "ブループリントやタイムラインへの変更を入力してください。AI はツール経由でリアルタイムに編集し、1クリックで元に戻せます。",
+    "toolRunning": "ツール実行中：{tool}",
+    "toolCompleted": "完了：{tool}",
+    "toolFailed": "ツール失敗：{tool}",
+    "turnReverted": "直前の AI ターンを取り消しました。",
+    "sessionStopped": "AI セッションを停止しました。"
   }
 }

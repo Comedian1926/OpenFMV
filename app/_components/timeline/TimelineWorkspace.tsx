@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   Magnet,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import EditorAiPanel from '@/app/_components/ai/EditorAiPanel';
 import TopBar from '@/app/_components/editor/TopBar';
 import {
   ensureNodeTimeline,
@@ -52,6 +53,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   initialProjectId,
   initialNodeId,
 }) => {
+  const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
+
   const {
     project,
     selectedNodeId,
@@ -326,13 +329,19 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   if (!activeNode || !activeNodeId) {
     return (
       <main className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#050609] text-white">
-        {!hideTopBar && <TopBar />}
+        {!hideTopBar && (
+          <TopBar
+            isAiPanelOpen={isAiPanelOpen}
+            onToggleAiPanel={() => setIsAiPanelOpen((value) => !value)}
+          />
+        )}
         <div className={`flex flex-1 items-center justify-center ${hideTopBar ? '' : 'pt-14'}`}>
           <div className="rounded-xl border border-white/10 bg-[#0d1017] px-6 py-5 text-center">
             <h2 className="text-sm font-semibold text-white">No nodes available</h2>
             <p className="mt-1 text-xs text-openfmv-muted">Create a node in Blueprint Editor to edit its timeline.</p>
           </div>
         </div>
+        <EditorAiPanel isOpen={isAiPanelOpen} onClose={() => setIsAiPanelOpen(false)} />
       </main>
     );
   }
@@ -344,7 +353,12 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       data-testid="timeline-workspace"
       className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#050609] text-white"
     >
-      {!hideTopBar && <TopBar />}
+      {!hideTopBar && (
+        <TopBar
+          isAiPanelOpen={isAiPanelOpen}
+          onToggleAiPanel={() => setIsAiPanelOpen((value) => !value)}
+        />
+      )}
 
       <div className={`flex min-h-0 flex-1 flex-col ${hideTopBar ? '' : 'pt-14'}`}>
         <div className="flex min-h-0 flex-1">
@@ -528,6 +542,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           </div>
         </section>
       </div>
+      <EditorAiPanel isOpen={isAiPanelOpen} onClose={() => setIsAiPanelOpen(false)} />
     </main>
   );
 };
