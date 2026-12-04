@@ -325,12 +325,12 @@ export function MediaStageLayer({
             onAspectRatioReady={handleRuntimeStageAspectRatioReady}
             onPrimaryVideoRef={handlePrimaryVideoRef}
             placeholder={
-              <div className="h-full w-full bg-[radial-gradient(circle_at_50%_24%,rgba(249,115,22,0.22),transparent_34%),radial-gradient(circle_at_78%_12%,rgba(255,255,255,0.09),transparent_30%),linear-gradient(135deg,#151821,#070a10_62%,#17120f)]" />
+              <div className="h-full w-full bg-[radial-gradient(circle_at_50%_24%,rgba(0,193,212,0.10),transparent_36%),radial-gradient(circle_at_78%_12%,rgba(255,255,255,0.06),transparent_30%),linear-gradient(135deg,#141418,#0a0a0c_62%,#0f1014)]" />
             }
           />
         )}
         <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-black/62 via-black/18 to-black/88" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1/2 bg-[radial-gradient(circle_at_50%_100%,rgba(249,115,22,0.15),transparent_45%)]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1/2 bg-[radial-gradient(circle_at_50%_100%,rgba(0,193,212,0.10),transparent_45%)]" />
         {children}
       </div>
     </div>

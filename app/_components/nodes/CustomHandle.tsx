@@ -9,6 +9,7 @@ import { NODE_DEFAULT_OUTPUT_ID } from '@/app/_core/rules';
 import type { NodeType } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
 import { nodeRegistry } from '@/app/_registry/nodeRegistry';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { createEditorNode } from '../editor/canvas/nodeFactory';
 
 interface CustomHandleProps extends HandleProps {
@@ -140,7 +141,7 @@ export const CustomHandle = ({ className, ...props }: CustomHandleProps) => {
             ${className || ''}
           `.trim().replace(/\s+/g, ' ')}
         >
-          <ChevronRight size={14} strokeWidth={3} className="text-openfmv-text-secondary group-hover:text-openfmv-accent ml-0.5 transition-colors" />
+          <ChevronRight size={14} strokeWidth={2} className="text-openfmv-text-secondary group-hover:text-openfmv-accent ml-0.5 transition-colors" />
         </div>
       </Handle>
 
@@ -164,7 +165,7 @@ export const CustomHandle = ({ className, ...props }: CustomHandleProps) => {
                 onClick={() => handleAddNode(definition.type)}
                 className="flex items-center gap-2 px-2 py-1.5 text-sm text-openfmv-text hover:bg-white/[0.08] hover:text-openfmv-accent rounded transition-colors text-left"
               >
-                <Icon size={14} />
+                <Icon size={14} strokeWidth={ICON_STROKE_WIDTH} />
                 <span>{t(`nodeTypes.${definition.type}.name`)}</span>
               </button>
             );

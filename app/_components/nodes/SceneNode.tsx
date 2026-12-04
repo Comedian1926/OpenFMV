@@ -8,6 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import type { AppNode } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { CustomHandle } from './CustomHandle';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
@@ -49,7 +50,7 @@ const SceneNode = ({ id, data }: NodeProps<AppNode>) => {
     <div className="group relative">
       <div className="w-[320px] rounded-lg border border-white/12 bg-[#1f1f1f] shadow-[0_18px_50px_rgba(0,0,0,0.34)] transition group-hover:border-white/28">
         <div className="flex h-11 items-center gap-2 border-b border-white/10 bg-white/[0.045] px-3">
-          <div className={nodeHeaderIconClassName}><FileText size={15} /></div>
+          <div className={nodeHeaderIconClassName}><FileText size={15} strokeWidth={ICON_STROKE_WIDTH} /></div>
           <input
             value={localTitle}
             disabled={readOnlyByAi}
