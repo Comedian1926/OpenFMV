@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Music,
+  RotateCcw,
   Snowflake,
   Trash2,
   Volume2,
@@ -24,6 +25,7 @@ import {
   ButtonStylePreset,
   ButtonStyleShadow,
   ButtonStyleShape,
+  ColorGradingConfig,
   findTimelineClip,
   getButtonStylePresetDefaults,
   isQteButtonClip,
@@ -37,6 +39,10 @@ import {
   TimelineMediaClip,
   useProjectStore,
 } from '@/app/_core';
+import {
+  isDefaultColorGrading,
+  normalizeColorGrading,
+} from '@/app/_core/media-engine';
 
 import { usePlayback } from './usePlayback';
 import { useTimelineView } from './useTimelineView';
@@ -265,6 +271,74 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({ nodeId, timeline, 
                 <NumberField label="Width" value={rect.width} min={0.04} max={1} disabled={isDisabled} onChange={(width) => patchRect({ width })} />
                 <NumberField label="Height" value={rect.height} min={0.04} max={1} disabled={isDisabled} onChange={(height) => patchRect({ height })} />
               </div>
+
+              {(() => {
+                const grading = normalizeColorGrading(mediaClip.colorGrading);
+                const isNeutral = isDefaultColorGrading(grading);
+                const updateGrading = (field: keyof ColorGradingConfig, value: number) => {
+                  const next = normalizeColorGrading({ ...grading, [field]: value });
+                  patchClip(
+                    { colorGrading: isDefaultColorGrading(next) ? undefined : next },
+                    `clip-grade-${field}:${clip.id}`
+                  );
+                };
+                const gradingSliders: {
+                  key: keyof ColorGradingConfig;
+                  label: string;
+                  min: number;
+                  max: number;
+                  step: number;
+                  format: (v: number) => string;
+                }[] = [
+                  { key: 'brightness', label: 'Brightness', min: -1, max: 1, step: 0.05, format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%` },
+                  { key: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.05, format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%` },
+                  { key: 'saturation', label: 'Saturation', min: -1, max: 1, step: 0.05, format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%` },
+                  { key: 'temperature', label: 'Temperature', min: -1, max: 1, step: 0.05, format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
+                  { key: 'tint', label: 'Tint', min: -1, max: 1, step: 0.05, format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}` },
+                  { key: 'blur', label: 'Blur', min: 0, max: 50, step: 0.5, format: (v) => `${v.toFixed(1)}px` },
+                ];
+
+                return (
+                  <div data-testid="color-grading-section" className="space-y-2 border-t border-white/10 pt-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-openfmv-muted">
+                        Color Grading
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="color-grading-reset"
+                        disabled={isDisabled || isNeutral}
+                        onClick={() => patchClip({ colorGrading: undefined })}
+                        className="inline-flex items-center gap-1 rounded border border-white/10 bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-openfmv-sub transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+                      >
+                        <RotateCcw size={10} />
+                        Reset
+                      </button>
+                    </div>
+
+                    {gradingSliders.map((slider) => (
+                      <label key={slider.key} className="flex flex-col gap-0.5">
+                        <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-openfmv-muted">
+                          <span>{slider.label}</span>
+                          <span className="font-mono text-white">{slider.format(grading[slider.key])}</span>
+                        </div>
+                        <input
+                          type="range"
+                          data-color-grading-slider={slider.key}
+                          aria-label={slider.label}
+                          min={slider.min}
+                          max={slider.max}
+                          step={slider.step}
+                          disabled={isDisabled}
+                          value={grading[slider.key]}
+                          onChange={(event) => updateGrading(slider.key, Number(event.target.value))}
+                          className="accent-openfmv-accent"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                );
+              })()}
             </>
           )}
 

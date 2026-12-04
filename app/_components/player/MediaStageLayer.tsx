@@ -2,7 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useResolvedMediaSrc } from '@/app/_hooks/useResolvedMediaSrc';
+import CompositorCanvasStage from '@/app/_components/timeline/CompositorCanvasStage';
+import {
+  buildCssColorGradingFilter,
+  CompositorAudioLayer,
+  CompositorFrameLayer,
+} from '@/app/_core/media-engine';
 import { BakedNodeManifest, BakedNodeSegment, ColorGradingConfig, OverlayRect } from '@/app/_types';
 import { RuntimeEffect } from '@/app/_utils/graphRuntime';
 
@@ -44,38 +49,7 @@ export const getRuntimeStageStyle = (aspectRatio: number): React.CSSProperties =
 });
 
 export const buildColorGradingCssFilter = (colorGrading?: ColorGradingConfig | null): string | undefined => {
-  if (!colorGrading) return undefined;
-  const filters: string[] = [];
-  const brightness = Number(colorGrading.brightness) || 0;
-  const contrast = Number(colorGrading.contrast) || 0;
-  const saturation = Number(colorGrading.saturation) || 0;
-  const temperature = Number(colorGrading.temperature) || 0;
-  const tint = Number(colorGrading.tint) || 0;
-  const blur = Number(colorGrading.blur) || 0;
-
-  if (brightness !== 0) {
-    filters.push(`brightness(${Math.max(0, 1 + brightness).toFixed(3)})`);
-  }
-  if (contrast !== 0) {
-    filters.push(`contrast(${Math.max(0, 1 + contrast).toFixed(3)})`);
-  }
-  if (saturation !== 0) {
-    filters.push(`saturate(${Math.max(0, 1 + saturation).toFixed(3)})`);
-  }
-  if (temperature > 0) {
-    filters.push(`sepia(${Math.min(1, temperature * 0.45).toFixed(3)})`);
-    filters.push(`saturate(${(1 + temperature * 0.25).toFixed(3)})`);
-  } else if (temperature < 0) {
-    filters.push(`hue-rotate(${(temperature * 24).toFixed(1)}deg)`);
-  }
-  if (tint !== 0) {
-    filters.push(`hue-rotate(${(tint * 30).toFixed(1)}deg)`);
-  }
-  if (blur > 0) {
-    filters.push(`blur(${Math.max(0, Math.min(50, blur)).toFixed(2)}px)`);
-  }
-
-  return filters.length > 0 ? filters.join(' ') : undefined;
+  return buildCssColorGradingFilter(colorGrading);
 };
 
 export const getBakedSegmentSrc = (segment?: BakedSegmentWithSource | null): string => {
@@ -105,11 +79,6 @@ const getVisualMediaRect = (effect?: VisualMediaEffect | null): OverlayRect => {
   return effect?.rect || { x: 0, y: 0, width: 1, height: 1 };
 };
 
-const getVisualMediaFitClassName = (effect?: VisualMediaEffect | null) => {
-  const fit = effect?.fit || 'contain';
-  return `h-full w-full ${fit === 'cover' ? 'object-cover' : 'object-contain'}`;
-};
-
 const getClipOpacity = (clip?: { opacity?: number } | null) => {
   const opacity = Number(clip?.opacity);
   return Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1;
@@ -126,16 +95,6 @@ const getMediaSourceEnd = (effect?: { sourceStart?: number; sourceDuration?: num
   return Math.max(0, Number(effect?.sourceStart) || 0) + sourceDuration;
 };
 
-const applyMediaPlaybackOptions = (
-  element: HTMLMediaElement,
-  effect: { playbackRate?: number; preservePitch?: boolean }
-) => {
-  element.playbackRate = getRuntimeMediaPlaybackRate(effect);
-  if ('preservesPitch' in element) {
-    element.preservesPitch = effect.preservePitch !== false;
-  }
-};
-
 const assignVideoRef = (ref: React.Ref<HTMLVideoElement> | undefined, value: HTMLVideoElement | null) => {
   if (!ref) return;
   if (typeof ref === 'function') {
@@ -144,125 +103,6 @@ const assignVideoRef = (ref: React.Ref<HTMLVideoElement> | undefined, value: HTM
   }
   (ref as React.MutableRefObject<HTMLVideoElement | null>).current = value;
 };
-
-function RuntimeVisualMediaLayer({
-  effect,
-  sceneTitle,
-  playerRef,
-  onAspectRatioReady,
-  timelineTime,
-  paused,
-}: {
-  effect: VisualMediaEffect;
-  sceneTitle?: string;
-  playerRef?: React.Ref<HTMLVideoElement>;
-  onAspectRatioReady?: (aspectRatio: number) => void;
-  timelineTime: number;
-  paused: boolean;
-}) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const imageSrc = useResolvedMediaSrc(effect.mediaType === 'image' ? effect.src : undefined);
-  const rect = getVisualMediaRect(effect);
-  const cssFilter = useMemo(() => buildColorGradingCssFilter(effect.colorGrading), [effect.colorGrading]);
-  const freezeFrameTime = effect.mediaType === 'video' && Number.isFinite(Number(effect.freezeFrameTime))
-    ? Math.max(0, Number(effect.freezeFrameTime))
-    : null;
-  const playbackRate = effect.mediaType === 'video' ? getRuntimeMediaPlaybackRate(effect) : 1;
-  const sourceStart = effect.mediaType === 'video' ? effect.sourceStart || 0 : 0;
-  const timelineStart = effect.timelineStartTime || 0;
-  const sourceEnd = effect.mediaType === 'video' ? getMediaSourceEnd(effect) : null;
-  const unclampedTargetTime = Math.max(0, sourceStart + Math.max(0, timelineTime - timelineStart) * playbackRate);
-  const targetTime = freezeFrameTime ?? (sourceEnd === null ? unclampedTargetTime : Math.min(unclampedTargetTime, sourceEnd));
-  const sourceEnded = sourceEnd !== null && targetTime >= sourceEnd;
-
-  const reportNaturalSize = useCallback((width: number, height: number) => {
-    const aspectRatio = getNaturalMediaAspectRatio(width, height);
-    if (aspectRatio) onAspectRatioReady?.(aspectRatio);
-  }, [onAspectRatioReady]);
-
-  const setVideoRef = useCallback((element: HTMLVideoElement | null) => {
-    videoRef.current = element;
-    assignVideoRef(playerRef, element);
-  }, [playerRef]);
-
-  useEffect(() => {
-    if (effect.mediaType !== 'video') return;
-    const video = videoRef.current;
-    if (!video) return;
-    applyMediaPlaybackOptions(video, effect);
-
-    const syncTargetTime = () => {
-      if (Number.isFinite(targetTime) && Math.abs(video.currentTime - targetTime) > 0.25) {
-        video.currentTime = targetTime;
-      }
-    };
-
-    if (video.readyState >= 1) syncTargetTime();
-
-    if (paused || freezeFrameTime !== null || sourceEnded) {
-      video.pause();
-    } else {
-      void video.play().catch(() => undefined);
-    }
-
-    video.addEventListener('loadedmetadata', syncTargetTime, { once: true });
-    return () => video.removeEventListener('loadedmetadata', syncTargetTime);
-  }, [effect, freezeFrameTime, paused, sourceEnded, targetTime]);
-
-  useEffect(() => {
-    if (effect.mediaType !== 'video' || !onAspectRatioReady) return;
-    const video = videoRef.current;
-    if (!video) return;
-
-    const syncAspectRatio = () => reportNaturalSize(video.videoWidth, video.videoHeight);
-    syncAspectRatio();
-    video.addEventListener('loadedmetadata', syncAspectRatio);
-    video.addEventListener('loadeddata', syncAspectRatio);
-    return () => {
-      video.removeEventListener('loadedmetadata', syncAspectRatio);
-      video.removeEventListener('loadeddata', syncAspectRatio);
-    };
-  }, [effect.mediaType, effect.src, onAspectRatioReady, reportNaturalSize]);
-
-  return (
-    <div
-      className="absolute overflow-hidden"
-      data-openfmv-visual-media={effect.mediaType}
-      style={{
-        left: `${rect.x * 100}%`,
-        top: `${rect.y * 100}%`,
-        width: `${rect.width * 100}%`,
-        height: `${rect.height * 100}%`,
-        opacity: getClipOpacity(effect),
-        transform: `rotate(${getClipRotation(effect)}deg)`,
-        transformOrigin: 'center',
-      }}
-    >
-      {effect.mediaType === 'image' ? (
-        <img
-          src={imageSrc}
-          alt={sceneTitle || ''}
-          className={getVisualMediaFitClassName(effect)}
-          style={cssFilter ? { filter: cssFilter } : undefined}
-          onLoad={(event) => reportNaturalSize(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
-        />
-      ) : (
-        <OpenFMVVideo
-          src={effect.src}
-          playbackId={effect.playbackId}
-          poster={effect.poster}
-          autoPlay
-          muted={effect.muted}
-          playsInline
-          controls={false}
-          className={getVisualMediaFitClassName(effect)}
-          style={cssFilter ? { filter: cssFilter } : undefined}
-          playerRef={setVideoRef}
-        />
-      )}
-    </div>
-  );
-}
 
 function BakedSegmentVideoLayer({
   segment,
@@ -341,55 +181,6 @@ function BakedSegmentVideoLayer({
   );
 }
 
-function RuntimeAudioMediaLayer({
-  effect,
-  timelineTime,
-  paused,
-}: {
-  effect: AudioMediaEffect;
-  timelineTime: number;
-  paused: boolean;
-}) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const audioSrc = useResolvedMediaSrc(effect.src);
-  const playbackRate = getRuntimeMediaPlaybackRate(effect);
-  const sourceStart = effect.sourceStart || 0;
-  const timelineStart = effect.timelineStartTime || 0;
-  const sourceEnd = getMediaSourceEnd(effect);
-  const unclampedTargetTime = Math.max(0, sourceStart + Math.max(0, timelineTime - timelineStart) * playbackRate);
-  const targetTime = sourceEnd === null ? unclampedTargetTime : Math.min(unclampedTargetTime, sourceEnd);
-  const sourceEnded = sourceEnd !== null && targetTime >= sourceEnd;
-  const volume = Math.max(0, Math.min(1, effect.volume ?? 1));
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !audioSrc) return;
-    audio.volume = volume;
-    applyMediaPlaybackOptions(audio, effect);
-
-    const syncTargetTime = () => {
-      if (Number.isFinite(targetTime) && Math.abs(audio.currentTime - targetTime) > 0.25) {
-        audio.currentTime = targetTime;
-      }
-    };
-
-    if (audio.readyState >= 1) syncTargetTime();
-
-    if (paused || sourceEnded) {
-      audio.pause();
-    } else {
-      void audio.play().catch(() => undefined);
-    }
-
-    audio.addEventListener('loadedmetadata', syncTargetTime, { once: true });
-    return () => audio.removeEventListener('loadedmetadata', syncTargetTime);
-  }, [audioSrc, effect, paused, sourceEnded, targetTime, volume]);
-
-  if (effect.muted) return null;
-
-  return <audio ref={audioRef} src={audioSrc} autoPlay className="hidden" data-openfmv-audio-media />;
-}
-
 export function MediaStageLayer({
   nodeId,
   sceneTitle,
@@ -409,8 +200,89 @@ export function MediaStageLayer({
     [bakedManifest, timelineTime]
   );
   const isUsingBakedSegments = Boolean(activeBakedSegment && getBakedSegmentSrc(activeBakedSegment));
-  const stageReferenceVisualMediaEffect = visualMediaEffects[0] ?? null;
-  const timelineSyncVideoEffect = visualMediaEffects.filter((effect) => effect.mediaType === 'video').at(-1) ?? null;
+
+  const { visualLayers, audioLayers } = useMemo(() => {
+    const visuals: CompositorFrameLayer[] = [];
+    const audios: CompositorAudioLayer[] = [];
+
+    visualMediaEffects.forEach((effect, index) => {
+      const clipId = `${nodeId ?? 'node'}-visual-${index}-${effect.timelineStartTime ?? 0}`;
+      const playbackRate = effect.mediaType === 'video' ? getRuntimeMediaPlaybackRate(effect) : 1;
+      const sourceStart = effect.mediaType === 'video' ? effect.sourceStart || 0 : 0;
+      const timelineStart = effect.timelineStartTime || 0;
+      const sourceEnd = effect.mediaType === 'video' ? getMediaSourceEnd(effect) : null;
+      const freezeFrameTime = effect.mediaType === 'video' && Number.isFinite(Number(effect.freezeFrameTime))
+        ? Math.max(0, Number(effect.freezeFrameTime))
+        : undefined;
+      const unclampedTarget = Math.max(0, sourceStart + Math.max(0, timelineTime - timelineStart) * playbackRate);
+      const targetMediaTime = freezeFrameTime !== undefined
+        ? freezeFrameTime
+        : sourceEnd === null
+          ? unclampedTarget
+          : Math.min(unclampedTarget, sourceEnd);
+      const sourceEnded = freezeFrameTime === undefined && sourceEnd !== null && targetMediaTime >= sourceEnd;
+
+      visuals.push({
+        clipId,
+        trackId: index === 0 ? 'media-main' : `media-overlay-${index}`,
+        mediaRole: index === 0 ? 'main' : 'overlay',
+        type: effect.mediaType,
+        src: effect.src,
+        poster: effect.mediaType === 'video' ? effect.poster : undefined,
+        rect: getVisualMediaRect(effect),
+        fit: effect.fit === 'cover' ? 'cover' : 'contain',
+        opacity: getClipOpacity(effect),
+        rotation: getClipRotation(effect),
+        targetMediaTime,
+        freezeFrameTime,
+        playbackRate,
+        sourceEnded,
+        colorGrading: effect.colorGrading,
+        zIndex: index,
+      });
+
+      if (effect.mediaType === 'video') {
+        audios.push({
+          clipId,
+          trackId: index === 0 ? 'media-main' : `media-overlay-${index}`,
+          type: 'video',
+          src: effect.src,
+          muted: effect.muted === true,
+          volume: 1,
+          playbackRate,
+          preservePitch: effect.preservePitch !== false,
+          targetMediaTime,
+          sourceEnded,
+          freezeFrameTime,
+        });
+      }
+    });
+
+    audioMediaEffects.forEach((effect, index) => {
+      const playbackRate = getRuntimeMediaPlaybackRate(effect);
+      const sourceStart = effect.sourceStart || 0;
+      const timelineStart = effect.timelineStartTime || 0;
+      const sourceEnd = getMediaSourceEnd(effect);
+      const unclampedTarget = Math.max(0, sourceStart + Math.max(0, timelineTime - timelineStart) * playbackRate);
+      const targetMediaTime = sourceEnd === null ? unclampedTarget : Math.min(unclampedTarget, sourceEnd);
+      const sourceEnded = sourceEnd !== null && targetMediaTime >= sourceEnd;
+
+      audios.push({
+        clipId: `${nodeId ?? 'node'}-audio-${index}-${effect.timelineStartTime ?? 0}`,
+        trackId: `audio-${index}`,
+        type: 'audio',
+        src: effect.src,
+        muted: effect.muted === true,
+        volume: Number.isFinite(Number(effect.volume)) ? Math.max(0, Math.min(2, Number(effect.volume))) : 1,
+        playbackRate,
+        preservePitch: effect.preservePitch !== false,
+        targetMediaTime,
+        sourceEnded,
+      });
+    });
+
+    return { visualLayers: visuals, audioLayers: audios };
+  }, [audioMediaEffects, nodeId, timelineTime, visualMediaEffects]);
 
   const handleRuntimeStageAspectRatioReady = useCallback((nextAspectRatio: number) => {
     setRuntimeStageAspectRatio((currentAspectRatio) => (
@@ -418,10 +290,14 @@ export function MediaStageLayer({
     ));
   }, []);
 
+  const handlePrimaryVideoRef = useCallback((video: HTMLVideoElement | null) => {
+    assignVideoRef(videoRef, video);
+  }, [videoRef]);
+
   useEffect(() => {
-    if (isUsingBakedSegments || stageReferenceVisualMediaEffect) return;
+    if (isUsingBakedSegments || visualMediaEffects.length > 0) return;
     setRuntimeStageAspectRatio(DEFAULT_RUNTIME_STAGE_ASPECT_RATIO);
-  }, [isUsingBakedSegments, stageReferenceVisualMediaEffect]);
+  }, [isUsingBakedSegments, visualMediaEffects.length]);
 
   return (
     <div className="absolute inset-0 grid place-items-center bg-black">
@@ -439,33 +315,24 @@ export function MediaStageLayer({
             playerRef={videoRef}
             onAspectRatioReady={handleRuntimeStageAspectRatioReady}
           />
-        ) : visualMediaEffects.length > 0 ? (
-          visualMediaEffects.map((effect, index) => (
-            <RuntimeVisualMediaLayer
-              key={`${nodeId ?? 'node'}-${effect.src}-${effect.timelineStartTime ?? 0}-${index}`}
-              effect={effect}
-              sceneTitle={sceneTitle}
-              onAspectRatioReady={effect === stageReferenceVisualMediaEffect ? handleRuntimeStageAspectRatioReady : undefined}
-              playerRef={effect === timelineSyncVideoEffect ? videoRef : undefined}
-              timelineTime={timelineTime}
-              paused={paused}
-            />
-          ))
         ) : (
-          <div className="h-full w-full bg-[radial-gradient(circle_at_50%_24%,rgba(249,115,22,0.22),transparent_34%),radial-gradient(circle_at_78%_12%,rgba(255,255,255,0.09),transparent_30%),linear-gradient(135deg,#151821,#070a10_62%,#17120f)]" />
+          <CompositorCanvasStage
+            visualLayers={visualLayers}
+            audioLayers={audioLayers}
+            timelineTime={timelineTime}
+            isPlaying={!paused}
+            sceneTitle={sceneTitle}
+            onAspectRatioReady={handleRuntimeStageAspectRatioReady}
+            onPrimaryVideoRef={handlePrimaryVideoRef}
+            placeholder={
+              <div className="h-full w-full bg-[radial-gradient(circle_at_50%_24%,rgba(249,115,22,0.22),transparent_34%),radial-gradient(circle_at_78%_12%,rgba(255,255,255,0.09),transparent_30%),linear-gradient(135deg,#151821,#070a10_62%,#17120f)]" />
+            }
+          />
         )}
         <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-black/62 via-black/18 to-black/88" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-1/2 bg-[radial-gradient(circle_at_50%_100%,rgba(249,115,22,0.15),transparent_45%)]" />
         {children}
       </div>
-      {!isUsingBakedSegments && audioMediaEffects.map((effect, index) => (
-        <RuntimeAudioMediaLayer
-          key={`${nodeId ?? 'node'}-${effect.src}-${effect.timelineStartTime ?? 0}-${effect.sourceStart ?? 0}-${index}`}
-          effect={effect}
-          timelineTime={timelineTime}
-          paused={paused}
-        />
-      ))}
     </div>
   );
 }

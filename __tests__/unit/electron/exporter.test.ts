@@ -300,6 +300,98 @@ describe('game exporter (schemaVersion 2 / timeline v3)', () => {
     await expect(stat(join(savedProjectDir, 'assets', 'videos', 'scene-1-seg-0.webm'))).resolves.toBeTruthy();
   });
 
+  it('materializes base64 WebM data-URL baked segments into assets/baked-*.webm and emits baked pause-boundary runtime', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'openfmv-export-baked-dataurl-'));
+    const seg0Bytes = Buffer.from('FAKE_WEBM_HEADER_SEGMENT_0');
+    const seg1Bytes = Buffer.from('FAKE_WEBM_HEADER_SEGMENT_1');
+    const seg0DataUrl = `data:video/webm;codecs=vp9,opus;base64,${seg0Bytes.toString('base64')}`;
+    const seg1DataUrl = `data:video/webm;base64,${seg1Bytes.toString('base64')}`;
+
+    const project = {
+      schemaVersion: 2,
+      id: 'project-baked-dataurl',
+      title: 'Baked DataURL Game',
+      graphData: {
+        nodes: [
+          {
+            id: 'scene-1',
+            type: 'start',
+            position: { x: 0, y: 0 },
+            data: {
+              type: 'start',
+              label: 'Scene 1',
+              timeline: {
+                version: 3,
+                duration: 8,
+                bookmarks: [],
+                tracks: [
+                  createV3Track({
+                    id: 'interaction-track',
+                    type: 'interaction',
+                    name: 'Interaction',
+                    mediaRole: undefined,
+                    clips: [createV3ButtonClip({ id: 'pause-choice', startTime: 4, duration: 2, pauseOnShow: true })],
+                  }),
+                ],
+              },
+            },
+          },
+        ],
+        edges: [],
+      },
+      assets: [],
+      metadata: {
+        bakedNodes: {
+          'scene-1': {
+            nodeId: 'scene-1',
+            sourceHash: 'fnv1a-deadbeef',
+            duration: 8,
+            bakedAt: new Date().toISOString(),
+            segments: [
+              { id: 'seg-0', startTime: 0, endTime: 4, videoPath: seg0DataUrl, src: seg0DataUrl, pauseClipIds: ['pause-choice'] },
+              { id: 'seg-1', startTime: 4, endTime: 8, videoPath: seg1DataUrl, src: seg1DataUrl },
+            ],
+          },
+        },
+      },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const exportResult = await exportWebGamePackage({
+      project,
+      config: {
+        gameTitle: 'Baked DataURL Game',
+        outputDirectory: root,
+        entryNodeId: 'scene-1',
+        windowMode: 'windowed',
+        resolution: { width: 1280, height: 720 },
+        includeDebugOverlay: false,
+      },
+    });
+
+    const exportedGameJson = JSON.parse(await readFile(join(exportResult.outputDirectory, 'game.json'), 'utf8'));
+    const exportedSegments = exportedGameJson.metadata.bakedNodes['scene-1'].segments;
+    expect(exportedSegments[0].src).toBe('assets/baked-scene-1-seg-0.webm');
+    expect(exportedSegments[0].videoPath).toBe('assets/baked-scene-1-seg-0.webm');
+    expect(exportedSegments[1].src).toBe('assets/baked-scene-1-seg-1.webm');
+    expect(exportedSegments[1].videoPath).toBe('assets/baked-scene-1-seg-1.webm');
+
+    const writtenSeg0 = await readFile(join(exportResult.outputDirectory, 'assets', 'baked-scene-1-seg-0.webm'));
+    const writtenSeg1 = await readFile(join(exportResult.outputDirectory, 'assets', 'baked-scene-1-seg-1.webm'));
+    expect(writtenSeg0.equals(seg0Bytes)).toBe(true);
+    expect(writtenSeg1.equals(seg1Bytes)).toBe(true);
+
+    const html = await readFile(join(exportResult.outputDirectory, 'index.html'), 'utf8');
+    expect(html).toContain('assets/baked-scene-1-seg-0.webm');
+    expect(html).toContain('assets/baked-scene-1-seg-1.webm');
+    expect(html).not.toContain('data:video/webm');
+    expect(html).toContain('data-baked-video="1"');
+    expect(html).toContain('bakedEndedWired');
+    expect(html).toContain('pauseClipIds');
+    expectExportPlayerScriptToParse(html);
+  });
+
   it('leaves non-project asset sources out of export copying', async () => {
     const root = await mkdtemp(join(tmpdir(), 'openfmv-export-sources-'));
     const localImage = join(root, 'local.png');
