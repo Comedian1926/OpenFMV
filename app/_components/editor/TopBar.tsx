@@ -2,15 +2,30 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useLocale, useTranslations } from 'next-intl';
-import { Check, ChevronDown, Clock3, Download, Film, GitBranch, Globe2, Loader2, MonitorDown, Play, Settings2 } from 'lucide-react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+
+import {
+  Check,
+  ChevronDown,
+  Clock3,
+  Download,
+  Film,
+  GitBranch,
+  Globe2,
+  Loader2,
+  Lock,
+  MonitorDown,
+  Play,
+  Redo2,
+  Settings2,
+  Undo2,
+} from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { useProjectSessionStore } from '@/app/_features/project-session/store';
+import { EdgeCurveStyle, useProjectStore } from '@/app/_core/store';
 import { useRuntimeSessionStore } from '@/app/_features/runtime-session/store';
 import { useClickOutside } from '@/app/_hooks/useClickOutside';
-import { useEditorStore } from '@/app/_store/useEditorStore';
 import { usePlayerStore } from '@/app/_store/usePlayerStore';
 import { getLocalizedPath, stripLocaleFromPath } from '@/app/_utils/localePaths';
 import { Header } from '../ui/Header';
@@ -18,45 +33,48 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 
-const AUTOSAVE_DELAY_MS = 1200;
-
 export default function TopBar() {
   const locale = useLocale();
   const t = useTranslations('editor');
+  const timelineToolbarT = useTranslations('nodeTimeline.timeline.toolbar');
+  const chatT = useTranslations('chat');
   const {
     project,
     projectId,
     title,
     status,
     dirty,
-    revision,
+    readOnlyByAi,
+    canUndo,
+    canRedo,
+    dispatch,
     loadProject,
-    setTitle,
     saveNow,
     flushPendingChanges,
     getGraphSnapshot,
-  } = useProjectSessionStore(
-    useShallow((state) => ({
-      project: state.project,
-      projectId: state.projectId,
-      title: state.title,
-      status: state.status,
-      dirty: state.dirty,
-      revision: state.revision,
-      loadProject: state.loadProject,
-      setTitle: state.setTitle,
-      saveNow: state.saveNow,
-      flushPendingChanges: state.flushPendingChanges,
-      getGraphSnapshot: state.getGraphSnapshot,
-    }))
-  );
-  const {
+    undo,
+    redo,
     autoSaveEnabled,
     setAutoSaveEnabled,
     edgeCurveStyle,
     setEdgeCurveStyle,
-  } = useEditorStore(
+  } = useProjectStore(
     useShallow((state) => ({
+      project: state.project,
+      projectId: state.project?.id ?? null,
+      title: state.project?.title ?? '',
+      status: state.status,
+      dirty: state.dirty,
+      readOnlyByAi: state.readOnlyByAi,
+      canUndo: state.canUndo(),
+      canRedo: state.canRedo(),
+      dispatch: state.dispatch,
+      loadProject: state.loadProject,
+      saveNow: state.saveNow,
+      flushPendingChanges: state.flushPendingChanges,
+      getGraphSnapshot: state.getGraphSnapshot,
+      undo: state.undo,
+      redo: state.redo,
       autoSaveEnabled: state.autoSaveEnabled,
       setAutoSaveEnabled: state.setAutoSaveEnabled,
       edgeCurveStyle: state.edgeCurveStyle,
@@ -69,6 +87,7 @@ export default function TopBar() {
   const pathname = usePathname();
   const routeProjectId = searchParams.get('id');
   const initialTitleFromQuery = searchParams.get('title')?.trim();
+  const [draftTitle, setDraftTitle] = useState(title);
   const [isExporting, setIsExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -84,6 +103,10 @@ export default function TopBar() {
   const blueprintHref = getLocalizedPath(locale, `/editor${querySuffix}`);
   const nodesHref = getLocalizedPath(locale, `/nodes${querySuffix}`);
   const lastSaved = project?.updatedAt ? new Date(project.updatedAt) : null;
+
+  useEffect(() => {
+    setDraftTitle(title);
+  }, [title]);
 
   useClickOutside(settingsRef as React.RefObject<HTMLElement>, () => {
     if (isSettingsOpen) setIsSettingsOpen(false);
@@ -106,9 +129,11 @@ export default function TopBar() {
   }, [loadProject, routeProjectId]);
 
   useEffect(() => {
-    if (routeProjectId || !initialTitleFromQuery) return;
-    if (title !== initialTitleFromQuery) setTitle(initialTitleFromQuery);
-  }, [initialTitleFromQuery, routeProjectId, setTitle, title]);
+    if (routeProjectId || !initialTitleFromQuery || !project || readOnlyByAi) return;
+    if (title !== initialTitleFromQuery) {
+      dispatch({ type: 'project.setTitle', payload: { title: initialTitleFromQuery } }, { recordHistory: false });
+    }
+  }, [dispatch, initialTitleFromQuery, project, readOnlyByAi, routeProjectId, title]);
 
   useEffect(() => {
     return () => {
@@ -122,15 +147,33 @@ export default function TopBar() {
     };
   }, [flushProjectSession]);
 
-  useEffect(() => {
-    if (!autoSaveEnabled || !dirty || status === 'loading' || status === 'saving') return;
-    const timer = window.setTimeout(() => {
+  const handleTitleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (readOnlyByAi) return;
+    const nextTitle = event.target.value;
+    setDraftTitle(nextTitle);
+    if (nextTitle.trim()) {
+      dispatch(
+        { type: 'project.setTitle', payload: { title: nextTitle } },
+        { coalesceKey: 'project.title' }
+      );
+    }
+  };
+
+  const handleTitleBlur = () => {
+    if (!draftTitle.trim()) {
+      setDraftTitle(title);
+    }
+  };
+
+  const handleToggleAutoSave = () => {
+    const nextEnabled = !autoSaveEnabled;
+    setAutoSaveEnabled(nextEnabled);
+    if (nextEnabled && dirty && status !== 'saving') {
       void saveNow().catch((error) => {
         console.error('Failed to auto-save local project', error);
       });
-    }, AUTOSAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [autoSaveEnabled, dirty, revision, saveNow, status]);
+    }
+  };
 
   const isProjectSaving = status === 'saving';
   const saveStatus = !autoSaveEnabled
@@ -162,6 +205,7 @@ export default function TopBar() {
   };
 
   const handleExport = async () => {
+    if (readOnlyByAi) return;
     setIsExportMenuOpen(false);
     if (!window.openfmv?.exportGame || !window.openfmv?.selectDirectory) {
       showExportStatus(t('desktopExportRequired'));
@@ -198,15 +242,33 @@ export default function TopBar() {
   return (
     <Header position="absolute" className="h-14 border-b border-white/[0.06] bg-black/24 px-3 shadow-[0_16px_44px_rgba(0,0,0,0.24)]">
       <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-        <div className="pointer-events-auto flex min-w-0 items-center">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
           <div className="flex h-openfmv-control min-w-0 items-center gap-2 rounded-openfmv-pill border border-white/10 bg-white/[0.075] px-3 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl">
             <div className="h-6 w-6 shrink-0 rounded-openfmv-pill bg-[radial-gradient(circle_at_30%_24%,#fff7ad,transparent_31%),radial-gradient(circle_at_66%_25%,#7dd3fc,transparent_34%),radial-gradient(circle_at_42%_70%,#c084fc,transparent_38%),linear-gradient(135deg,#f97316,#14b8a6)] shadow-[0_0_16px_rgba(125,211,252,0.18)]" />
-            <Input type="text" value={title} onChange={(event) => setTitle(event.target.value)} className="h-auto w-32 min-w-0 border-0 bg-transparent px-0 py-0 text-sm font-semibold tracking-normal text-white shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:w-56" />
+            <Input
+              type="text"
+              value={draftTitle}
+              disabled={readOnlyByAi}
+              onChange={handleTitleChange}
+              onBlur={handleTitleBlur}
+              className="h-auto w-32 min-w-0 border-0 bg-transparent px-0 py-0 text-sm font-semibold tracking-normal text-white shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-65 md:w-56"
+            />
             <div className="h-5 w-px shrink-0 bg-white/10" />
             <div className="flex h-openfmv-tool w-openfmv-tool shrink-0 items-center justify-center rounded-openfmv-tool bg-black/20" title={lastSaved ? t('lastSaved', { time: lastSaved.toLocaleTimeString() }) : t('autoSaveEnabled')} suppressHydrationWarning>
               <SaveStatusIcon size={14} className={`${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
             </div>
           </div>
+
+          {readOnlyByAi && (
+            <div
+              role="status"
+              data-testid="ai-readonly-badge"
+              className="inline-flex h-openfmv-control shrink-0 items-center gap-1.5 rounded-openfmv-pill border border-amber-300/30 bg-amber-400/15 px-3 text-xs font-semibold text-amber-100 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl"
+            >
+              <Lock size={12} className="shrink-0 text-amber-200" />
+              <span className="hidden md:inline">{chatT('aiReplying')}</span>
+            </div>
+          )}
         </div>
 
         <nav className="pointer-events-auto flex h-openfmv-control items-center gap-1 rounded-openfmv-pill border border-white/10 bg-white/[0.075] p-1 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl">
@@ -222,6 +284,36 @@ export default function TopBar() {
 
         <div className="pointer-events-auto flex min-w-0 items-center justify-end">
           <div className="flex h-openfmv-control items-center gap-1 rounded-openfmv-pill border border-white/10 bg-white/[0.075] p-1 shadow-[0_10px_28px_rgba(0,0,0,0.18)] backdrop-blur-2xl">
+            <Button
+              type="button"
+              onClick={() => undo()}
+              disabled={!canUndo || readOnlyByAi}
+              variant="icon"
+              size="compactIcon"
+              className="border-0 bg-transparent text-openfmv-sub shadow-none disabled:opacity-35"
+              title={timelineToolbarT('undo')}
+              aria-label={timelineToolbarT('undo')}
+              data-testid="topbar-undo"
+            >
+              <Undo2 size={15} />
+            </Button>
+
+            <Button
+              type="button"
+              onClick={() => redo()}
+              disabled={!canRedo || readOnlyByAi}
+              variant="icon"
+              size="compactIcon"
+              className="border-0 bg-transparent text-openfmv-sub shadow-none disabled:opacity-35"
+              title={timelineToolbarT('redo')}
+              aria-label={timelineToolbarT('redo')}
+              data-testid="topbar-redo"
+            >
+              <Redo2 size={15} />
+            </Button>
+
+            <div className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
+
             <div className="relative" ref={settingsRef}>
               <Button onClick={() => setIsSettingsOpen((value) => !value)} variant="icon" size="compactIcon" className={`border-0 bg-transparent shadow-none ${isSettingsOpen ? 'text-openfmv-accent' : 'text-openfmv-sub'}`} title={t('settings')}>
                 <Settings2 size={15} />
@@ -230,7 +322,7 @@ export default function TopBar() {
               {isSettingsOpen && (
                 <div className="absolute right-0 top-full z-50 mt-3 w-72 overflow-hidden rounded-openfmv-panel border border-white/15 bg-[#15171c]/95 p-1.5 shadow-[0_24px_80px_rgba(0,0,0,0.56)] ring-1 ring-black/40 backdrop-blur-xl">
                   <div className="px-3 py-3">
-                    <button type="button" role="switch" aria-checked={autoSaveEnabled} onClick={() => setAutoSaveEnabled(!autoSaveEnabled)} className="flex h-openfmv-editor w-full items-center justify-between gap-3 rounded-openfmv-control border border-white/15 bg-white/[0.075] px-3 text-left transition hover:border-white/25 hover:bg-white/[0.10]" title={autoSaveEnabled ? t('pauseAutoSave') : t('enableAutoSave')}>
+                    <button type="button" role="switch" aria-checked={autoSaveEnabled} onClick={handleToggleAutoSave} className="flex h-openfmv-editor w-full items-center justify-between gap-3 rounded-openfmv-control border border-white/15 bg-white/[0.075] px-3 text-left transition hover:border-white/25 hover:bg-white/[0.10]" title={autoSaveEnabled ? t('pauseAutoSave') : t('enableAutoSave')}>
                       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-openfmv-text">
                         <span className="truncate">{t('autoSave')}</span>
                         <SaveStatusIcon size={13} className={`shrink-0 ${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
@@ -243,7 +335,7 @@ export default function TopBar() {
 
                   <div className="border-t border-white/[0.08] px-3 py-3">
                     <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-openfmv-muted">{t('edgeStyle')}</div>
-                    <Select value={edgeCurveStyle} onValueChange={(value) => setEdgeCurveStyle(value as 'smoothstep' | 'bezier' | 'straight')}>
+                    <Select value={edgeCurveStyle} onValueChange={(value) => setEdgeCurveStyle(value as EdgeCurveStyle)}>
                       <SelectTrigger className="nodrag h-openfmv-editor rounded-openfmv-control border-white/15 bg-white/[0.075] text-sm text-openfmv-text">
                         <SelectValue />
                       </SelectTrigger>
@@ -266,7 +358,7 @@ export default function TopBar() {
             <div className="relative" ref={exportMenuRef}>
               <Button
                 onClick={() => setIsExportMenuOpen((value) => !value)}
-                disabled={isExporting}
+                disabled={isExporting || readOnlyByAi}
                 variant="outline"
                 size="pill"
                 aria-haspopup="menu"

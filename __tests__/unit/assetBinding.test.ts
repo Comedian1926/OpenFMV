@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { AppNode } from '@/app/_types';
 import { getPickerAssetUpdate } from '@/app/_components/editor/canvas/assetBinding';
+import type { AppNode } from '@/app/_core/schema';
 
 const sceneNode: AppNode = {
   id: 'story',

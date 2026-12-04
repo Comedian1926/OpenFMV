@@ -1,7 +1,5 @@
-import type { XYPosition } from '@xyflow/react';
-
+import type { AppNode, NodeType, XYPosition } from '@/app/_core/schema';
 import { nodeRegistry } from '@/app/_registry/nodeRegistry';
-import { AppNode, NodeType } from '@/app/_types';
 
 export interface EditorNodeDefaults {
   startLabel: string;
@@ -31,7 +29,12 @@ export const getAvailableNodePosition = (position: XYPosition, nodes: AppNode[])
   return nextPosition;
 };
 
-export const createEditorNode = (type: NodeType, position: XYPosition, nodes: AppNode[], defaults?: EditorNodeDefaults): AppNode => {
+export const createEditorNode = (
+  type: NodeType,
+  position: XYPosition,
+  nodes: AppNode[],
+  defaults?: EditorNodeDefaults
+): AppNode => {
   const sceneCount = nodes.filter((node) => node.type === 'scene').length;
 
   return {

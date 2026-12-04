@@ -1,4 +1,4 @@
-import { AppNode, OpenFMVAsset } from '@/app/_types';
+import type { AppNode, OpenFMVAsset } from '@/app/_core/schema';
 
 export type PickerAsset = {
   id: string;

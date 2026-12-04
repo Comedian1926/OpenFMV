@@ -1,11 +1,11 @@
-import React from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import React, { useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 
 import { Film } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 
-import { useProjectSessionStore } from '@/app/_features/project-session/store';
-import { useEditorStore } from '../../_store/useEditorStore';
+import { useProjectStore } from '@/app/_core/store';
 import { getLocalizedPath } from '../../_utils/localePaths';
 
 interface OpenNodeTimelineButtonProps {
@@ -16,10 +16,14 @@ export const useOpenNodeTimeline = (nodeId: string) => {
   const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const currentProjectId = useProjectSessionStore((state) => state.projectId);
-  const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
+  const { currentProjectId, setSelectedNodeId } = useProjectStore(
+    useShallow((state) => ({
+      currentProjectId: state.project?.id ?? null,
+      setSelectedNodeId: state.setSelectedNodeId,
+    }))
+  );
 
-  return React.useCallback((event?: React.SyntheticEvent<HTMLElement>) => {
+  return useCallback((event?: React.SyntheticEvent<HTMLElement>) => {
     event?.preventDefault();
     event?.stopPropagation();
 

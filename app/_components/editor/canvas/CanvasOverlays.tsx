@@ -1,9 +1,10 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+
 import { FileText, Plus } from 'lucide-react';
 
-import { NodeType } from '@/app/_types';
+import { NodeType } from '@/app/_core/schema';
 import { nodeRegistry } from '@/app/_registry/nodeRegistry';
 import { Button } from '../../ui/button';
 
@@ -26,6 +27,7 @@ export type PendingConnectMenuState =
 
 interface EmptyCanvasPromptProps {
   onAddNode: (type: NodeType) => void;
+  readOnly?: boolean;
 }
 
 interface PendingConnectMenuProps {
@@ -34,7 +36,7 @@ interface PendingConnectMenuProps {
   onCancel: () => void;
 }
 
-export function EmptyCanvasPrompt({ onAddNode }: EmptyCanvasPromptProps) {
+export function EmptyCanvasPrompt({ onAddNode, readOnly = false }: EmptyCanvasPromptProps) {
   const t = useTranslations('editor');
 
   return (
@@ -46,13 +48,13 @@ export function EmptyCanvasPrompt({ onAddNode }: EmptyCanvasPromptProps) {
         <h2 className="text-xl font-semibold text-openfmv-text">{t('emptyCanvasTitle')}</h2>
         <p className="mx-auto mt-2 max-w-[300px] text-sm leading-6 text-openfmv-sub">{t('emptyCanvasDescription')}</p>
         <div className="mt-6">
-          <Button type="button" onClick={() => onAddNode('start')} size="pill" className="h-12 bg-openfmv-accent px-7 text-base text-white shadow-[0_14px_40px_rgba(249,115,22,0.22)] hover:bg-openfmv-accent-hover">
+          <Button type="button" disabled={readOnly} onClick={() => onAddNode('start')} size="pill" className="h-12 bg-openfmv-accent px-7 text-base text-white shadow-[0_14px_40px_rgba(249,115,22,0.22)] hover:bg-openfmv-accent-hover">
             <Plus size={16} />
             {t('addStartNode')}
           </Button>
         </div>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button type="button" variant="glass" size="sm" onClick={() => onAddNode('scene')}>
+          <Button type="button" disabled={readOnly} variant="glass" size="sm" onClick={() => onAddNode('scene')}>
             <FileText size={15} />
             {t('nodeTypes.story.name')}
           </Button>
