@@ -1,32 +1,56 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import {
+  AlignLeft,
+  AlignRight,
   Bookmark,
+  ChevronsRight,
+  Copy,
+  Eye,
+  EyeOff,
+  GitBranch,
+  Layers,
+  Link2,
   Magnet,
   Maximize2,
-  MousePointer2,
+  Music2,
   Redo2,
   Scissors,
+  Snowflake,
   Trash2,
   Undo2,
+  Unlink2,
+  Volume2,
+  VolumeX,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
-import EditorAiPanel from '@/app/_components/ai/EditorAiPanel';
+import AssetPicker from '@/app/_components/editor/AssetPicker';
+import { PickerAsset } from '@/app/_components/editor/canvas/assetBinding';
 import TopBar from '@/app/_components/editor/TopBar';
+import PlayerOverlay from '@/app/_components/player/PlayerOverlay';
 import {
+  canTimelineClipHaveAudio,
+  canToggleTimelineSourceAudio,
   ensureNodeTimeline,
+  findTimelineClip,
   getClipEndTime,
   getFitTimelineZoom,
   importAssetFile,
+  isTimelineSourceAudioSeparated,
+  SplitTimelineRetainSide,
   TimelineClipboardItem,
+  TimelineMediaClipType,
   timelineSliderToZoom,
   timelineZoomToSlider,
   useProjectStore,
 } from '@/app/_core';
+import { getLocalizedPath } from '@/app/_utils/localePaths';
 
 import AssetBin, { createMediaClipFromTimelineAsset, getMediaFilesFromClipboardData } from './AssetBin';
 import ClipInspector from './ClipInspector';
@@ -42,6 +66,12 @@ export interface TimelineWorkspaceProps {
   initialNodeId?: string | null;
 }
 
+interface MediaClipRequest {
+  nodeId: string;
+  trackId: string;
+  startTime: number;
+}
+
 const isTextEditingTarget = (target: EventTarget | null) => {
   if (!(target instanceof HTMLElement)) return false;
   const tagName = target.tagName.toLowerCase();
@@ -53,7 +83,14 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   initialProjectId,
   initialNodeId,
 }) => {
-  const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
+  const locale = useLocale();
+  const t = useTranslations('nodeTimeline');
+  const assetsT = useTranslations('assets');
+  const [rippleEnabled, setRippleEnabled] = useState(false);
+  const [assetRequest, setAssetRequest] = useState<MediaClipRequest | null>(null);
+  const trackHeadersScrollRef = useRef<HTMLDivElement>(null);
+  const trackAreaScrollRef = useRef<HTMLDivElement>(null);
+  const syncingScrollRef = useRef(false);
 
   const {
     project,
@@ -73,13 +110,11 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
   const {
     zoom,
-    activeTool,
     snapEnabled,
     selectedClipIds,
   } = useTimelineView(
     useShallow((state) => ({
       zoom: state.zoom,
-      activeTool: state.activeTool,
       snapEnabled: state.snapEnabled,
       selectedClipIds: state.selectedClipIds,
     }))
@@ -105,6 +140,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   }, [initialNodeId, initialProjectId]);
 
   const nodes = useMemo(() => project?.graphData.nodes ?? [], [project?.graphData.nodes]);
+  const edges = useMemo(() => project?.graphData.edges ?? [], [project?.graphData.edges]);
   const assets = useMemo(() => project?.assets ?? [], [project?.assets]);
 
   const activeNode = useMemo(() => {
@@ -134,7 +170,39 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
   usePlaybackTicker(timeline);
 
-  const handleSplitAtPlayhead = useCallback(() => {
+  const selectedClipRefs = useMemo(() => {
+    return selectedClipIds
+      .map((clipId) => findTimelineClip(timeline, clipId))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  }, [selectedClipIds, timeline]);
+
+  const editableSelectedRefs = useMemo(
+    () => selectedClipRefs.filter((ref) => !ref.track.locked),
+    [selectedClipRefs]
+  );
+  const editableSelectedIds = useMemo(
+    () => editableSelectedRefs.map((ref) => ref.clip.id),
+    [editableSelectedRefs]
+  );
+  const primaryClipRef = selectedClipRefs[0] ?? null;
+  const primaryClip = primaryClipRef?.clip ?? null;
+
+  const hasLinkedEditableClip = editableSelectedRefs.some((ref) => Boolean(ref.clip.linkGroupId));
+  const canToggleClipLink = !readOnlyByAi && (hasLinkedEditableClip || editableSelectedIds.length >= 2);
+  const hasHiddenEditableClip = editableSelectedRefs.some((ref) => ref.clip.hidden);
+  const audibleEditableIds = editableSelectedRefs
+    .filter((ref) => canTimelineClipHaveAudio(ref.clip))
+    .map((ref) => ref.clip.id);
+  const hasMutedEditableClip = editableSelectedRefs.some(
+    (ref) => canTimelineClipHaveAudio(ref.clip) && ref.clip.muted
+  );
+  const canToggleSourceAudio = !readOnlyByAi
+    && Boolean(primaryClipRef && !primaryClipRef.track.locked && canToggleTimelineSourceAudio(primaryClip));
+  const isSourceAudioSeparated = Boolean(primaryClip && isTimelineSourceAudioSeparated(primaryClip));
+  const canFreezePrimary = !readOnlyByAi
+    && Boolean(primaryClipRef && !primaryClipRef.track.locked && primaryClip?.type === 'video');
+
+  const handleSplitAtPlayhead = useCallback((retainSide: SplitTimelineRetainSide = 'both') => {
     if (!activeNodeId || readOnlyByAi) return;
     const playheadTime = usePlayback.getState().playheadTime;
     const currentSelected = useTimelineView.getState().selectedClipIds;
@@ -150,13 +218,23 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
     if (targetIds.length === 0) return;
 
-    useProjectStore.getState().dispatch({
-      type: 'timeline.splitClips',
-      payload: { nodeId: activeNodeId, clipIds: targetIds, time: playheadTime },
-    });
+    if (retainSide === 'both') {
+      useProjectStore.getState().dispatch({
+        type: 'timeline.splitClips',
+        payload: { nodeId: activeNodeId, clipIds: targetIds, time: playheadTime },
+      });
+      return;
+    }
+
+    for (const clipId of targetIds) {
+      useProjectStore.getState().dispatch({
+        type: 'timeline.splitClip',
+        payload: { nodeId: activeNodeId, clipId, time: playheadTime, retainSide },
+      });
+    }
   }, [activeNodeId, readOnlyByAi, timeline.tracks]);
 
-  const handleDeleteSelected = useCallback((ripple = false) => {
+  const handleDeleteSelected = useCallback((ripple = rippleEnabled) => {
     if (!activeNodeId || readOnlyByAi) return;
     const currentSelected = useTimelineView.getState().selectedClipIds;
     if (currentSelected.length === 0) return;
@@ -165,7 +243,60 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       payload: { nodeId: activeNodeId, clipIds: currentSelected },
     });
     useTimelineView.getState().clearSelection();
-  }, [activeNodeId, readOnlyByAi]);
+  }, [activeNodeId, readOnlyByAi, rippleEnabled]);
+
+  const handleDuplicateSelected = useCallback(() => {
+    if (!activeNodeId || readOnlyByAi) return;
+    if (editableSelectedIds.length === 0) return;
+    useProjectStore.getState().dispatch({
+      type: 'timeline.duplicateClips',
+      payload: { nodeId: activeNodeId, clipIds: editableSelectedIds },
+    });
+  }, [activeNodeId, editableSelectedIds, readOnlyByAi]);
+
+  const handleToggleLinkSelected = useCallback(() => {
+    if (!activeNodeId || readOnlyByAi || !canToggleClipLink) return;
+    useProjectStore.getState().dispatch({
+      type: hasLinkedEditableClip ? 'timeline.unlinkClips' : 'timeline.linkClips',
+      payload: { nodeId: activeNodeId, clipIds: editableSelectedIds },
+    });
+  }, [activeNodeId, canToggleClipLink, editableSelectedIds, hasLinkedEditableClip, readOnlyByAi]);
+
+  const handleToggleHiddenSelected = useCallback(() => {
+    if (!activeNodeId || readOnlyByAi || editableSelectedIds.length === 0) return;
+    useProjectStore.getState().dispatch({
+      type: 'timeline.setClipsHidden',
+      payload: { nodeId: activeNodeId, clipIds: editableSelectedIds, hidden: !hasHiddenEditableClip },
+    });
+  }, [activeNodeId, editableSelectedIds, hasHiddenEditableClip, readOnlyByAi]);
+
+  const handleToggleMutedSelected = useCallback(() => {
+    if (!activeNodeId || readOnlyByAi || audibleEditableIds.length === 0) return;
+    useProjectStore.getState().dispatch({
+      type: 'timeline.setClipsMuted',
+      payload: { nodeId: activeNodeId, clipIds: audibleEditableIds, muted: !hasMutedEditableClip },
+    });
+  }, [activeNodeId, audibleEditableIds, hasMutedEditableClip, readOnlyByAi]);
+
+  const handleToggleSourceAudio = useCallback(() => {
+    if (!activeNodeId || !primaryClip || !canToggleSourceAudio) return;
+    useProjectStore.getState().dispatch({
+      type: 'timeline.toggleSourceAudioSeparation',
+      payload: { nodeId: activeNodeId, clipId: primaryClip.id },
+    });
+  }, [activeNodeId, canToggleSourceAudio, primaryClip]);
+
+  const handleFreezePrimary = useCallback(() => {
+    if (!activeNodeId || !primaryClip || !canFreezePrimary) return;
+    useProjectStore.getState().dispatch({
+      type: 'timeline.freezeVideoFrame',
+      payload: {
+        nodeId: activeNodeId,
+        clipId: primaryClip.id,
+        time: usePlayback.getState().playheadTime,
+      },
+    });
+  }, [activeNodeId, canFreezePrimary, primaryClip]);
 
   const handleToggleBookmark = useCallback(() => {
     if (!activeNodeId || readOnlyByAi) return;
@@ -205,6 +336,67 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       },
     });
   }, [activeNodeId, readOnlyByAi]);
+
+  const handleRequestMediaClip = useCallback((trackId: string, startTime?: number) => {
+    if (!activeNodeId || readOnlyByAi) return;
+    setAssetRequest({
+      nodeId: activeNodeId,
+      trackId,
+      startTime: startTime ?? usePlayback.getState().playheadTime,
+    });
+  }, [activeNodeId, readOnlyByAi]);
+
+  const handleAssetPickerSelect = useCallback((asset: PickerAsset) => {
+    if (!assetRequest || readOnlyByAi) {
+      setAssetRequest(null);
+      return;
+    }
+    if (asset.type !== 'image' && asset.type !== 'video' && asset.type !== 'audio') {
+      alert(assetsT('audioCannotBind'));
+      setAssetRequest(null);
+      return;
+    }
+    const clip = createMediaClipFromTimelineAsset({
+      type: asset.type as TimelineMediaClipType,
+      src: asset.url,
+      name: asset.prompt || asset.url,
+      assetId: asset.id,
+      startTime: assetRequest.startTime,
+      metadata: asset.metadata,
+    });
+    useProjectStore.getState().dispatch({
+      type: 'timeline.addClip',
+      payload: {
+        nodeId: assetRequest.nodeId,
+        clip,
+        trackId: assetRequest.trackId,
+      },
+    });
+    useTimelineView.getState().selectClips([clip.id]);
+    setAssetRequest(null);
+  }, [assetRequest, assetsT, readOnlyByAi]);
+
+  const handleTrackAreaElementChange = useCallback((element: HTMLDivElement | null) => {
+    trackAreaScrollRef.current = element;
+  }, []);
+
+  const handleTrackHeadersScroll = useCallback((scrollTop: number) => {
+    if (syncingScrollRef.current) return;
+    syncingScrollRef.current = true;
+    if (trackAreaScrollRef.current) {
+      trackAreaScrollRef.current.scrollTop = scrollTop;
+    }
+    syncingScrollRef.current = false;
+  }, []);
+
+  const handleTrackAreaVerticalScroll = useCallback((scrollTop: number) => {
+    if (syncingScrollRef.current) return;
+    syncingScrollRef.current = true;
+    if (trackHeadersScrollRef.current) {
+      trackHeadersScrollRef.current.scrollTop = scrollTop;
+    }
+    syncingScrollRef.current = false;
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -255,14 +447,14 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
       if ((mod && key === 'b') || (!mod && !event.altKey && !event.shiftKey && key === 's')) {
         event.preventDefault();
-        handleSplitAtPlayhead();
+        handleSplitAtPlayhead('both');
         return;
       }
 
       if ((event.key === 'Delete' || event.key === 'Backspace') && !mod && !event.altKey) {
         if (useTimelineView.getState().selectedClipIds.length > 0) {
           event.preventDefault();
-          handleDeleteSelected(event.shiftKey);
+          handleDeleteSelected(event.shiftKey || rippleEnabled);
         }
         return;
       }
@@ -324,126 +516,233 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
     handlePasteClipboard,
     handleSplitAtPlayhead,
     handleToggleBookmark,
+    rippleEnabled,
   ]);
+
+  const blueprintHref = getLocalizedPath(
+    locale,
+    project?.id ? `/editor?id=${encodeURIComponent(project.id)}` : '/editor'
+  );
 
   if (!activeNode || !activeNodeId) {
     return (
-      <main className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#050609] text-white">
-        {!hideTopBar && (
-          <TopBar
-            isAiPanelOpen={isAiPanelOpen}
-            onToggleAiPanel={() => setIsAiPanelOpen((value) => !value)}
-          />
-        )}
-        <div className={`flex flex-1 items-center justify-center ${hideTopBar ? '' : 'pt-14'}`}>
-          <div className="rounded-xl border border-white/10 bg-[#0d1017] px-6 py-5 text-center">
-            <h2 className="text-sm font-semibold text-white">No nodes available</h2>
-            <p className="mt-1 text-xs text-openfmv-muted">Create a node in Blueprint Editor to edit its timeline.</p>
+      <main
+        data-testid="timeline-workspace"
+        className="relative h-full w-full overflow-hidden bg-[#0e0e10] text-white"
+      >
+        {!hideTopBar && <TopBar />}
+        <div className="flex h-full items-center justify-center p-8 text-white">
+          <div className="max-w-sm text-center">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-openfmv-card border border-white/[0.08] bg-white/[0.06] text-openfmv-muted">
+              <Layers size={26} strokeWidth={1.75} />
+            </div>
+            <h2 className="mt-5 text-xl font-semibold">{t('empty.noNodesTitle')}</h2>
+            <p className="mt-2 text-sm leading-6 text-openfmv-muted">{t('empty.noNodesDescription')}</p>
+            <Link
+              href={blueprintHref}
+              className="mt-5 inline-flex h-openfmv-control items-center gap-2 rounded-openfmv-control bg-white/[0.10] px-4 text-sm font-semibold text-white transition hover:bg-white/[0.15]"
+            >
+              <GitBranch size={15} strokeWidth={1.75} />
+              {t('empty.blueprint')}
+            </Link>
           </div>
         </div>
-        <EditorAiPanel isOpen={isAiPanelOpen} onClose={() => setIsAiPanelOpen(false)} />
+        <PlayerOverlay />
       </main>
     );
   }
 
+  const activeNodeTitle = activeNode.data.type === 'scene'
+    ? (activeNode.data.title || t('fallback.story'))
+    : activeNode.type === 'start'
+      ? (activeNode.data.title || activeNode.data.label || t('fallback.start'))
+      : activeNode.type === 'end'
+        ? (activeNode.data.title || activeNode.data.label || t('fallback.end'))
+        : (activeNode.data.title || activeNode.data.label || activeNode.type);
+
   const sliderValue = timelineZoomToSlider(zoom);
+
+  const toolbarActions: Array<{
+    key: string;
+    testId?: string;
+    icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    active?: boolean;
+  }> = [
+    {
+      key: 'undo',
+      testId: 'toolbar-undo',
+      icon: Undo2,
+      label: t('timeline.toolbar.undo'),
+      onClick: () => useProjectStore.getState().undo(),
+      disabled: !canUndo,
+    },
+    {
+      key: 'redo',
+      testId: 'toolbar-redo',
+      icon: Redo2,
+      label: t('timeline.toolbar.redo'),
+      onClick: () => useProjectStore.getState().redo(),
+      disabled: !canRedo,
+    },
+    {
+      key: 'split',
+      testId: 'toolbar-split',
+      icon: Scissors,
+      label: t('timeline.toolbar.split'),
+      onClick: () => handleSplitAtPlayhead('both'),
+      disabled: readOnlyByAi,
+    },
+    {
+      key: 'splitLeft',
+      icon: AlignLeft,
+      label: t('timeline.toolbar.splitLeft'),
+      onClick: () => handleSplitAtPlayhead('right'),
+      disabled: readOnlyByAi || editableSelectedIds.length === 0,
+    },
+    {
+      key: 'splitRight',
+      icon: AlignRight,
+      label: t('timeline.toolbar.splitRight'),
+      onClick: () => handleSplitAtPlayhead('left'),
+      disabled: readOnlyByAi || editableSelectedIds.length === 0,
+    },
+    {
+      key: 'sourceAudio',
+      icon: Music2,
+      label: isSourceAudioSeparated ? t('timeline.toolbar.recoverAudio') : t('timeline.toolbar.extractAudio'),
+      onClick: handleToggleSourceAudio,
+      disabled: !canToggleSourceAudio,
+      active: isSourceAudioSeparated,
+    },
+    {
+      key: 'link',
+      icon: hasLinkedEditableClip ? Unlink2 : Link2,
+      label: hasLinkedEditableClip ? t('timeline.toolbar.unlink') : t('timeline.toolbar.link'),
+      onClick: handleToggleLinkSelected,
+      disabled: !canToggleClipLink,
+      active: hasLinkedEditableClip,
+    },
+    {
+      key: 'visibility',
+      icon: hasHiddenEditableClip ? Eye : EyeOff,
+      label: hasHiddenEditableClip ? t('timeline.toolbar.showClips') : t('timeline.toolbar.hideClips'),
+      onClick: handleToggleHiddenSelected,
+      disabled: readOnlyByAi || editableSelectedIds.length === 0,
+      active: hasHiddenEditableClip,
+    },
+    {
+      key: 'mute',
+      icon: hasMutedEditableClip ? Volume2 : VolumeX,
+      label: hasMutedEditableClip ? t('timeline.toolbar.unmuteClips') : t('timeline.toolbar.muteClips'),
+      onClick: handleToggleMutedSelected,
+      disabled: readOnlyByAi || audibleEditableIds.length === 0,
+      active: hasMutedEditableClip,
+    },
+    {
+      key: 'duplicate',
+      icon: Copy,
+      label: t('timeline.toolbar.duplicate'),
+      onClick: handleDuplicateSelected,
+      disabled: readOnlyByAi || editableSelectedIds.length === 0,
+    },
+    {
+      key: 'freeze',
+      icon: Snowflake,
+      label: t('timeline.toolbar.freeze'),
+      onClick: handleFreezePrimary,
+      disabled: !canFreezePrimary,
+    },
+    {
+      key: 'delete',
+      testId: 'toolbar-delete',
+      icon: Trash2,
+      label: t('actions.delete'),
+      onClick: () => handleDeleteSelected(rippleEnabled),
+      disabled: readOnlyByAi || selectedClipIds.length === 0,
+    },
+    {
+      key: 'bookmark',
+      testId: 'toolbar-bookmark',
+      icon: Bookmark,
+      label: t('timeline.toolbar.marker'),
+      onClick: handleToggleBookmark,
+      disabled: readOnlyByAi,
+    },
+  ];
 
   return (
     <main
       data-testid="timeline-workspace"
-      className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#050609] text-white"
+      className="relative h-full w-full overflow-hidden bg-[#0e0e10] text-white"
     >
-      {!hideTopBar && (
-        <TopBar
-          isAiPanelOpen={isAiPanelOpen}
-          onToggleAiPanel={() => setIsAiPanelOpen((value) => !value)}
-        />
-      )}
+      {!hideTopBar && <TopBar />}
 
-      <div className={`flex min-h-0 flex-1 flex-col ${hideTopBar ? '' : 'pt-14'}`}>
-        <div className="flex min-h-0 flex-1">
+      <div className={`flex h-full min-h-0 flex-col gap-[0.18rem] text-white ${hideTopBar ? 'pt-2' : 'pt-[58px]'}`}>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(220px,250px)_minmax(420px,1fr)_minmax(210px,250px)] gap-[0.19rem] px-3 min-[1180px]:grid-cols-[minmax(250px,330px)_minmax(520px,1fr)_minmax(230px,330px)] min-[1440px]:grid-cols-[minmax(320px,460px)_minmax(640px,1fr)_minmax(320px,400px)]">
           <AssetBin
             nodeId={activeNodeId}
             nodes={nodes}
             assets={assets}
             timeline={timeline}
+            projectTitle={project?.title}
             readOnly={readOnlyByAi}
           />
 
           <PreviewStage
             nodeId={activeNodeId}
             timeline={timeline}
+            nodeTitle={activeNodeTitle}
             readOnly={readOnlyByAi}
           />
 
           <ClipInspector
             nodeId={activeNodeId}
             timeline={timeline}
+            nodes={nodes}
+            edges={edges}
             readOnly={readOnlyByAi}
           />
         </div>
 
-        <section className="flex h-[300px] shrink-0 flex-col border-t border-white/10 bg-[#0a0c12]">
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/10 bg-[#0d1017] px-3">
-            <div className="flex items-center gap-1">
+        <section className="mx-3 mb-3 h-[34vh] min-h-[260px] shrink-0 overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#171719] shadow-[0_18px_56px_rgba(0,0,0,0.26)]">
+          <div className="relative flex h-openfmv-control items-center justify-between border-b border-white/[0.08] bg-[#1c1c1f] px-3">
+            <div className="flex items-center gap-1 text-openfmv-sub">
+              {toolbarActions.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    data-testid={item.testId}
+                    disabled={item.disabled}
+                    onClick={item.onClick}
+                    title={item.label}
+                    aria-label={item.label}
+                    className={`grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.07] hover:text-white disabled:opacity-35 ${
+                      item.active ? 'bg-[#00c1d4]/18 text-[#00d4e8]' : ''
+                    }`}
+                  >
+                    <Icon size={15} strokeWidth={1.75} />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 text-openfmv-sub">
               <button
                 type="button"
-                aria-label="Select tool"
-                title="Select tool"
-                onClick={() => useTimelineView.getState().setActiveTool('select')}
-                className={`grid h-7 w-7 place-items-center rounded transition ${
-                  activeTool === 'select' ? 'bg-openfmv-accent/25 text-openfmv-accent' : 'text-openfmv-sub hover:bg-white/10 hover:text-white'
+                aria-pressed={rippleEnabled}
+                onClick={() => setRippleEnabled((value) => !value)}
+                title={rippleEnabled ? t('timeline.toolbar.disableRipple') : t('timeline.toolbar.enableRipple')}
+                aria-label={rippleEnabled ? t('timeline.toolbar.disableRipple') : t('timeline.toolbar.enableRipple')}
+                className={`grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.07] ${
+                  rippleEnabled ? 'text-[#00d4e8]' : 'text-openfmv-muted'
                 }`}
               >
-                <MousePointer2 size={14} />
-              </button>
-              <button
-                type="button"
-                aria-label="Split tool"
-                title="Split tool (click clip to split)"
-                onClick={() => useTimelineView.getState().setActiveTool(activeTool === 'split' ? 'select' : 'split')}
-                className={`grid h-7 w-7 place-items-center rounded transition ${
-                  activeTool === 'split' ? 'bg-openfmv-accent/25 text-openfmv-accent' : 'text-openfmv-sub hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <Scissors size={14} />
-              </button>
-
-              <div className="mx-1 h-4 w-px bg-white/10" />
-
-              <button
-                type="button"
-                data-testid="toolbar-split"
-                disabled={readOnlyByAi}
-                onClick={handleSplitAtPlayhead}
-                title="Split at playhead (S / Ctrl+B)"
-                className="inline-flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-openfmv-sub transition hover:bg-white/10 hover:text-white disabled:opacity-40"
-              >
-                <Scissors size={12} />
-                Split
-              </button>
-
-              <button
-                type="button"
-                data-testid="toolbar-delete"
-                disabled={readOnlyByAi || selectedClipIds.length === 0}
-                onClick={() => handleDeleteSelected(false)}
-                title="Delete selected clips (Delete)"
-                className="inline-flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-openfmv-sub transition hover:bg-rose-500/20 hover:text-rose-200 disabled:opacity-40"
-              >
-                <Trash2 size={12} />
-                Delete
-              </button>
-
-              <button
-                type="button"
-                data-testid="toolbar-bookmark"
-                disabled={readOnlyByAi}
-                onClick={handleToggleBookmark}
-                title="Toggle bookmark at playhead (M)"
-                className="grid h-7 w-7 place-items-center rounded text-openfmv-sub transition hover:bg-white/10 hover:text-amber-300 disabled:opacity-40"
-              >
-                <Bookmark size={13} />
+                <ChevronsRight size={15} strokeWidth={1.75} />
               </button>
 
               <button
@@ -451,98 +750,100 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 data-testid="toolbar-snap"
                 aria-pressed={snapEnabled}
                 onClick={() => useTimelineView.getState().toggleSnap()}
-                title="Toggle snapping"
-                className={`grid h-7 w-7 place-items-center rounded transition ${
-                  snapEnabled ? 'bg-cyan-500/20 text-cyan-300' : 'text-openfmv-muted hover:bg-white/10 hover:text-white'
+                title={snapEnabled ? t('timeline.toolbar.disableSnap') : t('timeline.toolbar.enableSnap')}
+                aria-label={snapEnabled ? t('timeline.toolbar.disableSnap') : t('timeline.toolbar.enableSnap')}
+                className={`grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.07] ${
+                  snapEnabled ? 'text-[#00d4e8]' : 'text-openfmv-muted'
                 }`}
               >
-                <Magnet size={13} />
+                <Magnet size={15} strokeWidth={1.75} />
               </button>
-
-              <div className="mx-1 h-4 w-px bg-white/10" />
 
               <button
                 type="button"
-                data-testid="toolbar-undo"
-                disabled={!canUndo}
-                onClick={() => useProjectStore.getState().undo()}
-                title="Undo (Ctrl+Z)"
-                className="grid h-7 w-7 place-items-center rounded text-openfmv-sub transition hover:bg-white/10 hover:text-white disabled:opacity-35"
-              >
-                <Undo2 size={14} />
-              </button>
-              <button
-                type="button"
-                data-testid="toolbar-redo"
-                disabled={!canRedo}
-                onClick={() => useProjectStore.getState().redo()}
-                title="Redo (Ctrl+Y)"
-                className="grid h-7 w-7 place-items-center rounded text-openfmv-sub transition hover:bg-white/10 hover:text-white disabled:opacity-35"
-              >
-                <Redo2 size={14} />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Zoom out"
                 onClick={() => useTimelineView.getState().setZoom(zoom * 0.8)}
-                className="grid h-7 w-7 place-items-center rounded text-openfmv-sub hover:bg-white/10 hover:text-white"
+                title={t('timeline.zoomOut')}
+                aria-label={t('timeline.zoomOut')}
+                className="grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.08] hover:text-white"
               >
-                <ZoomOut size={13} />
+                <ZoomOut size={15} strokeWidth={1.75} />
               </button>
-              <input
-                type="range"
-                aria-label="Timeline zoom"
-                min={0}
-                max={1}
-                step={0.02}
-                value={sliderValue}
-                onChange={(event) => useTimelineView.getState().setZoom(timelineSliderToZoom(Number(event.target.value)))}
-                className="w-24 accent-openfmv-accent"
-              />
+
+              <div className="relative h-8 w-24">
+                <div className="pointer-events-none absolute left-0 right-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-white/10">
+                  <div className="h-full rounded-full bg-[#00c1d4]" style={{ width: `${sliderValue * 100}%` }} />
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1000}
+                  step={1}
+                  value={Math.round(sliderValue * 1000)}
+                  onChange={(event) => useTimelineView.getState().setZoom(timelineSliderToZoom(Number(event.target.value) / 1000))}
+                  title={t('timeline.zoom')}
+                  aria-label={t('timeline.zoom')}
+                  className="absolute inset-0 h-8 w-full cursor-pointer appearance-none bg-transparent outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-white/60 [&::-moz-range-thumb]:bg-[#00d4e8] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-transparent [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:mt-[-5px] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-white/60 [&::-webkit-slider-thumb]:bg-[#00d4e8]"
+                />
+              </div>
+
               <button
                 type="button"
-                aria-label="Zoom in"
                 onClick={() => useTimelineView.getState().setZoom(zoom * 1.25)}
-                className="grid h-7 w-7 place-items-center rounded text-openfmv-sub hover:bg-white/10 hover:text-white"
+                title={t('timeline.zoomIn')}
+                aria-label={t('timeline.zoomIn')}
+                className="grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.08] hover:text-white"
               >
-                <ZoomIn size={13} />
+                <ZoomIn size={15} strokeWidth={1.75} />
               </button>
+
               <button
                 type="button"
-                aria-label="Fit timeline"
-                title="Fit timeline"
                 onClick={() => {
+                  const viewportWidth = trackAreaScrollRef.current?.clientWidth
+                    ?? (typeof window !== 'undefined' ? Math.max(400, window.innerWidth - 160) : 960);
                   const fitZoom = getFitTimelineZoom({
                     duration: timeline.duration,
-                    viewportWidth: typeof window !== 'undefined' ? Math.max(400, window.innerWidth - 260) : 960,
+                    viewportWidth,
                   });
                   useTimelineView.getState().setZoom(fitZoom);
                 }}
-                className="grid h-7 w-7 place-items-center rounded text-openfmv-sub hover:bg-white/10 hover:text-white"
+                title={t('timeline.zoomFit')}
+                aria-label={t('timeline.zoomFit')}
+                className="grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.08] hover:text-white"
               >
-                <Maximize2 size={12} />
+                <Maximize2 size={15} strokeWidth={1.75} />
               </button>
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div className="grid h-[calc(100%-40px)] grid-cols-[112px_minmax(0,1fr)]">
             <TrackHeaders
               nodeId={activeNodeId}
               tracks={timeline.tracks}
               readOnly={readOnlyByAi}
+              scrollRef={trackHeadersScrollRef}
+              onScroll={handleTrackHeadersScroll}
             />
             <TrackArea
               nodeId={activeNodeId}
               timeline={timeline}
               readOnly={readOnlyByAi}
+              rippleEnabled={rippleEnabled}
+              onScrollElementChange={handleTrackAreaElementChange}
+              onVerticalScroll={handleTrackAreaVerticalScroll}
+              onRequestMediaClip={handleRequestMediaClip}
             />
           </div>
         </section>
       </div>
-      <EditorAiPanel isOpen={isAiPanelOpen} onClose={() => setIsAiPanelOpen(false)} />
+
+      <AssetPicker
+        isOpen={Boolean(assetRequest)}
+        onClose={() => setAssetRequest(null)}
+        onSelect={handleAssetPickerSelect}
+        allowAudio
+      />
+      <PlayerOverlay />
     </main>
   );
 };
