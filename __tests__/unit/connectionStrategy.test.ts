@@ -7,9 +7,11 @@ import {
   createReconnectToNodeConnection,
   getEventClientPoint,
 } from '@/app/_components/editor/canvas/connectionStrategy';
+import { NODE_DEFAULT_OUTPUT_ID } from '@/app/_core/rules';
+import type { AppEdge } from '@/app/_core/schema';
 
 describe('editor canvas connectionStrategy', () => {
-  it('creates forward and reverse node drop connections', () => {
+  it('creates forward and reverse node drop connections with default output handle fallback', () => {
     expect(createNodeDropConnection({ nodeId: 'source', handleId: 'out', handleType: 'source' }, 'target', 'in')).toEqual({
       source: 'source',
       sourceHandle: 'out',
@@ -22,6 +24,13 @@ describe('editor canvas connectionStrategy', () => {
       sourceHandle: 'out',
       target: 'target',
       targetHandle: 'in',
+    });
+
+    expect(createNodeDropConnection({ nodeId: 'source', handleId: null, handleType: 'source' }, 'target', null)).toEqual({
+      source: 'source',
+      sourceHandle: NODE_DEFAULT_OUTPUT_ID,
+      target: 'target',
+      targetHandle: null,
     });
   });
 
@@ -39,18 +48,18 @@ describe('editor canvas connectionStrategy', () => {
 
     expect(createPendingNodeConnection('created', 'to', 'in', 'target')).toEqual({
       source: 'created',
-      sourceHandle: null,
+      sourceHandle: NODE_DEFAULT_OUTPUT_ID,
       target: 'to',
       targetHandle: 'in',
     });
   });
 
   it('creates reconnect connections through inserted nodes and node drops', () => {
-    const edge = { id: 'edge', source: 'a', sourceHandle: 'out', target: 'b', targetHandle: 'in' };
+    const edge: AppEdge = { id: 'edge', source: 'a', sourceHandle: 'out', target: 'b', targetHandle: 'in' };
 
     expect(createPendingReconnectConnection(edge, 'created', 'source')).toEqual({
       source: 'created',
-      sourceHandle: null,
+      sourceHandle: NODE_DEFAULT_OUTPUT_ID,
       target: 'b',
       targetHandle: 'in',
     });

@@ -1,9 +1,10 @@
 import React, { memo } from 'react';
 import { useTranslations } from 'next-intl';
+
 import { NodeProps, Position } from '@xyflow/react';
 import { CheckCircle2 } from 'lucide-react';
 
-import { AppNode } from '../../_types';
+import type { AppNode } from '@/app/_core/schema';
 import { CustomHandle } from './CustomHandle';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';

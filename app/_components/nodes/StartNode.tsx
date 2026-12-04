@@ -1,10 +1,10 @@
 import React, { memo } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { NodeProps } from '@xyflow/react';
+import type { NodeProps } from '@xyflow/react';
 import { Play } from 'lucide-react';
 
-import { AppNode } from '../../_types';
+import type { AppNode } from '@/app/_core/schema';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
 import { nodeHeaderIconClassName, nodeTitleClassName, nodeTypeBadgeClassName } from './nodeStyles';

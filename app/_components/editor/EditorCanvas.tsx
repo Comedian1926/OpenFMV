@@ -1,36 +1,42 @@
 'use client';
 
-import React, { useMemo, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+
 import {
-  ReactFlow,
   Background,
   BackgroundVariant,
   Connection,
   Edge,
+  EdgeChange,
+  NodeChange,
+  ReactFlow,
   ReactFlowProvider,
-  useReactFlow,
   SelectionMode,
-  reconnectEdge,
+  useReactFlow,
 } from '@xyflow/react';
-import { useShallow } from 'zustand/react/shallow';
 import '@xyflow/react/dist/style.css';
+import { useShallow } from 'zustand/react/shallow';
 
-import { useProjectSessionStore } from '@/app/_features/project-session/store';
-import { useEditorStore } from '../../_store/useEditorStore';
-import { AppNode, NodeType, AppEdge, OpenFMVAsset } from '../../_types';
-import FloatingToolbar from './FloatingToolbar';
+import type { GraphEdgeChange, GraphNodeChange } from '@/app/_core/commands';
+import { defaultGraphData, importAssetFile } from '@/app/_core/persistence';
+import {
+  isValidGraphConnection,
+  isValidNodeOutputHandle,
+  upsertTimelineOutputEdge,
+} from '@/app/_core/rules';
+import type { AppEdge, AppNode, NodeType, OpenFMVAsset } from '@/app/_core/schema';
+import { useProjectStore } from '@/app/_core/store';
 import { getLayoutedElements } from '@/app/lib/autoLayout';
-
 import AssetPicker from './AssetPicker';
-import { addAssetsToLocalProject, importAssetFromFile } from '@/app/_utils/localProjects';
-import { defaultGraphData } from '@/app/_utils/projectPersistence';
-import { isValidGraphConnection } from '@/app/_utils/graphRules';
-import { isValidNodeOutputHandle } from '@/app/_utils/timelineOutputEdges';
+import FloatingToolbar from './FloatingToolbar';
 import { getPickerAssetUpdate, PickerAsset } from './canvas/assetBinding';
-import { edgeTypes, nodeTypes } from './canvas/flowTypes';
-import { EmptyCanvasPrompt, FileDropOverlay, PendingConnectMenu, PendingConnectMenuState } from './canvas/CanvasOverlays';
-import { createEditorNode, EditorNodeDefaults, getAvailableNodePosition } from './canvas/nodeFactory';
+import {
+  EmptyCanvasPrompt,
+  FileDropOverlay,
+  PendingConnectMenu,
+  PendingConnectMenuState,
+} from './canvas/CanvasOverlays';
 import {
   ConnectionStartState,
   createNodeDropConnection,
@@ -39,6 +45,25 @@ import {
   createReconnectToNodeConnection,
   getEventClientPoint,
 } from './canvas/connectionStrategy';
+import { edgeTypes, nodeTypes } from './canvas/flowTypes';
+import { createEditorNode, EditorNodeDefaults, getAvailableNodePosition } from './canvas/nodeFactory';
+
+const EMPTY_NODES: AppNode[] = [];
+const EMPTY_EDGES: AppEdge[] = [];
+
+const isEditableElement = (element: Element | null): boolean => {
+  if (!element || !(element instanceof HTMLElement)) return false;
+  const tagName = element.tagName.toLowerCase();
+  if (tagName === 'input' || tagName === 'textarea' || tagName === 'select') return true;
+  if (
+    element.isContentEditable ||
+    element.getAttribute('contenteditable') === 'true' ||
+    element.getAttribute('contenteditable') === ''
+  ) {
+    return true;
+  }
+  return false;
+};
 
 const toPickerAsset = (asset: OpenFMVAsset): PickerAsset => ({
   id: asset.id,
@@ -49,7 +74,12 @@ const toPickerAsset = (asset: OpenFMVAsset): PickerAsset => ({
   createdAt: new Date(asset.importedAt),
 });
 
-const createSceneNodeFromAsset = (asset: PickerAsset, position: { x: number; y: number }, currentNodes: AppNode[], fallbackTitle: string): AppNode | null => {
+const createSceneNodeFromAsset = (
+  asset: PickerAsset,
+  position: { x: number; y: number },
+  currentNodes: AppNode[],
+  fallbackTitle: string
+): AppNode | null => {
   if (asset.type === 'audio') return null;
 
   const node = createEditorNode('scene', getAvailableNodePosition(position, currentNodes), currentNodes);
@@ -77,55 +107,36 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
   const t = useTranslations('editor');
   const assetsT = useTranslations('assets');
   const {
-    nodes, 
-    edges, 
-    onNodesChange, 
-    onEdgesChange, 
-    onConnectStore, 
-    addNode, 
-    addNodeAndConnect,
-    setNodes, 
-    setEdges, 
-    updateNodeData,
+    nodes,
+    edges,
     currentProjectId,
-    setGraph,
-    saveProjectSession,
-  } = useProjectSessionStore(
-    useShallow((state) => ({
-      nodes: state.nodes,
-      edges: state.edges,
-      onNodesChange: state.onNodesChange,
-      onEdgesChange: state.onEdgesChange,
-      onConnectStore: state.onConnect,
-      addNode: state.addNode,
-      addNodeAndConnect: state.addNodeAndConnect,
-      setNodes: state.setNodes,
-      setEdges: state.setEdges,
-      updateNodeData: state.updateNodeData,
-      currentProjectId: state.projectId,
-      setGraph: state.setGraph,
-      saveProjectSession: state.saveNow,
-    }))
-  );
-  const {
+    readOnlyByAi,
+    dispatch,
     setSelectedNodeId,
     isAssetPickerOpen,
     setAssetPickerOpen,
     targetNodeIdForAsset,
-    setTargetNodeIdForAsset
-  } = useEditorStore(
+    setTargetNodeIdForAsset,
+  } = useProjectStore(
     useShallow((state) => ({
+      nodes: state.project?.graphData.nodes ?? EMPTY_NODES,
+      edges: state.project?.graphData.edges ?? EMPTY_EDGES,
+      currentProjectId: state.project?.id ?? null,
+      readOnlyByAi: state.readOnlyByAi,
+      dispatch: state.dispatch,
       setSelectedNodeId: state.setSelectedNodeId,
       isAssetPickerOpen: state.isAssetPickerOpen,
       setAssetPickerOpen: state.setAssetPickerOpen,
       targetNodeIdForAsset: state.targetNodeIdForAsset,
-      setTargetNodeIdForAsset: state.setTargetNodeIdForAsset
+      setTargetNodeIdForAsset: state.setTargetNodeIdForAsset,
     }))
   );
 
-  const [isInitialized, setIsInitialized] = React.useState(false);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (projectId && projectId !== currentProjectId) {
       setIsInitialized(false);
     } else {
@@ -133,18 +144,59 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
     }
   }, [projectId, currentProjectId]);
 
-  const [toolMode, setToolMode] = React.useState<'hand' | 'select'>('hand');
-  const [pendingConnectMenu, setPendingConnectMenu] = React.useState<PendingConnectMenuState | null>(null);
-  const [isFileDragging, setIsFileDragging] = React.useState(false);
-  const skipNextPaneClickRef = React.useRef(false);
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableElement(document.activeElement)) return;
+      if (event.target instanceof Element && isEditableElement(event.target)) return;
+
+      const state = useProjectStore.getState();
+      if (state.readOnlyByAi) return;
+
+      const hasModifier = event.ctrlKey || event.metaKey;
+      if (!hasModifier || event.altKey) return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        state.undo();
+        return;
+      }
+
+      if ((key === 'y' && !event.shiftKey) || (key === 'z' && event.shiftKey)) {
+        event.preventDefault();
+        state.redo();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const [toolMode, setToolMode] = useState<'hand' | 'select'>('hand');
+  const [pendingConnectMenu, setPendingConnectMenu] = useState<PendingConnectMenuState | null>(null);
+  const [isFileDragging, setIsFileDragging] = useState(false);
+  const skipNextPaneClickRef = useRef(false);
   const nodeDefaults = useMemo<EditorNodeDefaults>(() => ({
     startLabel: t('startNode'),
     endLabel: t('endNode'),
     sceneTitlePrefix: t('storyTitlePrefix'),
   }), [t]);
 
-  const { screenToFlowPosition, getViewport, fitView, getNodes: _getNodes, getEdges } = useReactFlow();
-  const getNodes = useCallback(() => _getNodes() as unknown as AppNode[], [_getNodes]);
+  useEffect(() => {
+    if (readOnlyByAi && pendingConnectMenu) {
+      setPendingConnectMenu(null);
+    }
+  }, [readOnlyByAi, pendingConnectMenu]);
+
+  const { screenToFlowPosition, fitView } = useReactFlow();
+
+  const getStoreGraph = useCallback(() => {
+    const project = useProjectStore.getState().project;
+    return {
+      nodes: project?.graphData.nodes ?? EMPTY_NODES,
+      edges: project?.graphData.edges ?? EMPTY_EDGES,
+    };
+  }, []);
 
   const getClosestHandleId = useCallback(
     (nodeElement: Element, clientX: number, clientY: number, handleType: 'source' | 'target') => {
@@ -179,88 +231,306 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
     []
   );
 
+  const onNodesChange = useCallback(
+    (changes: NodeChange<AppNode>[]) => {
+      const selectChanges = changes.filter((change) => change.type === 'select');
+      if (selectChanges.length > 0) {
+        setSelectedNodeIds((previous) => {
+          const next = new Set(previous);
+          for (const change of selectChanges) {
+            if (change.selected) {
+              next.add(change.id);
+            } else {
+              next.delete(change.id);
+            }
+          }
+          const nextArray = Array.from(next);
+          const lastSelected = [...selectChanges].reverse().find((change) => change.selected);
+          setSelectedNodeId(lastSelected ? lastSelected.id : (nextArray[nextArray.length - 1] ?? null));
+          return nextArray;
+        });
+      }
+
+      if (useProjectStore.getState().readOnlyByAi) return;
+
+      const currentNodes = getStoreGraph().nodes;
+      const dimensionChanges: GraphNodeChange[] = [];
+      const movingPositionChanges: GraphNodeChange[] = [];
+      const dragEndPositionChanges: GraphNodeChange[] = [];
+      const structuralChanges: GraphNodeChange[] = [];
+      const removedIds: string[] = [];
+
+      for (const change of changes) {
+        if (change.type === 'select') continue;
+
+        if (change.type === 'dimensions') {
+          const existing = currentNodes.find((node) => node.id === change.id);
+          const dims = change.dimensions;
+          const sameMeasured = Boolean(
+            existing &&
+            dims &&
+            existing.measured?.width === dims.width &&
+            existing.measured?.height === dims.height &&
+            !change.setAttributes
+          );
+          if (!sameMeasured && dims) {
+            dimensionChanges.push({
+              id: change.id,
+              type: 'dimensions',
+              dimensions: dims,
+              resizing: change.resizing,
+              setAttributes: change.setAttributes,
+            });
+          }
+          continue;
+        }
+
+        if (change.type === 'position') {
+          const mapped: GraphNodeChange = {
+            id: change.id,
+            type: 'position',
+            position: change.position,
+            positionAbsolute: change.positionAbsolute,
+            dragging: change.dragging,
+          };
+          if (change.dragging === false && !change.position) {
+            dragEndPositionChanges.push(mapped);
+          } else {
+            movingPositionChanges.push(mapped);
+          }
+          continue;
+        }
+
+        if (change.type === 'remove') {
+          removedIds.push(change.id);
+          structuralChanges.push({ id: change.id, type: 'remove' });
+          continue;
+        }
+
+        if (change.type === 'add') {
+          structuralChanges.push({ type: 'add', item: change.item, index: change.index });
+          continue;
+        }
+
+        if (change.type === 'replace') {
+          structuralChanges.push({ id: change.id, type: 'replace', item: change.item });
+        }
+      }
+
+      if (dimensionChanges.length > 0) {
+        dispatch(
+          { type: 'graph.applyNodeChanges', payload: { changes: dimensionChanges } },
+          { recordHistory: false }
+        );
+      }
+
+      if (movingPositionChanges.length > 0) {
+        dispatch(
+          { type: 'graph.applyNodeChanges', payload: { changes: movingPositionChanges } },
+          { coalesceKey: 'graph.moveNodes' }
+        );
+      }
+
+      if (dragEndPositionChanges.length > 0) {
+        dispatch(
+          { type: 'graph.applyNodeChanges', payload: { changes: dragEndPositionChanges } },
+          { recordHistory: false }
+        );
+      }
+
+      if (structuralChanges.length > 0) {
+        const result = dispatch({ type: 'graph.applyNodeChanges', payload: { changes: structuralChanges } });
+        if (result.ok && removedIds.length > 0) {
+          const removedSet = new Set(removedIds);
+          setSelectedNodeIds((previous) => previous.filter((id) => !removedSet.has(id)));
+          const currentSelected = useProjectStore.getState().selectedNodeId;
+          if (currentSelected && removedSet.has(currentSelected)) {
+            setSelectedNodeId(null);
+          }
+        }
+      }
+    },
+    [dispatch, getStoreGraph, setSelectedNodeId]
+  );
+
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange[]) => {
+      const selectChanges = changes.filter((change) => change.type === 'select');
+      if (selectChanges.length > 0) {
+        setSelectedEdgeIds((previous) => {
+          const next = new Set(previous);
+          for (const change of selectChanges) {
+            if (change.selected) {
+              next.add(change.id);
+            } else {
+              next.delete(change.id);
+            }
+          }
+          return Array.from(next);
+        });
+      }
+
+      if (useProjectStore.getState().readOnlyByAi) return;
+
+      const structuralChanges: GraphEdgeChange[] = [];
+      const removedIds: string[] = [];
+
+      for (const change of changes) {
+        if (change.type === 'select') continue;
+        if (change.type === 'remove') {
+          removedIds.push(change.id);
+          structuralChanges.push({ id: change.id, type: 'remove' });
+          continue;
+        }
+        if (change.type === 'add') {
+          structuralChanges.push({ type: 'add', item: change.item as AppEdge, index: change.index });
+          continue;
+        }
+        if (change.type === 'replace') {
+          structuralChanges.push({ id: change.id, type: 'replace', item: change.item as AppEdge });
+        }
+      }
+
+      if (structuralChanges.length > 0) {
+        const result = dispatch({ type: 'graph.applyEdgeChanges', payload: { changes: structuralChanges } });
+        if (result.ok && removedIds.length > 0) {
+          const removedSet = new Set(removedIds);
+          setSelectedEdgeIds((previous) => previous.filter((id) => !removedSet.has(id)));
+        }
+      }
+    },
+    [dispatch]
+  );
+
   const isValidConnection = useCallback((connection: Connection | Edge) => {
-    const nodes = getNodes();
-    const sourceNode = nodes.find((node) => node.id === connection.source);
-    return isValidGraphConnection(connection, getEdges(), nodes) && isValidNodeOutputHandle(sourceNode, connection.sourceHandle);
-  }, [getEdges, getNodes]);
+    const { nodes: currentNodes, edges: currentEdges } = getStoreGraph();
+    const sourceNode = currentNodes.find((node) => node.id === connection.source);
+    return (
+      isValidGraphConnection(connection, currentEdges, currentNodes) &&
+      isValidNodeOutputHandle(sourceNode, connection.sourceHandle)
+    );
+  }, [getStoreGraph]);
 
   const onConnect = useCallback((params: Connection | Edge) => {
-    onConnectStore(params as Connection);
-  }, [onConnectStore]);
+    if (useProjectStore.getState().readOnlyByAi) return;
+    dispatch({
+      type: 'graph.connect',
+      payload: {
+        source: params.source,
+        target: params.target,
+        sourceHandle: params.sourceHandle ?? null,
+        targetHandle: params.targetHandle ?? null,
+        type: 'comfy',
+      },
+    });
+  }, [dispatch]);
 
   const handleLayout = useCallback(() => {
-    const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
-      getNodes(),
-      getEdges()
-    );
+    if (useProjectStore.getState().readOnlyByAi) return;
+    const { nodes: currentNodes, edges: currentEdges } = getStoreGraph();
+    if (currentNodes.length === 0) return;
 
-    setNodes([...layoutedNodes]);
-    setEdges([...layoutedEdges]);
+    const { nodes: layoutedNodes } = getLayoutedElements(currentNodes, currentEdges);
+    const positionById = new Map(layoutedNodes.map((node) => [node.id, node.position]));
+    const nextNodes = currentNodes.map((node) => ({
+      ...node,
+      position: positionById.get(node.id) ?? node.position,
+    }));
+
+    dispatch({
+      type: 'graph.setGraph',
+      payload: {
+        nodes: nextNodes,
+        edges: currentEdges,
+      },
+    });
 
     window.requestAnimationFrame(() => {
-        fitView({ duration: 400 });
+      fitView({ duration: 400 });
     });
-  }, [getNodes, getEdges, setNodes, setEdges, fitView]);
+  }, [dispatch, fitView, getStoreGraph]);
 
   const handleReset = useCallback(() => {
+    if (useProjectStore.getState().readOnlyByAi) return;
     if (confirm(t('resetCanvasConfirm'))) {
-        setGraph(defaultGraphData());
+      dispatch({
+        type: 'graph.setGraph',
+        payload: defaultGraphData(),
+      });
     }
-  }, [setGraph, t]);
-
-  const handleClearCache = useCallback(() => {
-    if (confirm(t('clearLocalCacheConfirm'))) {
-        localStorage.removeItem('openfmv-editor-storage');
-        window.location.reload();
-    }
-  }, [t]);
+  }, [dispatch, t]);
 
   const handleAssetSelect = useCallback((asset: PickerAsset) => {
+    if (useProjectStore.getState().readOnlyByAi) return;
+
     if (targetNodeIdForAsset) {
-        const targetNode = getNodes().find(n => n.id === targetNodeIdForAsset);
-        if (targetNode) {
-            const update = getPickerAssetUpdate(targetNode, asset);
-            if (update) updateNodeData(targetNode.id, update);
+      const targetNode = getStoreGraph().nodes.find((node) => node.id === targetNodeIdForAsset);
+      if (targetNode) {
+        const update = getPickerAssetUpdate(targetNode, asset);
+        if (update) {
+          dispatch({
+            type: 'graph.updateNode',
+            payload: {
+              nodeId: targetNode.id,
+              data: update,
+            },
+          });
         }
-        setTargetNodeIdForAsset(null);
-        setAssetPickerOpen(false);
-        return;
+      }
+      setTargetNodeIdForAsset(null);
+      setAssetPickerOpen(false);
+      return;
     }
 
     const centerX = window.innerWidth / 2;
     const centerY = window.innerHeight / 2;
     const position = screenToFlowPosition({ x: centerX, y: centerY });
-    const currentNodes = getNodes();
+    const currentNodes = getStoreGraph().nodes;
     const newNode = createSceneNodeFromAsset(asset, position, currentNodes, t('assetStoryFallback'));
-    if (newNode) addNode(newNode);
-    if (!newNode) alert(assetsT('audioCannotBind'));
+    if (newNode) {
+      dispatch({ type: 'graph.addNode', payload: { node: newNode } });
+    } else {
+      alert(assetsT('audioCannotBind'));
+    }
     setAssetPickerOpen(false);
-  }, [addNode, assetsT, screenToFlowPosition, targetNodeIdForAsset, getNodes, updateNodeData, setAssetPickerOpen, setTargetNodeIdForAsset, t]);
+  }, [assetsT, dispatch, getStoreGraph, screenToFlowPosition, setAssetPickerOpen, setTargetNodeIdForAsset, t, targetNodeIdForAsset]);
 
-  const displayEdges = useMemo(
-    () =>
-      edges.map((edge) => ({
-        ...edge,
-        type: 'comfy',
-        reconnectable: true,
-      })),
-    [edges]
-  );
+  const displayNodes = useMemo(() => {
+    const selectedSet = new Set(selectedNodeIds);
+    return nodes.map((node) => ({
+      ...node,
+      selected: selectedSet.has(node.id),
+    }));
+  }, [nodes, selectedNodeIds]);
+
+  const displayEdges = useMemo(() => {
+    const selectedSet = new Set(selectedEdgeIds);
+    return edges.map((edge) => ({
+      ...edge,
+      type: 'comfy',
+      reconnectable: !readOnlyByAi,
+      selected: selectedSet.has(edge.id),
+    }));
+  }, [edges, readOnlyByAi, selectedEdgeIds]);
 
   const handleAddNode = useCallback((type: NodeType) => {
-    const { x, y, zoom } = getViewport();
+    if (useProjectStore.getState().readOnlyByAi) return;
+
     const centerX = window.innerWidth / 2;
     const centerY = window.innerHeight / 2;
-    
-    let position = screenToFlowPosition({ x: centerX, y: centerY });
-
-    const currentNodes = getNodes();
-    addNode(createEditorNode(type, getAvailableNodePosition(position, currentNodes), currentNodes, nodeDefaults));
-  }, [addNode, getViewport, screenToFlowPosition, getNodes, nodeDefaults]);
+    const position = screenToFlowPosition({ x: centerX, y: centerY });
+    const currentNodes = getStoreGraph().nodes;
+    const node = createEditorNode(type, getAvailableNodePosition(position, currentNodes), currentNodes, nodeDefaults);
+    dispatch({ type: 'graph.addNode', payload: { node } });
+  }, [dispatch, getStoreGraph, nodeDefaults, screenToFlowPosition]);
 
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
+    if (useProjectStore.getState().readOnlyByAi) {
+      event.dataTransfer.dropEffect = 'none';
+      setIsFileDragging(false);
+      return;
+    }
     const hasFiles = Array.from(event.dataTransfer.types).includes('Files');
     event.dataTransfer.dropEffect = hasFiles ? 'copy' : 'move';
     setIsFileDragging(hasFiles);
@@ -276,35 +546,50 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       event.preventDefault();
       setIsFileDragging(false);
 
+      if (useProjectStore.getState().readOnlyByAi) return;
+
       if (event.dataTransfer.files.length > 0) {
-        const dropPosition = screenToFlowPosition({
-          x: event.clientX,
-          y: event.clientY,
-        });
-        const importedAssets = await Promise.all(Array.from(event.dataTransfer.files).map((file) => importAssetFromFile(file)));
-        const targetProjectId = currentProjectId ?? (await saveProjectSession())?.id;
-        await addAssetsToLocalProject(targetProjectId, importedAssets);
+        try {
+          const dropPosition = screenToFlowPosition({
+            x: event.clientX,
+            y: event.clientY,
+          });
+          const importedAssets = await Promise.all(
+            Array.from(event.dataTransfer.files).map((file) => importAssetFile(file))
+          );
+          dispatch({ type: 'assets.add', payload: { assets: importedAssets } });
 
-        const createdNodes: AppNode[] = [];
-        for (const asset of importedAssets) {
-          const newNode = createSceneNodeFromAsset(toPickerAsset(asset), {
-            x: dropPosition.x + createdNodes.length * 34,
-            y: dropPosition.y + createdNodes.length * 34,
-          }, [...getNodes(), ...createdNodes], t('assetStoryFallback'));
-          if (!newNode) continue;
-          createdNodes.push(newNode);
-        }
+          const currentNodes = getStoreGraph().nodes;
+          const createdNodes: AppNode[] = [];
+          for (const asset of importedAssets) {
+            const newNode = createSceneNodeFromAsset(
+              toPickerAsset(asset),
+              {
+                x: dropPosition.x + createdNodes.length * 34,
+                y: dropPosition.y + createdNodes.length * 34,
+              },
+              [...currentNodes, ...createdNodes],
+              t('assetStoryFallback')
+            );
+            if (!newNode) continue;
+            createdNodes.push(newNode);
+          }
 
-        createdNodes.forEach((node) => addNode(node));
+          createdNodes.forEach((node) => {
+            dispatch({ type: 'graph.addNode', payload: { node } });
+          });
 
-        if (createdNodes.length < importedAssets.length) {
-          alert(assetsT('audioCannotBind'));
+          if (createdNodes.length < importedAssets.length) {
+            alert(assetsT('audioCannotBind'));
+          }
+        } catch (error) {
+          console.error('Failed to import dropped files', error);
+          alert(assetsT('importFailed'));
         }
         return;
       }
 
       const type = event.dataTransfer.getData('application/reactflow') as NodeType;
-
       if (typeof type === 'undefined' || !type) {
         return;
       }
@@ -314,25 +599,34 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
         y: event.clientY,
       });
 
-      const currentNodes = getNodes();
-      addNode(createEditorNode(type, getAvailableNodePosition(position, currentNodes), currentNodes, nodeDefaults));
+      const currentNodes = getStoreGraph().nodes;
+      const node = createEditorNode(type, getAvailableNodePosition(position, currentNodes), currentNodes, nodeDefaults);
+      dispatch({ type: 'graph.addNode', payload: { node } });
     },
-    [screenToFlowPosition, addNode, getNodes, currentProjectId, saveProjectSession, nodeDefaults, t, assetsT],
+    [assetsT, dispatch, getStoreGraph, nodeDefaults, screenToFlowPosition, t]
   );
 
-  const connectionStartParams = React.useRef<ConnectionStartState>({ nodeId: null, handleId: null, handleType: null });
+  const connectionStartParams = useRef<ConnectionStartState>({ nodeId: null, handleId: null, handleType: null });
 
-  const onConnectStart = useCallback((event: any, params: { nodeId: string | null; handleId: string | null; handleType: string | null }) => {
-    connectionStartParams.current = params;
-    setPendingConnectMenu(null);
-  }, []);
+  const onConnectStart = useCallback(
+    (_event: MouseEvent | TouchEvent, params: { nodeId: string | null; handleId: string | null; handleType: string | null }) => {
+      connectionStartParams.current = params;
+      setPendingConnectMenu(null);
+    },
+    []
+  );
 
   const onConnectEnd = useCallback(
     (event: MouseEvent | TouchEvent) => {
-      const currentNodes = getNodes();
+      if (useProjectStore.getState().readOnlyByAi) {
+        setPendingConnectMenu(null);
+        return;
+      }
+
+      const currentNodes = getStoreGraph().nodes;
       const { nodeId, handleId, handleType } = connectionStartParams.current;
-      const fromNode = nodeId ? currentNodes.find((n) => n.id === nodeId) : null;
-      
+      const fromNode = nodeId ? currentNodes.find((node) => node.id === nodeId) : null;
+
       if (!fromNode) return;
 
       const { x: clientX, y: clientY } = getEventClientPoint(event);
@@ -344,7 +638,7 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
         setPendingConnectMenu(null);
         return;
       }
-      
+
       if (targetNodeElement) {
         const targetNodeId = targetNodeElement.getAttribute('data-id');
         if (targetNodeId && targetNodeId !== fromNode.id) {
@@ -358,7 +652,16 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
           const connection = createNodeDropConnection(connectionStartParams.current, targetNodeId, snappedHandleId);
 
           if (connection && isValidConnection(connection)) {
-            onConnectStore(connection);
+            dispatch({
+              type: 'graph.connect',
+              payload: {
+                source: connection.source,
+                target: connection.target,
+                sourceHandle: connection.sourceHandle ?? null,
+                targetHandle: connection.targetHandle ?? null,
+                type: 'comfy',
+              },
+            });
           }
         }
         setPendingConnectMenu(null);
@@ -375,11 +678,12 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       });
       skipNextPaneClickRef.current = true;
     },
-    [getNodes, onConnectStore, getClosestHandleId, isValidConnection],
+    [dispatch, getClosestHandleId, getStoreGraph, isValidConnection]
   );
 
-  const onNodeClick = useCallback((event: React.MouseEvent, node: AppNode) => {
+  const onNodeClick = useCallback((_event: React.MouseEvent, node: AppNode) => {
     setSelectedNodeId(node.id);
+    setSelectedNodeIds([node.id]);
   }, [setSelectedNodeId]);
 
   const onPaneClick = useCallback(() => {
@@ -389,14 +693,16 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
     }
 
     setSelectedNodeId(null);
+    setSelectedNodeIds([]);
+    setSelectedEdgeIds([]);
     setPendingConnectMenu(null);
   }, [setSelectedNodeId]);
 
   const createNodeFromPendingConnection = useCallback(
     (type: NodeType) => {
-      if (!pendingConnectMenu) return;
+      if (!pendingConnectMenu || useProjectStore.getState().readOnlyByAi) return;
 
-      const currentNodes = getNodes();
+      const { nodes: currentNodes, edges: currentEdges } = getStoreGraph();
       const position = screenToFlowPosition({
         x: pendingConnectMenu.x,
         y: pendingConnectMenu.y,
@@ -404,34 +710,78 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       const newNode = createEditorNode(type, getAvailableNodePosition(position, currentNodes), currentNodes, nodeDefaults);
 
       if (pendingConnectMenu.kind === 'connect') {
-        const connection = createPendingNodeConnection(newNode.id, pendingConnectMenu.nodeId, pendingConnectMenu.handleId, pendingConnectMenu.handleType);
-        addNodeAndConnect(newNode, connection);
+        const connection = createPendingNodeConnection(
+          newNode.id,
+          pendingConnectMenu.nodeId,
+          pendingConnectMenu.handleId,
+          pendingConnectMenu.handleType
+        );
+        dispatch({
+          type: 'graph.addNodeAndConnect',
+          payload: {
+            node: newNode,
+            connection: {
+              source: connection.source,
+              target: connection.target,
+              sourceHandle: connection.sourceHandle ?? null,
+              targetHandle: connection.targetHandle ?? null,
+              type: 'comfy',
+            },
+          },
+        });
       } else {
-        const currentEdges = getEdges();
         const oldEdge = currentEdges.find((edge) => edge.id === pendingConnectMenu.edgeId);
         if (!oldEdge) {
           setPendingConnectMenu(null);
           return;
         }
 
-        addNode(newNode);
-
         const reconnectConnection = createPendingReconnectConnection(oldEdge, newNode.id, pendingConnectMenu.handleType);
-        const reconnectedEdges = reconnectEdge(oldEdge, reconnectConnection, currentEdges);
-        setEdges(reconnectedEdges as AppEdge[]);
+        const nextNodes = [...currentNodes, newNode];
+        const withoutOld = currentEdges.filter((edge) => edge.id !== oldEdge.id);
+        const nextEdges = upsertTimelineOutputEdge(
+          {
+            source: reconnectConnection.source,
+            target: reconnectConnection.target,
+            sourceHandle: reconnectConnection.sourceHandle ?? null,
+            targetHandle: reconnectConnection.targetHandle ?? null,
+            type: 'comfy',
+          },
+          withoutOld,
+          nextNodes
+        );
+        dispatch({
+          type: 'graph.setGraph',
+          payload: {
+            nodes: nextNodes,
+            edges: nextEdges,
+          },
+        });
       }
 
       setPendingConnectMenu(null);
     },
-    [pendingConnectMenu, getNodes, getEdges, screenToFlowPosition, addNodeAndConnect, addNode, setEdges, nodeDefaults]
+    [dispatch, getStoreGraph, nodeDefaults, pendingConnectMenu, screenToFlowPosition]
   );
 
   const onReconnect = useCallback(
     (oldEdge: Edge, newConnection: Connection) => {
-      const reconnectedEdges = reconnectEdge(oldEdge, newConnection, getEdges());
-      setEdges(reconnectedEdges as AppEdge[]);
+      if (useProjectStore.getState().readOnlyByAi) return;
+      dispatch({
+        type: 'graph.reconnectEdge',
+        payload: {
+          edgeId: oldEdge.id,
+          connection: {
+            source: newConnection.source,
+            target: newConnection.target,
+            sourceHandle: newConnection.sourceHandle ?? null,
+            targetHandle: newConnection.targetHandle ?? null,
+            type: 'comfy',
+          },
+        },
+      });
     },
-    [getEdges, setEdges]
+    [dispatch]
   );
 
   const onReconnectEnd = useCallback(
@@ -441,7 +791,7 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       handleType: string,
       connectionState: { toNode: unknown | null; isValid: boolean | null }
     ) => {
-      if (connectionState.toNode || connectionState.isValid) {
+      if (useProjectStore.getState().readOnlyByAi || connectionState.toNode || connectionState.isValid) {
         setPendingConnectMenu(null);
         return;
       }
@@ -453,12 +803,28 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       if (targetNodeElement) {
         const targetNodeId = targetNodeElement.getAttribute('data-id');
         if (targetNodeId) {
-          const snappedHandleId = getClosestHandleId(targetNodeElement, clientX, clientY, handleType === 'source' ? 'source' : 'target');
+          const snappedHandleId = getClosestHandleId(
+            targetNodeElement,
+            clientX,
+            clientY,
+            handleType === 'source' ? 'source' : 'target'
+          );
           const reconnectConnection = createReconnectToNodeConnection(edge, handleType, targetNodeId, snappedHandleId);
 
           if (reconnectConnection && reconnectConnection.source !== reconnectConnection.target) {
-            const reconnectedEdges = reconnectEdge(edge, reconnectConnection, getEdges());
-            setEdges(reconnectedEdges as AppEdge[]);
+            dispatch({
+              type: 'graph.reconnectEdge',
+              payload: {
+                edgeId: edge.id,
+                connection: {
+                  source: reconnectConnection.source,
+                  target: reconnectConnection.target,
+                  sourceHandle: reconnectConnection.sourceHandle ?? null,
+                  targetHandle: reconnectConnection.targetHandle ?? null,
+                  type: 'comfy',
+                },
+              },
+            });
             setPendingConnectMenu(null);
             return;
           }
@@ -474,8 +840,10 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       });
       skipNextPaneClickRef.current = true;
     },
-    [getClosestHandleId, getEdges, setEdges]
+    [dispatch, getClosestHandleId]
   );
+
+  void handleReset;
 
   if (projectId && !isInitialized) {
     return <div className="openfmv-infinite-canvas relative h-full w-full" />;
@@ -486,7 +854,7 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
   return (
     <div className="openfmv-infinite-canvas relative h-full w-full" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <ReactFlow
-        nodes={nodes}
+        nodes={displayNodes}
         edges={displayEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
@@ -506,9 +874,11 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
         fitViewOptions={{ padding: 0.5, minZoom: 0.5, maxZoom: 1 }}
         snapToGrid={true}
         snapGrid={[15, 15]}
-        defaultEdgeOptions={{ type: 'comfy', animated: false, reconnectable: true, style: { strokeWidth: 2, stroke: '#94a3b8' } }}
-        edgesReconnectable
-        deleteKeyCode={['Backspace', 'Delete']}
+        defaultEdgeOptions={{ type: 'comfy', animated: false, reconnectable: !readOnlyByAi, style: { strokeWidth: 2, stroke: '#94a3b8' } }}
+        nodesDraggable={!readOnlyByAi}
+        nodesConnectable={!readOnlyByAi}
+        edgesReconnectable={!readOnlyByAi}
+        deleteKeyCode={readOnlyByAi ? null : ['Backspace', 'Delete']}
         selectionKeyCode="Shift"
         multiSelectionKeyCode="Shift"
         panOnScroll={false}
@@ -526,7 +896,7 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       </ReactFlow>
 
       {showCanvasPrompt && (
-        <EmptyCanvasPrompt onAddNode={handleAddNode} />
+        <EmptyCanvasPrompt onAddNode={handleAddNode} readOnly={readOnlyByAi} />
       )}
 
       {isFileDragging && (
@@ -539,16 +909,17 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
           toolMode={toolMode}
           onToolModeChange={setToolMode}
           onOpenAssets={() => setAssetPickerOpen(true)}
+          readOnly={readOnlyByAi}
         />
       )}
-      
-      <AssetPicker 
-        isOpen={isAssetPickerOpen} 
+
+      <AssetPicker
+        isOpen={isAssetPickerOpen}
         onClose={() => setAssetPickerOpen(false)}
         onSelect={handleAssetSelect}
       />
-      
-      {pendingConnectMenu && (
+
+      {pendingConnectMenu && !readOnlyByAi && (
         <PendingConnectMenu
           menu={pendingConnectMenu}
           onCreateNode={createNodeFromPendingConnection}

@@ -4,15 +4,24 @@ import { useTranslations } from 'next-intl';
 import { Position } from '@xyflow/react';
 import { ArrowRight, GitBranch, ImageIcon, ListTree, Music2, Video } from 'lucide-react';
 
-import OpenFMVVideo from '../video/OpenFMVVideo';
-import { useProjectSessionStore } from '@/app/_features/project-session/store';
-import { compileNodeTimeline } from '../../_features/node-timeline/runtime';
+import { getNodeOutputs } from '@/app/_core/rules';
+import {
+  AppEdge,
+  AppNode,
+  ensureNodeTimeline,
+  isVisualMediaClip,
+  NodeTimeline,
+  TimelineInteractionClip,
+  TimelineMediaClip,
+} from '@/app/_core/schema';
+import { useProjectStore } from '@/app/_core/store';
 import { useResolvedMediaSrc } from '../../_hooks/useResolvedMediaSrc';
-import { AppEdge, AppNode, TimelineMediaClip } from '../../_types';
-import { getTimelineDuration } from '../../_utils/graphRuntime';
-import { getNodeOutputs } from '../../_utils/timelineOutputEdges';
+import OpenFMVVideo from '../video/OpenFMVVideo';
 import { CustomHandle } from './CustomHandle';
 import { useOpenNodeTimeline } from './OpenNodeTimelineButton';
+
+const EMPTY_NODES: AppNode[] = [];
+const EMPTY_EDGES: AppEdge[] = [];
 
 type EditorNodeData = AppNode['data'];
 type EditorTranslator = ReturnType<typeof useTranslations<'editor'>>;
@@ -31,6 +40,39 @@ interface EditorNodeOutputRow {
   unlinked: boolean;
 }
 
+const sortByTime = <TClip extends { startTime: number; duration: number }>(clips: TClip[]) => {
+  return [...clips].sort((first, second) => first.startTime - second.startTime || second.duration - first.duration);
+};
+
+const summarizeNodeTimeline = (sourceTimeline?: NodeTimeline | null) => {
+  const timeline = ensureNodeTimeline(sourceTimeline);
+  const visibleTracks = timeline.tracks.filter((track) => !track.hidden);
+  const mediaClips = sortByTime(
+    visibleTracks
+      .filter((track) => track.type === 'media')
+      .flatMap((track) => track.clips)
+      .filter((clip): clip is TimelineMediaClip => clip.type === 'video' || clip.type === 'image' || clip.type === 'audio')
+      .filter((clip) => clip.enabled && !clip.hidden)
+  );
+  const visualMediaClips = mediaClips.filter(isVisualMediaClip);
+  const interactionClips = sortByTime(
+    visibleTracks
+      .filter((track) => track.type === 'interaction')
+      .flatMap((track) => track.clips)
+      .filter((clip): clip is TimelineInteractionClip => clip.type === 'button')
+      .filter((clip) => clip.enabled && !clip.hidden)
+  );
+
+  return {
+    timeline,
+    duration: timeline.duration,
+    mediaClips,
+    visualMediaClips,
+    interactionClips,
+    primaryMediaClip: visualMediaClips[0] ?? mediaClips[0] ?? null,
+  };
+};
+
 const formatSeconds = (value: number) => {
   const safeValue = Math.max(0, Number(value) || 0);
   return Number.isInteger(safeValue) ? String(safeValue) : safeValue.toFixed(1).replace(/\.0$/, '');
@@ -38,7 +80,7 @@ const formatSeconds = (value: number) => {
 
 export const getEditorNodeDurationLabel = (data: EditorNodeData) => {
   if (!data.timeline) return null;
-  const timelineDuration = getTimelineDuration({ id: 'duration-preview', type: data.type, position: { x: 0, y: 0 }, data } as AppNode);
+  const timelineDuration = ensureNodeTimeline(data.timeline).duration;
   return timelineDuration > 0 ? `${formatSeconds(timelineDuration)}s` : null;
 };
 
@@ -167,11 +209,11 @@ const OutputHandle = ({ row }: { row: EditorNodeOutputRow }) => {
 
 const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
   const t = useTranslations('editor');
-  const nodes = useProjectSessionStore((state) => state.nodes);
-  const edges = useProjectSessionStore((state) => state.edges);
-  const compiledTimeline = useMemo(() => compileNodeTimeline(data.timeline), [data.timeline]);
+  const nodes = useProjectStore((state) => state.project?.graphData.nodes ?? EMPTY_NODES);
+  const edges = useProjectStore((state) => state.project?.graphData.edges ?? EMPTY_EDGES);
+  const timelineSummary = useMemo(() => summarizeNodeTimeline(data.timeline), [data.timeline]);
   const node = useMemo(() => ({ id: nodeId, type: data.type, position: { x: 0, y: 0 }, data }) as AppNode, [data, nodeId]);
-  const nodesById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+  const nodesById = useMemo(() => new Map(nodes.map((item) => [item.id, item])), [nodes]);
   const sourceEdges = useMemo(() => edges.filter((edge) => edge.source === nodeId), [edges, nodeId]);
   const openNodeTimeline = useOpenNodeTimeline(nodeId);
   const outputRows = buildOutputRows({
@@ -180,7 +222,7 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
     sourceEdges,
     t,
   });
-  const mediaSummary = getMediaSummary(compiledTimeline.mediaClips, t);
+  const mediaSummary = getMediaSummary(timelineSummary.mediaClips, t);
   const handlePreviewKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     openNodeTimeline(event);
@@ -199,13 +241,13 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
           onKeyDown={handlePreviewKeyDown}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <MediaPreview clip={compiledTimeline.primaryMediaClip} />
+          <MediaPreview clip={timelineSummary.primaryMediaClip} />
         </div>
         <div className="flex h-8 items-center justify-between gap-2 border-t border-white/10 px-2.5">
           <span className="min-w-0 truncate text-[11px] font-medium text-openfmv-sub">{mediaSummary}</span>
-          {compiledTimeline.interactionClips.length > 0 && (
+          {timelineSummary.interactionClips.length > 0 && (
             <span className="shrink-0 text-[10px] font-semibold text-openfmv-muted">
-              {t('nodePreview.interactionCount', { count: compiledTimeline.interactionClips.length })}
+              {t('nodePreview.interactionCount', { count: timelineSummary.interactionClips.length })}
             </span>
           )}
         </div>

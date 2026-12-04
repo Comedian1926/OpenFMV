@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -10,12 +11,12 @@ import {
   getSmoothStepPath,
   getStraightPath,
 } from '@xyflow/react';
+import { useShallow } from 'zustand/react/shallow';
 
-import { AppEdge, NodeType } from '@/app/_types';
-import { useProjectSessionStore } from '@/app/_features/project-session/store';
-import { useEditorStore } from '@/app/_store/useEditorStore';
+import { NODE_DEFAULT_OUTPUT_ID } from '@/app/_core/rules';
+import type { AppEdge, NodeType } from '@/app/_core/schema';
+import { useProjectStore } from '@/app/_core/store';
 import { nodeRegistry } from '@/app/_registry/nodeRegistry';
-import { NODE_DEFAULT_OUTPUT_ID } from '@/app/_utils/timelineOutputEdges';
 import { createEditorNode } from './canvas/nodeFactory';
 
 const EDGE_STYLE = { strokeWidth: 2, stroke: 'rgba(255,255,255,0.52)' } as const;
@@ -38,20 +39,31 @@ export default function ComfyEdge(props: EdgeProps) {
     selected,
   } = props;
 
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const [hovered, setHovered] = React.useState(false);
-  const [selectingType, setSelectingType] = React.useState(false);
-  const setEdges = useProjectSessionStore((state) => state.setEdges);
-  const addNode = useProjectSessionStore((state) => state.addNode);
-  const edgeCurveStyle = useEditorStore((state) => state.edgeCurveStyle);
-  const menuRef = React.useRef<HTMLDivElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [selectingType, setSelectingType] = useState(false);
+  const { edgeCurveStyle, readOnlyByAi, dispatch } = useProjectStore(
+    useShallow((state) => ({
+      edgeCurveStyle: state.edgeCurveStyle,
+      readOnlyByAi: state.readOnlyByAi,
+      dispatch: state.dispatch,
+    }))
+  );
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
+    if (readOnlyByAi && menuOpen) {
+      setSelectingType(false);
+      setMenuOpen(false);
+    }
+  }, [readOnlyByAi, menuOpen]);
+
+  useEffect(() => {
     if (!menuOpen) return;
 
     const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (menuRef.current && !menuRef.current.contains(target)) {
+      const eventTarget = event.target as Node;
+      if (menuRef.current && !menuRef.current.contains(eventTarget)) {
         setSelectingType(false);
         setMenuOpen(false);
       }
@@ -63,7 +75,7 @@ export default function ComfyEdge(props: EdgeProps) {
     };
   }, [menuOpen]);
 
-  const [edgePath, labelX, labelY] = React.useMemo(() => {
+  const [edgePath, labelX, labelY] = useMemo(() => {
     if (edgeCurveStyle === 'bezier') {
       return getBezierPath({
         sourceX,
@@ -94,37 +106,40 @@ export default function ComfyEdge(props: EdgeProps) {
     });
   }, [edgeCurveStyle, sourcePosition, sourceX, sourceY, targetPosition, targetX, targetY]);
 
-  const handleDeleteEdge = React.useCallback(() => {
-    const currentEdges = useProjectSessionStore.getState().edges;
-    setEdges(currentEdges.filter((edge) => edge.id !== id));
+  const handleDeleteEdge = useCallback(() => {
+    if (useProjectStore.getState().readOnlyByAi) return;
+    dispatch({
+      type: 'graph.disconnect',
+      payload: { edgeIds: [id] },
+    });
     setSelectingType(false);
     setMenuOpen(false);
-  }, [id, setEdges]);
+  }, [dispatch, id]);
 
-  const handleInsertNode = React.useCallback((nodeType: NodeType) => {
-    const state = useProjectSessionStore.getState();
-    const currentEdge = state.edges.find((edge) => edge.id === id);
+  const handleInsertNode = useCallback((nodeType: NodeType) => {
+    const state = useProjectStore.getState();
+    if (state.readOnlyByAi || !state.project) return;
+
+    const currentNodes = state.project.graphData.nodes;
+    const currentEdges = state.project.graphData.edges;
+    const currentEdge = currentEdges.find((edge) => edge.id === id);
     if (!currentEdge) return;
 
-    const newNode = {
-      ...createEditorNode(nodeType, { x: labelX - 140, y: labelY - 56 }, state.nodes, {
-        startLabel: t('startNode'),
-        endLabel: t('endNode'),
-        sceneTitlePrefix: t('storyTitlePrefix'),
-      }),
-      style: { width: 280 },
-    };
+    const newNode = createEditorNode(nodeType, { x: labelX - 140, y: labelY - 56 }, currentNodes, {
+      startLabel: t('startNode'),
+      endLabel: t('endNode'),
+      sceneTitlePrefix: t('storyTitlePrefix'),
+    });
 
-    const remainingEdges = state.edges.filter((edge) => edge.id !== id);
+    const remainingEdges = currentEdges.filter((edge) => edge.id !== id);
     const leftEdge: AppEdge = {
       id: crypto.randomUUID(),
       type: 'comfy',
       source: source ?? currentEdge.source,
-      sourceHandle: sourceHandleId ?? currentEdge.sourceHandle,
+      sourceHandle: sourceHandleId ?? currentEdge.sourceHandle ?? NODE_DEFAULT_OUTPUT_ID,
       target: newNode.id,
       targetHandle: null,
       animated: false,
-      style: EDGE_STYLE,
     };
 
     const rightEdge: AppEdge = {
@@ -133,21 +148,24 @@ export default function ComfyEdge(props: EdgeProps) {
       source: newNode.id,
       sourceHandle: NODE_DEFAULT_OUTPUT_ID,
       target: target ?? currentEdge.target,
-      targetHandle: targetHandleId ?? currentEdge.targetHandle,
+      targetHandle: targetHandleId ?? currentEdge.targetHandle ?? null,
       animated: false,
-      style: EDGE_STYLE,
     };
 
-    addNode(newNode);
-    setEdges([...remainingEdges, leftEdge, rightEdge]);
+    dispatch({
+      type: 'graph.setGraph',
+      payload: {
+        nodes: [...currentNodes, newNode],
+        edges: [...remainingEdges, leftEdge, rightEdge],
+      },
+    });
     setSelectingType(false);
     setMenuOpen(false);
   }, [
-    addNode,
+    dispatch,
     id,
     labelX,
     labelY,
-    setEdges,
     source,
     sourceHandleId,
     target,
@@ -173,6 +191,7 @@ export default function ComfyEdge(props: EdgeProps) {
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={(event) => {
+          if (readOnlyByAi) return;
           event.stopPropagation();
           setSelectingType(false);
           setMenuOpen((prev) => !prev);
@@ -180,7 +199,7 @@ export default function ComfyEdge(props: EdgeProps) {
       />
 
       <EdgeLabelRenderer>
-        {(hovered || menuOpen || selected) && (
+        {!readOnlyByAi && (hovered || menuOpen || selected) && (
           <div
             ref={menuRef}
             className="nodrag nopan absolute"

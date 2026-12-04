@@ -2,12 +2,20 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, FileText, Image as ImageIcon, Music, Plus, Search, Upload, Video, X } from 'lucide-react';
 
-import { useProjectSessionStore } from '@/app/_features/project-session/store';
+import { ChevronLeft, FileText, Image as ImageIcon, Music, Plus, Search, Upload, Video, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+
+import {
+  canUseNativeAssetPicker,
+  importAssetFile,
+  importAssetFromNativePicker,
+  isStorageQuotaError,
+  listProjects,
+} from '@/app/_core/persistence';
+import type { OpenFMVAsset } from '@/app/_core/schema';
+import { useProjectStore } from '@/app/_core/store';
 import { useResolvedMediaSrc } from '@/app/_hooks/useResolvedMediaSrc';
-import { OpenFMVAsset } from '@/app/_types';
-import { addAssetToLocalProject, canUseNativeAssetPicker, importAssetFromFile, importAssetFromNativePicker, isStorageQuotaError, listLocalProjects } from '@/app/_utils/localProjects';
 import { Button } from '@/app/_components/ui/button';
 import { Input } from '@/app/_components/ui/input';
 import { PickerAsset } from './canvas/assetBinding';
@@ -78,8 +86,13 @@ const AssetPreview = ({ asset }: { asset: OpenFMVAsset }) => {
 export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = false }: AssetPickerProps) {
   const t = useTranslations('assets');
   const inputRef = useRef<HTMLInputElement>(null);
-  const currentProjectId = useProjectSessionStore((state) => state.projectId);
-  const saveProjectSession = useProjectSessionStore((state) => state.saveNow);
+  const { currentProject, readOnlyByAi, dispatch } = useProjectStore(
+    useShallow((state) => ({
+      currentProject: state.project,
+      readOnlyByAi: state.readOnlyByAi,
+      dispatch: state.dispatch,
+    }))
+  );
   const [isImporting, setIsImporting] = useState(false);
   const [projectAssets, setProjectAssets] = useState<ProjectAsset[]>([]);
   const [query, setQuery] = useState('');
@@ -87,11 +100,11 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
   const useNativeAssetPicker = canUseNativeAssetPicker();
 
   const refreshProjectAssets = useCallback(() => {
-    const projects = listLocalProjects();
-    const currentProject = projects.find((project) => project.id === currentProjectId);
-    const orderedProjects = currentProject
-      ? [currentProject, ...projects.filter((project) => project.id !== currentProject.id)]
-      : projects;
+    const persistedProjects = listProjects();
+    const otherProjects = currentProject
+      ? persistedProjects.filter((project) => project.id !== currentProject.id)
+      : persistedProjects;
+    const orderedProjects = currentProject ? [currentProject, ...otherProjects] : otherProjects;
 
     setProjectAssets(orderedProjects.flatMap((project) => (
       (project.assets || []).map((asset) => ({
@@ -100,7 +113,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
         projectTitle: project.title,
       }))
     )));
-  }, [currentProjectId]);
+  }, [currentProject]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -117,14 +130,16 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
       });
   }, [filter, projectAssets, query]);
 
-  const persistAssetToCurrentProject = async (asset: OpenFMVAsset) => {
-    const targetProjectId = currentProjectId ?? (await saveProjectSession())?.id;
-    const savedProject = await addAssetToLocalProject(targetProjectId, asset);
-    if (!savedProject) throw new Error(t('selectProjectBeforeImport'));
+  const persistAssetToCurrentProject = (asset: OpenFMVAsset) => {
+    const result = dispatch({ type: 'assets.add', payload: { assets: asset } });
+    if (!result.ok) {
+      throw new Error(result.error || t('selectProjectBeforeImport'));
+    }
     refreshProjectAssets();
   };
 
   const selectAsset = (asset: OpenFMVAsset) => {
+    if (readOnlyByAi) return;
     if (asset.type === 'audio' && !allowAudio) {
       alert(t('audioCannotBind'));
       return;
@@ -134,8 +149,8 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
   };
 
   const importAsset = async (asset: OpenFMVAsset | null) => {
-    if (!asset) return;
-    await persistAssetToCurrentProject(asset);
+    if (!asset || readOnlyByAi) return;
+    persistAssetToCurrentProject(asset);
     if (asset.type === 'audio' && !allowAudio) {
       refreshProjectAssets();
       alert(t('audioCannotBind'));
@@ -146,10 +161,10 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
 
   const handleFiles = async (files: FileList | null) => {
     const file = files?.[0];
-    if (!file) return;
+    if (!file || readOnlyByAi) return;
     setIsImporting(true);
     try {
-      await importAsset(await importAssetFromFile(file));
+      await importAsset(await importAssetFile(file));
     } catch (error) {
       console.error('Failed to import local asset', error);
       alert(isStorageQuotaError(error) ? t('quotaExceeded') : error instanceof Error ? error.message : t('importFailed'));
@@ -160,6 +175,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
   };
 
   const handleChooseFile = async () => {
+    if (readOnlyByAi) return;
     if (!canUseNativeAssetPicker()) {
       inputRef.current?.click();
       return;
@@ -189,15 +205,15 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
           </Button>
           <h2 className="min-w-0 flex-1 text-xl font-semibold text-white">{t('title')}</h2>
           {useNativeAssetPicker ? (
-            <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting} variant="glass" size="sm">
+            <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} variant="glass" size="sm">
               <Plus size={17} />
               {isImporting ? t('importing') : t('import')}
             </Button>
           ) : (
-            <label className={`${importButtonClassName} ${isImporting ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}>
+            <label className={`${importButtonClassName} ${isImporting || readOnlyByAi ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}>
               <Plus size={17} />
               {isImporting ? t('importing') : t('import')}
-              <input ref={inputRef} type="file" accept="image/*,video/*,audio/*,.txt,.md" className="sr-only" onChange={(event) => { void handleFiles(event.target.files); }} />
+              <input ref={inputRef} type="file" disabled={readOnlyByAi} accept="image/*,video/*,audio/*,.txt,.md" className="sr-only" onChange={(event) => { void handleFiles(event.target.files); }} />
             </label>
           )}
           <Button type="button" onClick={onClose} variant="icon" size="compactIcon" title={t('close')}>
@@ -231,7 +247,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
           </div>
         </div>
 
-        {useNativeAssetPicker && <input ref={inputRef} type="file" accept="image/*,video/*,audio/*,.txt,.md" className="hidden" onChange={(event) => { void handleFiles(event.target.files); }} />}
+        {useNativeAssetPicker && <input ref={inputRef} type="file" disabled={readOnlyByAi} accept="image/*,video/*,audio/*,.txt,.md" className="hidden" onChange={(event) => { void handleFiles(event.target.files); }} />}
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {filteredAssets.length === 0 ? (
@@ -241,7 +257,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
               </div>
               <div className="text-base font-semibold text-white">{t('noAssetsYet')}</div>
               <p className="mt-2 text-sm leading-6 text-openfmv-muted">{t('noAssetsYetDescription')}</p>
-              <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting} variant="glass" size="default" className="mt-5 text-white">
+              <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} variant="glass" size="default" className="mt-5 text-white">
                 <Upload size={16} />
                 {isImporting ? t('importing') : t('importAsset')}
               </Button>
@@ -258,8 +274,9 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                   <button
                     key={`${projectId}-${asset.id}`}
                     type="button"
+                    disabled={readOnlyByAi}
                     onClick={() => selectAsset(asset)}
-                    className="group grid w-full grid-cols-[64px_minmax(0,1fr)_30px] items-center gap-3 rounded-[16px] border border-white/10 bg-white/[0.045] p-2.5 text-left outline-none transition hover:border-white/22 hover:bg-white/[0.075] focus-visible:border-openfmv-accent/70 focus-visible:ring-2 focus-visible:ring-openfmv-accent/20"
+                    className="group grid w-full grid-cols-[64px_minmax(0,1fr)_30px] items-center gap-3 rounded-[16px] border border-white/10 bg-white/[0.045] p-2.5 text-left outline-none transition hover:border-white/22 hover:bg-white/[0.075] focus-visible:border-openfmv-accent/70 focus-visible:ring-2 focus-visible:ring-openfmv-accent/20 disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <div className="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-[13px] border border-white/10 bg-black/[0.32] text-openfmv-sub">
                       <AssetPreview asset={asset} />
