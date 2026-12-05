@@ -85,6 +85,173 @@ const defaultScriptHandler = async ({ prompt, callTool, isCanceled }) => {
   const startNode = nodes.find((node) => node.type === 'start') || nodes[0];
   const existingScenes = nodes.filter((node) => node.type === 'scene');
 
+  const isDirectorStoryboardPrompt = /大纲|分镜|编导|storyboard|outline|互动影游/i.test(prompt);
+  if (isDirectorStoryboardPrompt) {
+    let writeEpoch = typeof graph?.writeEpoch === 'number' ? graph.writeEpoch : 0;
+    const mutate = async (toolName, args) => {
+      const response = await callTool(toolName, {
+        ...args,
+        expectedWriteEpoch: writeEpoch,
+      });
+      if (typeof response?.writeEpoch === 'number') {
+        writeEpoch = response.writeEpoch;
+      }
+      return response;
+    };
+
+    const baseX = typeof startNode?.position?.x === 'number' ? startNode.position.x : 80;
+    const baseY = typeof startNode?.position?.y === 'number' ? startNode.position.y : 240;
+
+    let entryNodeId = startNode?.id;
+    if (!entryNodeId) {
+      const createdStart = await mutate('graph.add_node', {
+        nodeType: 'start',
+        label: '开始',
+        position: { x: baseX, y: baseY },
+      });
+      if (isCanceled()) return '';
+      entryNodeId = createdStart.nodeId;
+    }
+
+    const narrativeScene = await mutate('graph.add_node', {
+      nodeType: 'scene',
+      title: '序章：线索浮现',
+      bodyText: prompt,
+      position: { x: baseX + 380, y: baseY },
+    });
+    if (isCanceled()) return '';
+
+    const decisionScene = await mutate('graph.add_node', {
+      nodeType: 'scene',
+      title: '抉择点：岔路对峙',
+      bodyText: 'Decision freeze point with staggered choices',
+      position: { x: baseX + 760, y: baseY },
+    });
+    if (isCanceled()) return '';
+
+    const qteScene = await mutate('graph.add_node', {
+      nodeType: 'scene',
+      title: '危机：紧急突围',
+      bodyText: 'Tension action QTE beat',
+      position: { x: baseX + 1140, y: baseY - 130 },
+    });
+    if (isCanceled()) return '';
+
+    const convergenceScene = await mutate('graph.add_node', {
+      nodeType: 'scene',
+      title: '汇合点：真相揭晓',
+      bodyText: 'Convergence hub before endings',
+      position: { x: baseX + 1520, y: baseY },
+    });
+    if (isCanceled()) return '';
+
+    const endGood = await mutate('graph.add_node', {
+      nodeType: 'end',
+      label: '结局：破晓脱险',
+      position: { x: baseX + 1900, y: baseY - 130 },
+    });
+    if (isCanceled()) return '';
+
+    const endBad = await mutate('graph.add_node', {
+      nodeType: 'end',
+      label: '结局：失手被困',
+      position: { x: baseX + 1900, y: baseY + 130 },
+    });
+    if (isCanceled()) return '';
+
+    await mutate('graph.connect', {
+      source: entryNodeId,
+      target: narrativeScene.nodeId,
+      sourceHandle: 'node:default',
+    });
+    if (isCanceled()) return '';
+
+    await mutate('graph.connect', {
+      source: narrativeScene.nodeId,
+      target: decisionScene.nodeId,
+      sourceHandle: 'node:default',
+    });
+    if (isCanceled()) return '';
+
+    const choiceA = await mutate('timeline.add_button', {
+      nodeId: decisionScene.nodeId,
+      mode: 'normal',
+      label: '强行突围',
+      startTime: 2,
+      duration: 3,
+      pauseOnShow: true,
+      rect: { x: 0.12, y: 0.72, width: 0.34, height: 0.12 },
+    });
+    if (isCanceled()) return '';
+
+    const choiceB = await mutate('timeline.add_button', {
+      nodeId: decisionScene.nodeId,
+      mode: 'normal',
+      label: '暗道迂回',
+      startTime: 2.4,
+      duration: 2.6,
+      pauseOnShow: true,
+      rect: { x: 0.54, y: 0.72, width: 0.34, height: 0.12 },
+    });
+    if (isCanceled()) return '';
+
+    const qteButton = await mutate('timeline.add_button', {
+      nodeId: qteScene.nodeId,
+      mode: 'qte',
+      label: '挣脱封锁',
+      startTime: 1,
+      duration: 3,
+      pauseOnShow: false,
+      rect: { x: 0.35, y: 0.68, width: 0.3, height: 0.14 },
+      qte: {
+        input: 'space',
+        clickCount: 3,
+        prompt: '连按空格挣脱封锁！',
+        showCountdown: true,
+        showCueLabel: true,
+      },
+    });
+    if (isCanceled()) return '';
+
+    await mutate('graph.connect', {
+      source: decisionScene.nodeId,
+      target: qteScene.nodeId,
+      sourceHandle: choiceA.clickHandleId,
+    });
+    if (isCanceled()) return '';
+
+    await mutate('graph.connect', {
+      source: decisionScene.nodeId,
+      target: convergenceScene.nodeId,
+      sourceHandle: choiceB.clickHandleId,
+    });
+    if (isCanceled()) return '';
+
+    await mutate('graph.connect', {
+      source: qteScene.nodeId,
+      target: convergenceScene.nodeId,
+      sourceHandle: qteButton.clickHandleId,
+    });
+    if (isCanceled()) return '';
+
+    await mutate('graph.connect', {
+      source: qteScene.nodeId,
+      target: endBad.nodeId,
+      sourceHandle: qteButton.timeoutHandleId,
+    });
+    if (isCanceled()) return '';
+
+    await mutate('graph.connect', {
+      source: convergenceScene.nodeId,
+      target: endGood.nodeId,
+      sourceHandle: 'node:default',
+    });
+    if (isCanceled()) return '';
+
+    await callTool('graph.get', {});
+    return '已按互动影游编导结构生成完整分镜蓝图：序章、抉择冻结双选项、3 秒 QTE 动作节点（含成功/超时分支）、汇合点及双结局，并完成终态校验。';
+  }
+
   const isBranchQtePrompt = /分支|branch/i.test(prompt) && /qte|按钮|button/i.test(prompt);
   if (!isBranchQtePrompt) {
     const added = await callTool('graph.add_node', {

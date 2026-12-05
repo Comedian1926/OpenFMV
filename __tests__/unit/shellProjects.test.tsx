@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LocalProjectsClient from '@/app/_components/local/LocalProjectsClient';
+import { peekPendingAiPrompt } from '@/app/_core/ai';
 import { createAndSaveProject, listProjects } from '@/app/_core/persistence';
 import { UNSUPPORTED_PROJECT_VERSION_MESSAGE } from '@/app/_core/schema';
 import messages from '@/messages/zh-CN.json';
@@ -46,6 +47,10 @@ describe('LocalProjectsClient (v2 persistence)', () => {
 
   beforeEach(() => {
     Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: createMemoryStorage(),
+    });
+    Object.defineProperty(window, 'sessionStorage', {
       configurable: true,
       value: createMemoryStorage(),
     });
@@ -187,12 +192,31 @@ describe('LocalProjectsClient (v2 persistence)', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it('renders pure-CSS hero and feature cards without raster backgrounds and switches to inline asset library', async () => {
+  it('renders pure-CSS hero and feature cards without raster backgrounds, expands toolbar via view-all, and switches to inline asset library', async () => {
     const project = await createAndSaveProject('Workspace Demo');
     await renderProjects();
 
+    expect(container.textContent).toContain(messages.projects.heroGreeting);
+    expect(container.querySelector('[data-testid="home-create-canvas"]')?.textContent).toContain('新建项目');
+    expect(container.querySelector(`button[aria-label="${messages.projects.heroPromptStarter}"]`)).toBeNull();
+    expect(container.querySelector('aside svg.text-\\[\\#87867f\\]')).not.toBeNull();
     expect(container.querySelector('img[src*="start-creating-background"]')).toBeNull();
     expect(container.querySelector('img[src*="/feature-"]')).toBeNull();
+    expect(container.querySelector('[data-testid="home-local-folder-card"]')).not.toBeNull();
+    expect(container.textContent).not.toContain(messages.projects.continueLatest);
+    expect(
+      container.querySelector('[data-testid="home-local-folder-card"]')?.textContent
+    ).not.toContain('.openfmv');
+
+    const timelineCard = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes(messages.projects.features.nodeTimeline.title)
+    ) as HTMLButtonElement | undefined;
+    expect(timelineCard).toBeDefined();
+
+    await act(async () => {
+      timelineCard?.click();
+    });
+    expect(pushMock).toHaveBeenCalledWith(`/zh-CN/nodes?id=${project.id}`);
 
     const interactiveCard = Array.from(container.querySelectorAll('button')).find((button) =>
       button.textContent?.includes(messages.projects.features.interactivePreview.title)
@@ -202,7 +226,35 @@ describe('LocalProjectsClient (v2 persistence)', () => {
     await act(async () => {
       interactiveCard?.click();
     });
-    expect(pushMock).toHaveBeenCalledWith(`/zh-CN/nodes?id=${project.id}`);
+    expect(pushMock).toHaveBeenCalledWith(`/zh-CN/play/${project.id}`);
+
+    const mediaModelsCard = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes(messages.projects.features.mediaModels.title)
+    ) as HTMLButtonElement | undefined;
+    expect(mediaModelsCard).toBeDefined();
+
+    await act(async () => {
+      mediaModelsCard?.click();
+    });
+    const settingsDialog = container.querySelector('[role="dialog"]');
+    expect(settingsDialog).not.toBeNull();
+    expect(settingsDialog?.textContent).toContain(messages.settings.mediaProviders);
+
+    const closeSettingsButton = settingsDialog?.querySelector(
+      `button[title="${messages.settings.close}"]`
+    ) as HTMLButtonElement | null;
+    await act(async () => {
+      closeSettingsButton?.click();
+    });
+
+    const viewAllButton = container.querySelector(
+      '[data-testid="home-view-all-toggle"]'
+    ) as HTMLButtonElement | null;
+    expect(viewAllButton).not.toBeNull();
+
+    await act(async () => {
+      viewAllButton?.click();
+    });
 
     const listViewButton = container.querySelector(
       `button[title="${messages.assets.listView}"]`
@@ -223,5 +275,50 @@ describe('LocalProjectsClient (v2 persistence)', () => {
       assetNavButton?.click();
     });
     expect(container.textContent).toContain(messages.projects.assetLibraryTitle);
+  });
+
+  it('creates a project and records a recent session when submitting the hero Agent prompt bar', async () => {
+    await renderProjects();
+
+    const promptInput = container.querySelector(
+      '[data-testid="home-agent-prompt-input"]'
+    ) as HTMLInputElement | null;
+    const submitButton = container.querySelector(
+      '[data-testid="home-agent-prompt-submit"]'
+    ) as HTMLButtonElement | null;
+    expect(promptInput).not.toBeNull();
+    expect(submitButton).not.toBeNull();
+
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      nativeSetter?.call(promptInput, '写一个赛博朋克双结局互动短剧');
+      promptInput?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await act(async () => {
+      submitButton?.click();
+    });
+
+    const createdProjects = listProjects();
+    expect(createdProjects).toHaveLength(1);
+    expect(createdProjects[0].schemaVersion).toBe(2);
+    expect(createdProjects[0].title).toBe('写一个赛博朋克双结局互动短剧');
+    expect(pushMock).toHaveBeenCalledWith(`/zh-CN/editor?id=${createdProjects[0].id}`);
+    expect(peekPendingAiPrompt()).toEqual({
+      projectId: createdProjects[0].id,
+      prompt: '写一个赛博朋克双结局互动短剧',
+      autoSend: true,
+      openDrawerOnly: false,
+    });
+
+    const sessionsTab = container.querySelector(
+      '[data-testid="home-tab-sessions"]'
+    ) as HTMLButtonElement | null;
+    expect(sessionsTab).not.toBeNull();
+
+    await act(async () => {
+      sessionsTab?.click();
+    });
+    expect(container.textContent).toContain('写一个赛博朋克双结局互动短剧');
   });
 });

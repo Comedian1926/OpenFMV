@@ -37,9 +37,9 @@ export default function AppNavigation({
         className="flex min-w-0 items-center gap-2.5 text-white/90 transition hover:text-white [-webkit-app-region:no-drag]"
       >
         <img
-          src="/logo.png"
+          src="/logo.svg"
           alt="OpenFMV"
-          className="h-6 w-6 shrink-0 rounded-[6px] object-cover"
+          className="h-6 w-6 shrink-0 select-none object-contain"
         />
         <span className="truncate text-[13px] font-semibold text-white/90">OpenFMV</span>
       </Link>

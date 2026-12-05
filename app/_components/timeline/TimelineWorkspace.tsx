@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
+import AgentWorkspaceAura from '@/app/_components/ai/AgentWorkspaceAura';
 import AssetPicker from '@/app/_components/editor/AssetPicker';
 import { PickerAsset } from '@/app/_components/editor/canvas/assetBinding';
 import TopBar from '@/app/_components/editor/TopBar';
@@ -531,6 +532,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
         className="relative h-full w-full overflow-hidden bg-[#141413] text-white"
       >
         {!hideTopBar && <TopBar />}
+        {!hideTopBar && <AgentWorkspaceAura />}
         <div className="flex h-full items-center justify-center p-8 text-white">
           <div className="max-w-sm text-center">
             <div className="mx-auto grid h-14 w-14 place-items-center rounded-openfmv-card border border-white/[0.08] bg-white/[0.06] text-openfmv-muted">
@@ -679,6 +681,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       className="relative h-full w-full overflow-hidden bg-[#141413] text-white"
     >
       {!hideTopBar && <TopBar />}
+      {!hideTopBar && <AgentWorkspaceAura />}
 
       <div className={`flex h-full min-h-0 flex-col gap-[0.18rem] text-white ${hideTopBar ? 'pt-2' : 'pt-[58px]'}`}>
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(220px,250px)_minmax(420px,1fr)_minmax(210px,250px)] gap-[0.19rem] px-3 min-[1180px]:grid-cols-[minmax(250px,330px)_minmax(520px,1fr)_minmax(230px,330px)] min-[1440px]:grid-cols-[minmax(320px,460px)_minmax(640px,1fr)_minmax(320px,400px)]">

@@ -3,6 +3,7 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
 
+import AgentWorkspaceAura from '@/app/_components/ai/AgentWorkspaceAura';
 import PlayerOverlay from '@/app/_components/player/PlayerOverlay';
 import TopBar from './TopBar';
 
@@ -18,6 +19,7 @@ export default function EditorPageClient({ projectId }: { projectId?: string }) 
       <div className="absolute inset-0">
         <EditorCanvas projectId={projectId} />
       </div>
+      <AgentWorkspaceAura />
       <PlayerOverlay />
     </main>
   );

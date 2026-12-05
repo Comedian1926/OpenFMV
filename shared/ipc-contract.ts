@@ -3,18 +3,30 @@ import { z } from 'zod';
 import type {
   AiSessionStartOptions,
   AiSessionStatus,
+  PaseoDaemonProbeOptions,
+  PaseoDaemonProbeResult,
+  PaseoProviderActionRequest,
+  PaseoProviderActionResult,
+  PaseoSetProviderEnabledOptions,
+  PaseoSetProviderEnabledResult,
 } from '../app/_core/ai/types';
 import type {
   GameExportConfig,
   OpenFMVAsset,
   OpenFMVConnectionTestResult,
-  OpenFMVMediaProviderConfig,
+  OpenFMVCustomMediaMcpServer,
+  OpenFMVMediaCliPluginActionRequest,
+  OpenFMVMediaCliPluginActionResult,
+  OpenFMVMediaMcpTransport,
+  OpenFMVMediaPluginConfig,
   OpenFMVMediaProvidersConfig,
+  OpenFMVMediaProviderType,
+  OpenFMVMediaTestTarget,
   OpenFMVProject,
 } from '../app/_types';
 
-const { mediaProviderDefinitions } = require('./ai-definitions') as {
-  mediaProviderDefinitions: Array<{ id: OpenFMVMediaProviderConfig['providerId'] }>;
+const { mediaPluginDefinitions } = require('./ai-definitions') as {
+  mediaPluginDefinitions: Array<{ id: OpenFMVMediaPluginConfig['pluginId'] }>;
 };
 
 const nonEmptyString = z.string().min(1);
@@ -22,7 +34,9 @@ const recordSchema = z.record(z.string(), z.unknown());
 
 const enumFrom = <T extends string>(values: T[]) => z.enum(values as [T, ...T[]]);
 
-const mediaProviderIdSchema = enumFrom(mediaProviderDefinitions.map((provider) => provider.id));
+const mediaPluginIdSchema = enumFrom(mediaPluginDefinitions.map((plugin) => plugin.id));
+const mediaProviderTypeSchema = enumFrom<OpenFMVMediaProviderType>(['image', 'video', 'audio']);
+const mediaMcpTransportSchema = enumFrom<OpenFMVMediaMcpTransport>(['stdio', 'http', 'sse']);
 
 const assetSchema: z.ZodType<OpenFMVAsset> = z.object({
   id: nonEmptyString,
@@ -70,20 +84,65 @@ const gameExportConfigSchema: z.ZodType<GameExportConfig> = z.object({
   includeDebugOverlay: z.boolean(),
 });
 
-const mediaProviderConfigSchema: z.ZodType<OpenFMVMediaProviderConfig> = z.object({
-  providerId: mediaProviderIdSchema,
+const mediaPluginConfigSchema: z.ZodType<OpenFMVMediaPluginConfig> = z.object({
+  pluginId: mediaPluginIdSchema,
+  enabled: z.boolean(),
   apiKey: z.string(),
-  baseUrl: z.string(),
-  model: z.string(),
+  secondarySecret: z.string(),
+  endpoint: z.string(),
+});
+
+const customMediaMcpServerSchema: z.ZodType<OpenFMVCustomMediaMcpServer> = z.object({
+  id: nonEmptyString,
+  name: z.string(),
+  enabled: z.boolean(),
+  types: z.array(mediaProviderTypeSchema),
+  transport: mediaMcpTransportSchema,
+  command: z.string(),
+  args: z.array(z.string()),
+  env: z.record(z.string(), z.string()),
+  url: z.string(),
+  headers: z.record(z.string(), z.string()),
 });
 
 const mediaProvidersConfigSchema: z.ZodType<OpenFMVMediaProvidersConfig> = z.object({
-  mediaProviders: z.array(mediaProviderConfigSchema),
+  mediaPlugins: z.array(mediaPluginConfigSchema),
+  customMcpServers: z.array(customMediaMcpServerSchema),
 });
+
+const mediaTestTargetSchema: z.ZodType<OpenFMVMediaTestTarget> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('builtin'), plugin: mediaPluginConfigSchema }),
+  z.object({ kind: z.literal('custom'), server: customMediaMcpServerSchema }),
+]);
 
 const connectionTestResultSchema: z.ZodType<OpenFMVConnectionTestResult> = z.object({
   ok: z.boolean(),
   message: z.string(),
+});
+
+const mediaCliPluginActionRequestSchema: z.ZodType<OpenFMVMediaCliPluginActionRequest> = z.object({
+  pluginId: z.literal('jimeng-cli'),
+  action: enumFrom(['inspect', 'install', 'login', 'verify', 'logout']),
+});
+
+const mediaCliPluginActionResultSchema: z.ZodType<OpenFMVMediaCliPluginActionResult> = z.object({
+  ok: z.boolean(),
+  pluginId: z.literal('jimeng-cli'),
+  installed: z.boolean(),
+  version: z.string().nullable(),
+  binaryPath: z.string().nullable(),
+  skillMdPath: z.string().nullable(),
+  loggedIn: z.boolean(),
+  authStatus: enumFrom(['not_installed', 'not_logged_in', 'waiting', 'logged_in', 'error']),
+  waitActive: z.boolean(),
+  verificationUrl: z.string().nullable().optional(),
+  userCode: z.string().nullable().optional(),
+  accountName: z.string().nullable().optional(),
+  creditBalance: z.number().nullable().optional(),
+  availableModelCount: z.number().nullable().optional(),
+  verified: z.boolean().optional(),
+  message: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
 });
 
 const outputDirectoryResultSchema = z.object({ outputDirectory: nonEmptyString });
@@ -93,7 +152,173 @@ const aiSessionStartOptionsSchema: z.ZodType<AiSessionStartOptions> = z.object({
   projectTitle: z.string().optional(),
   provider: z.string().optional(),
   paseoUrl: z.string().optional(),
+  paseoPassword: z.string().optional(),
   backend: enumFrom(['paseo', 'scripted']).optional(),
+  conversationContext: z.string().optional(),
+});
+
+const paseoDaemonProbeOptionsSchema: z.ZodType<PaseoDaemonProbeOptions> = z.object({
+  paseoUrl: z.string().optional(),
+  password: z.string().optional(),
+  forceRefreshUsage: z.boolean().optional(),
+  reportIds: z.array(z.string()).optional(),
+});
+
+const paseoDiscoveredModelSchema = z.object({
+  id: nonEmptyString,
+  label: nonEmptyString,
+  description: z.string().optional(),
+  isDefault: z.boolean().optional(),
+});
+
+const paseoCustomModelSchema = z.object({
+  id: nonEmptyString,
+  label: nonEmptyString,
+  description: z.string().optional(),
+  isDefault: z.boolean().optional(),
+});
+
+const paseoProviderUpdateCheckSchema = z.object({
+  status: enumFrom(['current', 'available', 'unknown', 'error']),
+  versions: z.array(z.string()).optional(),
+  message: z.string().optional(),
+});
+
+const paseoDiscoveredProviderSchema = z.object({
+  id: nonEmptyString,
+  label: nonEmptyString,
+  description: z.string().optional(),
+  source: enumFrom(['builtin', 'custom']).optional(),
+  status: enumFrom(['ready', 'loading', 'error', 'unavailable']),
+  enabled: z.boolean(),
+  installed: z.boolean().optional(),
+  version: z.string().nullable().optional(),
+  fetchedAt: z.string().nullable().optional(),
+  canUpdate: z.boolean().optional(),
+  installUrl: z.string().nullable().optional(),
+  updateUrl: z.string().nullable().optional(),
+  docsUrl: z.string().nullable().optional(),
+  error: z.string().optional(),
+  models: z.array(paseoDiscoveredModelSchema),
+  shownModels: z.array(z.string()).optional(),
+  additionalModels: z.array(paseoCustomModelSchema).optional(),
+});
+
+const paseoUsageWindowSchema = z.object({
+  id: nonEmptyString,
+  label: nonEmptyString,
+  usedPct: z.number().nullable().optional(),
+  remainingPct: z.number().nullable().optional(),
+  resetsAt: z.string().nullable().optional(),
+  tone: enumFrom(['default', 'warning', 'danger', 'ok']).optional(),
+});
+
+const paseoUsageBalanceSchema = z.object({
+  id: nonEmptyString,
+  label: nonEmptyString,
+  used: z.number().nullable().optional(),
+  remaining: z.number().nullable().optional(),
+  limit: z.number().nullable().optional(),
+  unit: enumFrom(['tokens', 'usd', 'credits', 'requests']),
+});
+
+const paseoUsageReportItemSchema = z.object({
+  id: nonEmptyString,
+  sourceId: nonEmptyString,
+  sourceLabel: nonEmptyString,
+  accountLabel: z.string().nullable().optional(),
+  fetchedAt: z.string(),
+  status: enumFrom(['available', 'unavailable', 'error']),
+  planLabel: z.string().nullable().optional(),
+  windows: z.array(paseoUsageWindowSchema),
+  balances: z.array(paseoUsageBalanceSchema),
+  error: z.string().nullable().optional(),
+});
+
+const paseoDaemonProbeResultSchema: z.ZodType<PaseoDaemonProbeResult> = z.object({
+  status: enumFrom(['connected', 'disconnected', 'auth_required', 'auth_failed']),
+  url: nonEmptyString,
+  providers: z.array(paseoDiscoveredProviderSchema),
+  defaultProvider: z.string().nullable(),
+  usageReports: z.array(paseoUsageReportItemSchema).optional(),
+  error: z.string().nullable().optional(),
+});
+
+const paseoSetProviderEnabledOptionsSchema: z.ZodType<PaseoSetProviderEnabledOptions> = z.object({
+  paseoUrl: z.string().optional(),
+  password: z.string().optional(),
+  providerId: nonEmptyString,
+  enabled: z.boolean(),
+});
+
+const paseoSetProviderEnabledResultSchema: z.ZodType<PaseoSetProviderEnabledResult> = z.object({
+  ok: z.boolean(),
+  providerId: z.string(),
+  enabled: z.boolean(),
+  error: z.string().optional(),
+});
+
+const paseoCustomProviderBaseSchema = enumFrom(['claude', 'codex', 'copilot', 'opencode', 'pi', 'omp', 'acp']);
+
+const paseoProviderActionRequestSchema: z.ZodType<PaseoProviderActionRequest> = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('check_updates'),
+    paseoUrl: z.string().optional(),
+    password: z.string().optional(),
+    providerId: nonEmptyString,
+    refresh: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal('run_update'),
+    paseoUrl: z.string().optional(),
+    password: z.string().optional(),
+    providerId: nonEmptyString,
+  }),
+  z.object({
+    action: z.literal('refresh_models'),
+    paseoUrl: z.string().optional(),
+    password: z.string().optional(),
+    providerId: nonEmptyString,
+  }),
+  z.object({
+    action: z.literal('patch_config'),
+    paseoUrl: z.string().optional(),
+    password: z.string().optional(),
+    providerId: nonEmptyString,
+    enabled: z.boolean().optional(),
+    shownModels: z.array(z.string()).optional(),
+    additionalModels: z.array(paseoCustomModelSchema).optional(),
+  }),
+  z.object({
+    action: z.literal('add_custom_provider'),
+    paseoUrl: z.string().optional(),
+    password: z.string().optional(),
+    providerId: nonEmptyString,
+    label: nonEmptyString,
+    extendsProvider: paseoCustomProviderBaseSchema,
+    command: z.array(nonEmptyString).optional(),
+  }),
+  z.object({
+    action: z.literal('remove_custom_provider'),
+    paseoUrl: z.string().optional(),
+    password: z.string().optional(),
+    providerId: nonEmptyString,
+  }),
+  z.object({
+    action: z.literal('diagnostic'),
+    paseoUrl: z.string().optional(),
+    password: z.string().optional(),
+    providerId: nonEmptyString,
+  }),
+]);
+
+const paseoProviderActionResultSchema: z.ZodType<PaseoProviderActionResult> = z.object({
+  ok: z.boolean(),
+  provider: paseoDiscoveredProviderSchema.nullable().optional(),
+  updateCheck: paseoProviderUpdateCheckSchema.nullable().optional(),
+  updateMessage: z.string().nullable().optional(),
+  diagnostic: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
 });
 
 const aiSessionStatusSchema: z.ZodType<AiSessionStatus> = z.object({
@@ -175,8 +400,13 @@ export const openfmvIpcContract = {
   },
   testMediaProvider: {
     channel: 'openfmv:test-media-provider',
-    args: z.tuple([mediaProviderConfigSchema]),
+    args: z.tuple([mediaTestTargetSchema]),
     result: connectionTestResultSchema,
+  },
+  mediaCliPluginAction: {
+    channel: 'openfmv:media-cli-plugin-action',
+    args: z.tuple([mediaCliPluginActionRequestSchema]),
+    result: mediaCliPluginActionResultSchema,
   },
   aiStartSession: {
     channel: 'openfmv:ai-start-session',
@@ -197,6 +427,21 @@ export const openfmvIpcContract = {
     channel: 'openfmv:ai-get-status',
     args: z.tuple([]),
     result: aiSessionStatusSchema,
+  },
+  aiProbeDaemon: {
+    channel: 'openfmv:ai-probe-daemon',
+    args: z.tuple([paseoDaemonProbeOptionsSchema]),
+    result: paseoDaemonProbeResultSchema,
+  },
+  aiSetProviderEnabled: {
+    channel: 'openfmv:ai-set-provider-enabled',
+    args: z.tuple([paseoSetProviderEnabledOptionsSchema]),
+    result: paseoSetProviderEnabledResultSchema,
+  },
+  aiProviderAction: {
+    channel: 'openfmv:ai-provider-action',
+    args: z.tuple([paseoProviderActionRequestSchema]),
+    result: paseoProviderActionResultSchema,
   },
 } as const;
 

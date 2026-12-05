@@ -157,11 +157,30 @@ export interface TimelineTrack {
   clips: TimelineClip[];
 }
 
+export interface TimelineTake {
+  id: string;
+  name: string;
+  src: string;
+  mediaType: 'video' | 'image';
+  assetId?: string;
+  poster?: string;
+  duration?: number;
+  sourceStart?: number;
+  sourceDuration?: number;
+  muted?: boolean;
+  volume?: number;
+  playbackRate?: number;
+  fit?: 'contain' | 'cover';
+  colorGrading?: ColorGradingConfig;
+}
+
 export interface NodeTimeline {
   version: 3;
   duration: number;
   tracks: TimelineTrack[];
   bookmarks: TimelineBookmark[];
+  takes?: TimelineTake[];
+  activeTakeId?: string;
 }
 
 export type NodeData =
@@ -379,11 +398,30 @@ export const timelineTrackSchema: z.ZodType<TimelineTrack> = z.object({
   clips: z.array(timelineClipSchema).default([]),
 });
 
+export const timelineTakeSchema: z.ZodType<TimelineTake> = z.object({
+  id: nonEmptyString,
+  name: nonEmptyString,
+  src: nonEmptyString,
+  mediaType: z.enum(['video', 'image']),
+  assetId: z.string().optional(),
+  poster: z.string().optional(),
+  duration: z.number().finite().positive().optional(),
+  sourceStart: z.number().finite().min(0).optional(),
+  sourceDuration: z.number().finite().min(0).optional(),
+  muted: z.boolean().optional(),
+  volume: z.number().finite().min(0).max(2).optional(),
+  playbackRate: z.number().finite().min(0.01).max(5).optional(),
+  fit: z.enum(['contain', 'cover']).optional(),
+  colorGrading: colorGradingConfigSchema.optional(),
+});
+
 export const nodeTimelineSchema: z.ZodType<NodeTimeline> = z.object({
   version: z.literal(NODE_TIMELINE_VERSION),
   duration: z.number().finite().positive(),
   tracks: z.array(timelineTrackSchema),
   bookmarks: z.array(timelineBookmarkSchema).default([]),
+  takes: z.array(timelineTakeSchema).optional(),
+  activeTakeId: z.string().optional(),
 });
 
 export const nodeDataSchema: z.ZodType<NodeData> = z.discriminatedUnion('type', [
@@ -745,6 +783,94 @@ export const createEmptyNodeTimeline = (duration = DEFAULT_NODE_TIMELINE_DURATIO
   ],
   bookmarks: [],
 });
+
+const parseOptionalFiniteNumber = (value: unknown): number | undefined => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+export const createTimelineTake = ({
+  id,
+  name,
+  src,
+  mediaType,
+  assetId,
+  poster,
+  duration,
+  sourceStart,
+  sourceDuration,
+  muted,
+  volume,
+  playbackRate,
+  fit,
+  colorGrading,
+}: Partial<TimelineTake> & { src: string; mediaType: 'video' | 'image' }): TimelineTake => {
+  const safeName = typeof name === 'string' && name.trim()
+    ? name.trim()
+    : src.split(/[\\/]/).pop() || 'Take';
+  const rawDuration = parseOptionalFiniteNumber(duration);
+  const safeDuration = rawDuration !== undefined && rawDuration > 0
+    ? Math.max(MIN_TIMELINE_CLIP_DURATION, roundTimelineTime(rawDuration))
+    : undefined;
+  const rawSourceStart = parseOptionalFiniteNumber(sourceStart);
+  const safeSourceStart = rawSourceStart !== undefined
+    ? Math.max(0, roundTimelineTime(rawSourceStart))
+    : undefined;
+  const rawSourceDuration = parseOptionalFiniteNumber(sourceDuration);
+  const safeSourceDuration = rawSourceDuration !== undefined && rawSourceDuration >= 0
+    ? roundTimelineTime(rawSourceDuration)
+    : undefined;
+  const rawVolume = parseOptionalFiniteNumber(volume);
+  const safeVolume = rawVolume !== undefined
+    ? Math.max(0, Math.min(2, rawVolume))
+    : undefined;
+  const rawPlaybackRate = parseOptionalFiniteNumber(playbackRate);
+  const safePlaybackRate = rawPlaybackRate !== undefined
+    ? clampTimelineMediaPlaybackRate(rawPlaybackRate)
+    : undefined;
+  const safeColorGrading = colorGrading ? clampColorGradingConfig(colorGrading) : undefined;
+
+  return {
+    id: typeof id === 'string' && id.trim() ? id : createTimelineId(),
+    name: safeName,
+    src,
+    mediaType: mediaType === 'image' ? 'image' : 'video',
+    ...(typeof assetId === 'string' ? { assetId } : {}),
+    ...(typeof poster === 'string' ? { poster } : {}),
+    ...(safeDuration !== undefined ? { duration: safeDuration } : {}),
+    ...(safeSourceStart !== undefined ? { sourceStart: safeSourceStart } : {}),
+    ...(safeSourceDuration !== undefined ? { sourceDuration: safeSourceDuration } : {}),
+    ...(muted !== undefined ? { muted: Boolean(muted) } : {}),
+    ...(safeVolume !== undefined ? { volume: safeVolume } : {}),
+    ...(safePlaybackRate !== undefined ? { playbackRate: safePlaybackRate } : {}),
+    ...(fit === 'contain' || fit === 'cover' ? { fit } : {}),
+    ...(safeColorGrading ? { colorGrading: safeColorGrading } : {}),
+  };
+};
+
+export const normalizeTimelineTake = (take: unknown): TimelineTake | null => {
+  if (!take || typeof take !== 'object') return null;
+  const source = take as Record<string, unknown>;
+  if (typeof source.src !== 'string' || !source.src.trim()) return null;
+  if (source.mediaType !== 'video' && source.mediaType !== 'image') return null;
+  return createTimelineTake({
+    id: typeof source.id === 'string' && source.id.trim() ? source.id : undefined,
+    name: typeof source.name === 'string' ? source.name : undefined,
+    src: source.src,
+    mediaType: source.mediaType,
+    assetId: typeof source.assetId === 'string' ? source.assetId : undefined,
+    poster: typeof source.poster === 'string' ? source.poster : undefined,
+    duration: parseOptionalFiniteNumber(source.duration),
+    sourceStart: parseOptionalFiniteNumber(source.sourceStart),
+    sourceDuration: parseOptionalFiniteNumber(source.sourceDuration),
+    muted: typeof source.muted === 'boolean' ? source.muted : undefined,
+    volume: parseOptionalFiniteNumber(source.volume),
+    playbackRate: parseOptionalFiniteNumber(source.playbackRate),
+    fit: source.fit === 'cover' || source.fit === 'contain' ? source.fit : undefined,
+    colorGrading: clampColorGradingConfig(source.colorGrading),
+  });
+};
 
 export const createTimelineBookmark = ({
   id,
@@ -1113,6 +1239,15 @@ export const ensureNodeTimeline = (
     DEFAULT_INTERACTION_CLIP_DURATION
   );
 
+  const normalizedTakes = (Array.isArray(timeline?.takes) ? timeline.takes : [])
+    .map((take) => normalizeTimelineTake(take))
+    .filter((take): take is TimelineTake => Boolean(take));
+  const resolvedActiveTakeId = normalizedTakes.length > 0
+    ? (typeof timeline?.activeTakeId === 'string' && normalizedTakes.some((take) => take.id === timeline.activeTakeId)
+        ? timeline.activeTakeId
+        : normalizedTakes[0].id)
+    : undefined;
+
   return {
     version: NODE_TIMELINE_VERSION,
     duration: roundTimelineTime(timelineDuration),
@@ -1121,6 +1256,8 @@ export const ensureNodeTimeline = (
       .map((bookmark) => normalizeTimelineBookmark(bookmark, timelineDuration))
       .filter((bookmark): bookmark is TimelineBookmark => Boolean(bookmark))
       .sort((first, second) => first.time - second.time),
+    ...(normalizedTakes.length > 0 ? { takes: normalizedTakes } : {}),
+    ...(resolvedActiveTakeId ? { activeTakeId: resolvedActiveTakeId } : {}),
   };
 };
 

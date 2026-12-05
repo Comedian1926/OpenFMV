@@ -7,6 +7,9 @@ import { PASEO_SETTINGS_STORAGE_KEY } from '@/app/_components/ai/EditorAiPanel';
 import AppWindowFrame from '@/app/_components/local/AppWindowFrame';
 import { createEmptyProject } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
+import enMessages from '@/messages/en.json';
+import jaMessages from '@/messages/ja.json';
+import koMessages from '@/messages/ko.json';
 import messages from '@/messages/zh-CN.json';
 
 let mockPathname = '/zh-CN/projects';
@@ -172,19 +175,19 @@ describe('AppWindowFrame', () => {
     expect(aiStopSession).toHaveBeenCalledTimes(1);
   });
 
-  it('opens AppSettingsModal with Paseo core engine, media providers config, and language switcher', async () => {
+  it('opens AppSettingsModal with Core Engine, media MCP plugins config, and language switcher without exposing restricted brand names', async () => {
     const getMediaProvidersConfig = vi.fn().mockResolvedValue({
       mediaProviders: [
         {
-          providerId: 'openai-image',
-          apiKey: 'sk-test-123',
-          baseUrl: 'https://api.openai.com/v1',
-          model: 'gpt-image-1',
+          providerId: 'minimax-video',
+          apiKey: 'mm-migrated-key',
+          baseUrl: 'https://api.minimax.io/v1',
+          model: 'video-01',
         },
       ],
     });
     const saveMediaProvidersConfig = vi.fn().mockImplementation(async (config) => config);
-    const testMediaProvider = vi.fn().mockResolvedValue({ ok: true, message: 'HTTP 200' });
+    const testMediaProvider = vi.fn().mockResolvedValue({ ok: true, message: 'Ready · npx detected' });
 
     window.openfmv = {
       getMediaProvidersConfig,
@@ -213,30 +216,21 @@ describe('AppWindowFrame', () => {
 
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).not.toMatch(/paseo/i);
     expect(dialog?.textContent).toContain(messages.settings.coreEngine);
-    expect(dialog?.textContent).toContain('paseo daemon start');
+    expect(dialog?.textContent).toContain(messages.settings.paseoProvidersTitle);
+    expect(dialog?.textContent).toContain('Claude');
+    expect(dialog?.textContent).toContain('Codex');
+    expect(dialog?.textContent).toContain(messages.settings.paseoAddProvider);
+    expect(dialog?.textContent).toContain(messages.settings.paseoUsageTitle);
     expect(dialog?.textContent).toContain(messages.settings.mediaProviders);
     expect(dialog?.textContent).toContain(messages.settings.language);
+    expect(dialog?.textContent).not.toContain(messages.settings.configuredProviders);
+    expect(dialog?.querySelector('[data-testid="paseo-daemon-status"]')).toBeNull();
+    expect(dialog?.querySelector('[data-testid="paseo-connection-toggle"]')).toBeNull();
+    expect(dialog?.querySelector('[data-testid="paseo-url-input"]')).toBeNull();
+    expect(dialog?.querySelector('[data-testid="paseo-provider-select"]')).toBeNull();
     expect(getMediaProvidersConfig).toHaveBeenCalledTimes(1);
-
-    const paseoUrlInput = dialog?.querySelector('[data-testid="paseo-url-input"]') as HTMLInputElement | null;
-    expect(paseoUrlInput?.value).toBe('ws://127.0.0.1:6767/ws');
-
-    await act(async () => {
-      if (paseoUrlInput) setInputValue(paseoUrlInput, 'ws://127.0.0.1:7788/ws');
-    });
-
-    const savePaseoButton = dialog?.querySelector('[data-testid="paseo-settings-save"]') as HTMLButtonElement | null;
-    await act(async () => {
-      savePaseoButton?.click();
-    });
-
-    const storedPaseo = JSON.parse(window.localStorage.getItem(PASEO_SETTINGS_STORAGE_KEY) || '{}') as {
-      paseoUrl?: string;
-      provider?: string;
-    };
-    expect(storedPaseo.paseoUrl).toBe('ws://127.0.0.1:7788/ws');
-    expect(storedPaseo.provider).toBe('claude/claude-sonnet-4-5');
 
     const languageTabButton = Array.from(dialog?.querySelectorAll('button') ?? []).find(
       (button) => button.textContent?.includes(messages.settings.language)
@@ -271,33 +265,282 @@ describe('AppWindowFrame', () => {
       mediaTabButton?.click();
     });
 
-    expect(dialog?.textContent).toContain('OpenAI Image');
+    expect(dialog?.textContent).not.toMatch(/paseo/i);
+    expect(dialog?.textContent).toContain(messages.settings.allPluginsSection);
+    expect(dialog?.textContent).toContain('Fal Media Hub (MCP)');
+    expect(dialog?.textContent).toContain('MiniMax Multimodal (MCP)');
+    expect(dialog?.querySelector('[data-testid="media-plugin-card-fal-mcp"] svg path[fill="#EC0648"]')).not.toBeNull();
+    expect(dialog?.querySelector('[data-testid="media-plugin-card-kling-mcp"] svg radialGradient')).not.toBeNull();
 
-    const testButton = Array.from(dialog?.querySelectorAll('button') ?? []).find(
-      (button) => button.textContent?.trim() === messages.settings.test
-    ) as HTMLButtonElement | undefined;
-    expect(testButton).toBeDefined();
+    const falConfigureBtn = dialog?.querySelector('[data-testid="media-plugin-configure-fal-mcp"]') as HTMLButtonElement | null;
+    expect(falConfigureBtn).not.toBeNull();
 
     await act(async () => {
-      testButton?.click();
+      falConfigureBtn?.click();
     });
 
-    expect(testMediaProvider).toHaveBeenCalledWith(expect.objectContaining({
-      providerId: 'openai-image',
-      apiKey: 'sk-test-123',
-      model: 'gpt-image-1',
-    }));
-    expect(dialog?.textContent).toContain('HTTP 200');
+    const falApiKeyInput = dialog?.querySelector('[data-testid="media-plugin-apikey-fal-mcp"]') as HTMLInputElement | null;
+    expect(falApiKeyInput).not.toBeNull();
 
-    const saveButton = Array.from(dialog?.querySelectorAll('button') ?? []).find(
-      (button) => button.textContent?.trim() === messages.settings.save
-    ) as HTMLButtonElement | undefined;
-    expect(saveButton).toBeDefined();
+    await act(async () => {
+      if (falApiKeyInput) setInputValue(falApiKeyInput, 'fal-secret-key');
+    });
+
+    const falTestButton = dialog?.querySelector('[data-testid="media-plugin-test-fal-mcp"]') as HTMLButtonElement | null;
+    expect(falTestButton).not.toBeNull();
+
+    await act(async () => {
+      falTestButton?.click();
+    });
+
+    expect(testMediaProvider).toHaveBeenCalledWith({
+      kind: 'builtin',
+      plugin: expect.objectContaining({
+        pluginId: 'fal-mcp',
+        enabled: true,
+        apiKey: 'fal-secret-key',
+      }),
+    });
+    expect(dialog?.textContent).toContain('Ready · npx detected');
+
+    const backToPluginsBtn = dialog?.querySelector('[data-testid="media-breadcrumb-back"]') as HTMLButtonElement | null;
+    expect(backToPluginsBtn).not.toBeNull();
+
+    await act(async () => {
+      backToPluginsBtn?.click();
+    });
+
+    const addCustomBtn = dialog?.querySelector('[data-testid="media-add-custom-mcp"]') as HTMLButtonElement | null;
+    expect(addCustomBtn).not.toBeNull();
+
+    await act(async () => {
+      addCustomBtn?.click();
+    });
+    expect(dialog?.querySelector('[data-testid="custom-mcp-card-custom-media-1"]')).not.toBeNull();
+
+    const saveButton = dialog?.querySelector('[data-testid="media-plugins-save"]') as HTMLButtonElement | null;
+    expect(saveButton).not.toBeNull();
 
     await act(async () => {
       saveButton?.click();
     });
 
     expect(saveMediaProvidersConfig).toHaveBeenCalledTimes(1);
+    const savedPayload = saveMediaProvidersConfig.mock.calls[0][0] as {
+      mediaPlugins: Array<{ pluginId: string; apiKey: string; enabled: boolean }>;
+      customMcpServers: Array<{ id: string }>;
+    };
+    expect(savedPayload.mediaPlugins.find((item) => item.pluginId === 'fal-mcp')).toMatchObject({
+      enabled: true,
+      apiKey: 'fal-secret-key',
+    });
+    expect(savedPayload.mediaPlugins.find((item) => item.pluginId === 'minimax-mcp')).toMatchObject({
+      enabled: true,
+      apiKey: 'mm-migrated-key',
+    });
+    expect(savedPayload.customMcpServers).toHaveLength(1);
+  });
+
+  it('auto-initializes Paseo client, drills into provider detail view for model config, and displays usage reports', async () => {
+    const aiProbeDaemon = vi.fn().mockResolvedValue({
+      status: 'connected',
+      url: 'ws://127.0.0.1:6767/ws',
+      providers: [
+        {
+          id: 'codex',
+          label: 'Codex',
+          status: 'ready',
+          enabled: true,
+          installed: true,
+          version: '0.174.0',
+          fetchedAt: new Date().toISOString(),
+          models: [
+            { id: 'gpt-5.4', label: 'GPT-5.4', description: 'Fast coding model', isDefault: true },
+            { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini', description: 'Lightweight model' },
+          ],
+          shownModels: [],
+          additionalModels: [],
+        },
+        {
+          id: 'claude',
+          label: 'Claude',
+          status: 'unavailable',
+          enabled: false,
+          installed: false,
+          version: null,
+          models: [],
+          shownModels: [],
+          additionalModels: [],
+        },
+      ],
+      defaultProvider: 'codex/gpt-5.4',
+      usageReports: [
+        {
+          id: 'codex',
+          sourceId: 'codex',
+          sourceLabel: 'Codex',
+          accountLabel: 'studio@example.com',
+          fetchedAt: '2026-12-05T12:00:00.000Z',
+          status: 'available',
+          planLabel: 'prolite',
+          windows: [
+            {
+              id: 'weekly',
+              label: '每周',
+              usedPct: 2,
+              resetsAt: '2026-12-12T00:57:00.000Z',
+            },
+          ],
+          balances: [
+            {
+              id: 'credits',
+              label: '积分',
+              remaining: 0,
+              unit: 'credits',
+            },
+          ],
+        },
+      ],
+      error: null,
+    });
+    const aiSetProviderEnabled = vi.fn().mockResolvedValue({
+      ok: true,
+      providerId: 'codex',
+      enabled: false,
+    });
+    const aiProviderAction = vi.fn().mockImplementation(async (req: { action: string; providerId: string }) => {
+      if (req.action === 'check_updates') {
+        return {
+          ok: true,
+          updateCheck: {
+            status: 'error',
+            message: 'https://api.github.com/repos/openai/codex/releases/latest returned 403',
+          },
+        };
+      }
+      if (req.action === 'diagnostic') {
+        return {
+          ok: true,
+          diagnostic: 'codex binary OK: /usr/local/bin/codex',
+        };
+      }
+      return { ok: true };
+    });
+
+    window.openfmv = {
+      aiProbeDaemon,
+      aiSetProviderEnabled,
+      aiProviderAction,
+    } as unknown as typeof window.openfmv;
+
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <NextIntlClientProvider locale="zh-CN" messages={messages}>
+          <AppWindowFrame><div>content</div></AppWindowFrame>
+        </NextIntlClientProvider>
+      );
+    });
+
+    const settingsButton = document.querySelector(`button[title="${messages.settings.open}"]`) as HTMLButtonElement;
+    await act(async () => {
+      settingsButton.click();
+    });
+
+    expect(aiProbeDaemon).toHaveBeenCalledWith({ paseoUrl: 'ws://127.0.0.1:6767/ws' });
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('[data-testid="paseo-daemon-status"]')).toBeNull();
+    expect(dialog?.querySelector('[data-testid="paseo-connection-toggle"]')).toBeNull();
+
+    const codexRow = dialog?.querySelector('[data-testid="paseo-provider-row-codex"]');
+    expect(codexRow?.textContent).toContain('0.174.0 · 2 个 Model');
+    const claudeRow = dialog?.querySelector('[data-testid="paseo-provider-row-claude"]');
+    expect(claudeRow?.textContent).toContain(messages.settings.paseoNotInstalled);
+
+    const usageCard = dialog?.querySelector('[data-testid="paseo-usage-card-codex"]');
+    expect(usageCard?.textContent).toContain('prolite');
+    expect(usageCard?.textContent).toContain('已使用 2%');
+    expect(usageCard?.textContent).toContain('剩余 0');
+    expect(usageCard?.textContent).toContain('studio@example.com');
+
+    const codexToggle = dialog?.querySelector('[data-testid="paseo-provider-toggle-codex"]') as HTMLButtonElement | null;
+    expect(codexToggle).not.toBeNull();
+    await act(async () => {
+      codexToggle?.click();
+    });
+    expect(aiSetProviderEnabled).toHaveBeenCalledWith({
+      paseoUrl: 'ws://127.0.0.1:6767/ws',
+      providerId: 'codex',
+      enabled: false,
+    });
+
+    const codexOpenButton = dialog?.querySelector('[data-testid="paseo-provider-open-codex"]') as HTMLButtonElement | null;
+    await act(async () => {
+      codexOpenButton?.click();
+    });
+
+    expect(aiProviderAction).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'check_updates',
+      providerId: 'codex',
+    }));
+    expect(dialog?.querySelector('[data-testid="paseo-detail-version"]')?.textContent).toBe('0.174.0');
+    expect(dialog?.querySelector('[data-testid="paseo-detail-update-status"]')?.textContent).toContain(
+      messages.settings.paseoUpdateCheckFailed
+    );
+    expect(dialog?.textContent).toContain(messages.settings.paseoNoCustomModels);
+
+    const searchInput = dialog?.querySelector('[data-testid="paseo-detail-models-search"]') as HTMLInputElement | null;
+    await act(async () => {
+      if (searchInput) setInputValue(searchInput, 'mini');
+    });
+    expect(dialog?.querySelector('[data-testid="paseo-detail-model-row-gpt-5.4"]')).toBeNull();
+    expect(dialog?.querySelector('[data-testid="paseo-detail-model-row-gpt-5.4-mini"]')).not.toBeNull();
+
+    const selectMiniButton = dialog?.querySelector('[data-testid="paseo-detail-model-default-gpt-5.4-mini"]') as HTMLButtonElement | null;
+    await act(async () => {
+      selectMiniButton?.click();
+    });
+
+    const stored = JSON.parse(window.localStorage.getItem(PASEO_SETTINGS_STORAGE_KEY) || '{}') as {
+      provider?: string;
+    };
+    expect(stored.provider).toBe('codex/gpt-5.4-mini');
+
+    const diagnosticBtn = dialog?.querySelector('[data-testid="paseo-detail-diagnostic-btn"]') as HTMLButtonElement | null;
+    await act(async () => {
+      diagnosticBtn?.click();
+    });
+    expect(dialog?.querySelector('[data-testid="paseo-detail-diagnostic-output"]')?.textContent).toContain(
+      'codex binary OK'
+    );
+
+    const backBtn = dialog?.querySelector('[data-testid="paseo-breadcrumb-back"]') as HTMLButtonElement | null;
+    await act(async () => {
+      backBtn?.click();
+    });
+    expect(dialog?.querySelector('[data-testid="paseo-provider-row-codex"]')).not.toBeNull();
+  });
+
+  it('contains zero user-visible restricted brand mentions across all 4 locale bundles', () => {
+    const collectValues = (node: unknown): string[] => {
+      if (typeof node === 'string') return [node];
+      if (!node || typeof node !== 'object') return [];
+      return Object.values(node).flatMap(collectValues);
+    };
+
+    const allBundles = [
+      { locale: 'zh-CN', data: messages },
+      { locale: 'en', data: enMessages },
+      { locale: 'ja', data: jaMessages },
+      { locale: 'ko', data: koMessages },
+    ];
+
+    for (const bundle of allBundles) {
+      const offenders = collectValues(bundle.data).filter((value) => /paseo/i.test(value));
+      expect(offenders, `Found restricted brand text in ${bundle.locale}`).toEqual([]);
+    }
   });
 });

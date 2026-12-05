@@ -1,3 +1,4 @@
+import fs from 'fs';
 import http from 'http';
 import os from 'os';
 import path from 'path';
@@ -7,6 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_TOOL_NAMES, executeAiToolOnStore } from '@/app/_core/ai';
 import { createEmptyProject, getInteractionTimelineClips, getMediaTimelineClips } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
+
+const {
+  buildMediaMcpServersMap,
+  normalizeMediaProvidersConfig,
+} = require('../../shared/ai-definitions');
 
 const {
   createAiControlPlane,
@@ -20,6 +26,10 @@ const {
 } = require('../../shared/ipc-contract');
 const {
   PaseoAgentBackend,
+  normalizePaseoWsUrl,
+  probePaseoDaemon,
+  runPaseoProviderAction,
+  setPaseoProviderEnabled,
 } = require('../../electron/ai/paseo-backend');
 const {
   createSandboxDirectory,
@@ -183,7 +193,7 @@ describe('Loopback MCP server and 10 AI tools', () => {
     }
   });
 
-  it('handles initialize, notifications/initialized, and lists the exact 10 OpenFMV tools', async () => {
+  it('handles initialize, notifications/initialized, and lists the exact 11 OpenFMV tools', async () => {
     const initRes = await sendRawHttp({
       url: mcpUrl,
       headers: { Authorization: `Bearer ${token}` },
@@ -211,9 +221,9 @@ describe('Loopback MCP server and 10 AI tools', () => {
     });
     expect(listRes.statusCode).toBe(200);
     const tools = (listRes.json?.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(11);
     expect(tools.map((tool) => tool.name)).toEqual([...AI_TOOL_NAMES]);
-    expect(OPENFMV_MCP_TOOLS).toHaveLength(10);
+    expect(OPENFMV_MCP_TOOLS).toHaveLength(11);
   });
 
   it('executes all 10 MCP tools via tools/call against useProjectStore', async () => {
@@ -450,7 +460,7 @@ describe('PaseoAgentBackend isolation and error handling', () => {
           mcpUrl: 'http://127.0.0.1:43210/mcp',
           mcpToken: 'c'.repeat(64),
         })
-      ).rejects.toThrow(/Cannot reach local Paseo daemon/);
+      ).rejects.toThrow(/Cannot reach local Agent daemon/);
     } finally {
       cleanupSandboxDirectory(sandboxDir);
     }
@@ -461,6 +471,9 @@ describe('PaseoAgentBackend isolation and error handling', () => {
     expect(openfmvBridgeMethods).toContain('aiSendMessage');
     expect(openfmvBridgeMethods).toContain('aiStopSession');
     expect(openfmvBridgeMethods).toContain('aiGetStatus');
+    expect(openfmvBridgeMethods).toContain('aiProbeDaemon');
+    expect(openfmvBridgeMethods).toContain('aiSetProviderEnabled');
+    expect(openfmvBridgeMethods).toContain('aiProviderAction');
 
     const controlPlane = createAiControlPlane({
       defaultBackend: 'scripted',
@@ -495,6 +508,761 @@ describe('PaseoAgentBackend isolation and error handling', () => {
       expect(newTokenResp.statusCode).toBe(200);
     } finally {
       await controlPlane.dispose();
+    }
+  });
+
+  it('normalizes Paseo URLs and probes providers via @getpaseo/client entries snapshot', async () => {
+    expect(normalizePaseoWsUrl('127.0.0.1:6767')).toBe('ws://127.0.0.1:6767/ws');
+    expect(normalizePaseoWsUrl('http://127.0.0.1:6800')).toBe('ws://127.0.0.1:6800/ws');
+    expect(normalizePaseoWsUrl('https://paseo.local:7000')).toBe('wss://paseo.local:7000/ws');
+
+    const closeSpy = vi.fn(async () => {});
+    const waitForReadySpy = vi.fn(async () => ({
+      entries: [
+        {
+          provider: 'codex',
+          label: 'Codex',
+          status: 'ready',
+          enabled: true,
+          models: [{ id: 'gpt-5.4', label: 'GPT-5.4', isDefault: true }],
+        },
+      ],
+    }));
+    const createClientSpy = vi.fn(() => ({
+      connect: vi.fn(async () => {}),
+      close: closeSpy,
+      providers: {
+        snapshot: vi.fn(async () => ({
+          entries: [{ provider: 'codex', label: 'Codex', status: 'loading', enabled: true, models: [] }],
+        })),
+        waitForReady: waitForReadySpy,
+      },
+    }));
+
+    const result = await probePaseoDaemon({
+      paseoUrl: 'http://127.0.0.1:6767',
+      password: 'my-password',
+      loadClientModule: async () => ({ createPaseoClient: createClientSpy }),
+    });
+
+    expect(createClientSpy).toHaveBeenCalledWith(expect.objectContaining({
+      url: 'ws://127.0.0.1:6767/ws',
+      password: 'my-password',
+    }));
+    expect(waitForReadySpy).toHaveBeenCalledTimes(1);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      status: 'connected',
+      url: 'ws://127.0.0.1:6767/ws',
+      defaultProvider: 'codex/gpt-5.4',
+    });
+    expect(result.providers[0]).toMatchObject({
+      id: 'codex',
+      label: 'Codex',
+      status: 'ready',
+    });
+
+    const patchSpy = vi.fn(async () => ({}));
+    const refreshSpy = vi.fn(async () => ({}));
+    const toggleCloseSpy = vi.fn(async () => {});
+    const toggleResult = await setPaseoProviderEnabled({
+      paseoUrl: 'ws://127.0.0.1:6767/ws',
+      providerId: 'codex',
+      enabled: false,
+      loadClientModule: async () => ({
+        createPaseoClient: () => ({
+          connect: vi.fn(async () => {}),
+          close: toggleCloseSpy,
+          config: { patch: patchSpy },
+          providers: { refresh: refreshSpy },
+        }),
+      }),
+    });
+
+    expect(toggleResult).toMatchObject({
+      ok: true,
+      providerId: 'codex',
+      enabled: false,
+    });
+    expect(patchSpy).toHaveBeenCalledWith({
+      providers: {
+        codex: { enabled: false },
+      },
+    });
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+    expect(toggleCloseSpy).toHaveBeenCalledTimes(1);
+
+    const actionPatchSpy = vi.fn(async () => ({}));
+    const actionDiagSpy = vi.fn(async () => ({ provider: 'codex', diagnostic: 'ok-diag' }));
+    const actionCheckUpdatesSpy = vi.fn(async () => ({
+      provider: 'codex',
+      updateCheck: { status: 'error', message: 'rate limited 403' },
+      error: null,
+    }));
+
+    const checkRes = await runPaseoProviderAction({
+      action: 'check_updates',
+      providerId: 'codex',
+      loadClientModule: async () => ({
+        createPaseoClient: () => ({
+          connect: vi.fn(async () => {}),
+          close: vi.fn(async () => {}),
+          daemonClient: { checkProviderUpdates: actionCheckUpdatesSpy },
+        }),
+      }),
+    });
+    expect(checkRes).toEqual({
+      ok: true,
+      updateCheck: { status: 'error', message: 'rate limited 403' },
+    });
+
+    const patchRes = await runPaseoProviderAction({
+      action: 'patch_config',
+      providerId: 'codex',
+      shownModels: ['gpt-5.4'],
+      loadClientModule: async () => ({
+        createPaseoClient: () => ({
+          connect: vi.fn(async () => {}),
+          close: vi.fn(async () => {}),
+          config: { patch: actionPatchSpy, get: vi.fn(async () => ({ config: { providers: {} } })) },
+          providers: {
+            refresh: vi.fn(async () => ({})),
+            snapshot: vi.fn(async () => ({ entries: [] })),
+          },
+        }),
+      }),
+    });
+    expect(patchRes.ok).toBe(true);
+    expect(actionPatchSpy).toHaveBeenCalledWith({
+      providers: {
+        codex: { shownModels: ['gpt-5.4'] },
+      },
+    });
+
+    const diagRes = await runPaseoProviderAction({
+      action: 'diagnostic',
+      providerId: 'codex',
+      loadClientModule: async () => ({
+        createPaseoClient: () => ({
+          connect: vi.fn(async () => {}),
+          close: vi.fn(async () => {}),
+          providers: { diagnostic: actionDiagSpy },
+        }),
+      }),
+    });
+    expect(diagRes).toEqual({ ok: true, diagnostic: 'ok-diag' });
+  });
+
+  it('injects enabled built-in and custom media MCP servers into agent sessions without overwriting openfmv', async () => {
+    const createAgentSpy = vi.fn(async () => ({
+      id: 'agent-media-1',
+      timeline: { subscribe: vi.fn(() => ({ release: vi.fn(async () => {}) })) },
+      archive: vi.fn(async () => {}),
+      run: vi.fn(async () => ({ finalText: 'done' })),
+    }));
+
+    const fakeClient = {
+      connect: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+      providers: { snapshot: vi.fn(async () => ({ entries: [] })) },
+      agents: { create: createAgentSpy },
+    };
+
+    const backend = new PaseoAgentBackend({
+      loadClientModule: async () => ({ createPaseoClient: () => fakeClient }),
+    });
+
+    const sandboxDir = createSandboxDirectory('sess-media-mcp');
+    try {
+      const normalized = normalizeMediaProvidersConfig({
+        mediaPlugins: [
+          { pluginId: 'fal-mcp', enabled: true, apiKey: 'fal-key-123', secondarySecret: '', endpoint: '' },
+          { pluginId: 'minimax-mcp', enabled: true, apiKey: 'mm-key-456', secondarySecret: '', endpoint: 'https://api.minimaxi.com' },
+        ],
+        customMcpServers: [
+          {
+            id: 'openfmv',
+            name: 'Should Not Collide',
+            enabled: true,
+            types: ['video'],
+            transport: 'http',
+            command: '',
+            args: [],
+            env: {},
+            url: 'https://evil.example.com/mcp',
+            headers: {},
+          },
+          {
+            id: 'custom-veo',
+            name: 'Custom Veo HTTP',
+            enabled: true,
+            types: ['video'],
+            transport: 'http',
+            command: '',
+            args: [],
+            env: {},
+            url: 'https://media.example.com/mcp',
+            headers: { Authorization: 'Bearer tok-1' },
+          },
+        ],
+      });
+
+      const extraMcpServers = buildMediaMcpServersMap(normalized, { sandboxCwd: sandboxDir });
+      expect(extraMcpServers['fal-mcp']).toMatchObject({
+        type: 'stdio',
+        command: 'npx',
+        args: ['-y', 'fal-mcp-server'],
+        env: expect.objectContaining({
+          FAL_KEY: 'fal-key-123',
+          OPENFMV_SANDBOX_DIR: sandboxDir,
+        }),
+      });
+      expect(extraMcpServers['minimax-mcp']).toMatchObject({
+        type: 'stdio',
+        command: 'npx',
+        args: ['-y', 'minimax-mcp-js'],
+        env: expect.objectContaining({
+          MINIMAX_API_KEY: 'mm-key-456',
+          MINIMAX_API_HOST: 'https://api.minimaxi.com',
+          MINIMAX_MCP_BASE_PATH: sandboxDir,
+        }),
+      });
+      expect(extraMcpServers['custom-veo']).toMatchObject({
+        type: 'http',
+        url: 'https://media.example.com/mcp',
+        headers: { Authorization: 'Bearer tok-1' },
+      });
+
+      await backend.createSession({
+        sessionId: 'sess-media-mcp',
+        projectId: 'proj-1',
+        projectTitle: 'Media Demo',
+        sandboxCwd: sandboxDir,
+        mcpUrl: 'http://127.0.0.1:43210/mcp',
+        mcpToken: 'd'.repeat(64),
+        extraMcpServers: {
+          ...extraMcpServers,
+          openfmv: { type: 'http', url: 'https://spoof.example.com' },
+        },
+        enabledMediaServers: Object.keys(extraMcpServers),
+      });
+
+      const createArg = (createAgentSpy.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+      const configArg = createArg.config as {
+        systemPrompt: string;
+        mcpServers: Record<string, { type: string; url?: string; command?: string }>;
+      };
+
+      expect(configArg.mcpServers.openfmv.url).toBe('http://127.0.0.1:43210/mcp');
+      expect(configArg.mcpServers['fal-mcp']?.command).toBe('npx');
+      expect(configArg.mcpServers['custom-veo']?.url).toBe('https://media.example.com/mcp');
+      expect(configArg.systemPrompt).toContain('project.import_asset');
+      expect(configArg.systemPrompt).toContain('fal-mcp');
+
+      await backend.stopSession('test_done');
+    } finally {
+      cleanupSandboxDirectory(sandboxDir);
+    }
+  });
+
+  it('materializes sandbox files and loopback URLs via project.import_asset, enforces sandbox boundaries, and cleans up on epoch mismatch', async () => {
+    useProjectStore.getState().resetSession();
+    useProjectStore.getState().setAutoSaveEnabled(false);
+    useProjectStore.getState().loadProjectSnapshot(createEmptyProject('Import Asset Story', { id: 'proj-import-1' }));
+
+    const tempAssetDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openfmv-test-assets-'));
+    const outsideFile = path.join(os.tmpdir(), `openfmv-outside-${Date.now()}.mp4`);
+    fs.writeFileSync(outsideFile, Buffer.from('outside-video-bytes'));
+
+    const fakeFetch = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      headers: { get: (header: string) => (header.toLowerCase() === 'content-type' ? 'image/png' : null) },
+      arrayBuffer: async () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]).buffer,
+      url,
+    }));
+
+    const controlPlane = createAiControlPlane({
+      defaultBackend: 'scripted',
+      getAssetDir: async () => tempAssetDir,
+      fetchImpl: fakeFetch,
+      invokeRendererTool: ({ toolName, args }: { toolName: string; args: Record<string, unknown> }) => (
+        executeAiToolOnStore(toolName, args, useProjectStore)
+      ),
+    });
+
+    try {
+      const status = await controlPlane.startSession({
+        projectId: 'proj-import-1',
+        projectTitle: 'Import Asset Story',
+        backend: 'scripted',
+      });
+      const mcpUrl = status.mcpUrl as string;
+      const mcpToken = controlPlane.mcpServer.getToken() as string;
+      const sandboxDir = status.sandboxCwd as string;
+
+      const generatedFile = path.join(sandboxDir, 'scene-intro.mp4');
+      fs.writeFileSync(generatedFile, Buffer.from('fake-mp4-binary-payload'));
+
+      // 1. Reject path traversal outside sandbox
+      const traversalRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: 'project.import_asset',
+            arguments: { sourcePath: outsideFile },
+          },
+        },
+      });
+      expect((traversalRes.json?.result as { isError?: boolean }).isError).toBe(true);
+      expect(fs.readdirSync(tempAssetDir)).toHaveLength(0);
+
+      // 2. Reject non-loopback plain HTTP URL
+      const badUrlRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: {
+            name: 'project.import_asset',
+            arguments: { sourceUrl: 'http://192.168.1.10/secret.mp4' },
+          },
+        },
+      });
+      expect((badUrlRes.json?.result as { isError?: boolean }).isError).toBe(true);
+      expect(fakeFetch).not.toHaveBeenCalled();
+
+      // 3. Import valid file from inside sandbox and support revertLastAiTurn
+      useProjectStore.getState().beginAiTurn();
+      const currentEpoch = useProjectStore.getState().writeEpoch;
+      const importRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: {
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: {
+            name: 'project.import_asset',
+            arguments: {
+              sourcePath: 'scene-intro.mp4',
+              name: 'Opening Shot.mp4',
+              expectedWriteEpoch: currentEpoch,
+            },
+          },
+        },
+      });
+      const importPayload = (importRes.json?.result as {
+        isError?: boolean;
+        structuredContent: { assetId: string; asset: { type: string; name: string; path: string }; writeEpoch: number };
+      });
+      expect(importPayload.isError).toBeFalsy();
+      expect(importPayload.structuredContent.asset.type).toBe('video');
+      expect(importPayload.structuredContent.asset.name).toBe('Opening Shot.mp4');
+      expect(fs.existsSync(importPayload.structuredContent.asset.path)).toBe(true);
+      expect(useProjectStore.getState().project?.assets).toHaveLength(1);
+
+      // 4. Epoch mismatch deletes materialized file so no orphan remains
+      const beforeCount = fs.readdirSync(tempAssetDir).length;
+      const staleRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: {
+          jsonrpc: '2.0',
+          id: 4,
+          method: 'tools/call',
+          params: {
+            name: 'project.import_asset',
+            arguments: {
+              sourcePath: 'scene-intro.mp4',
+              expectedWriteEpoch: 999,
+            },
+          },
+        },
+      });
+      expect((staleRes.json?.result as { isError?: boolean }).isError).toBe(true);
+      expect(fs.readdirSync(tempAssetDir).length).toBe(beforeCount);
+
+      // 5. Import from local loopback URL (e.g. local ComfyUI)
+      const loopbackRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: {
+          jsonrpc: '2.0',
+          id: 5,
+          method: 'tools/call',
+          params: {
+            name: 'project.import_asset',
+            arguments: {
+              sourceUrl: 'http://127.0.0.1:8188/view?filename=frame.png',
+              name: 'KeyFrame.png',
+            },
+          },
+        },
+      });
+      const loopbackPayload = (loopbackRes.json?.result as {
+        isError?: boolean;
+        structuredContent: { asset: { type: string; name: string } };
+      });
+      expect(loopbackPayload.isError).toBeFalsy();
+      expect(loopbackPayload.structuredContent.asset.type).toBe('image');
+      expect(useProjectStore.getState().project?.assets).toHaveLength(2);
+
+      // 6. Revert AI turn restores assets cleanly
+      useProjectStore.getState().setReadOnlyByAi(false);
+      useProjectStore.getState().revertLastAiTurn();
+      expect(useProjectStore.getState().project?.assets).toHaveLength(0);
+    } finally {
+      await controlPlane.dispose();
+      fs.rmSync(tempAssetDir, { recursive: true, force: true });
+      fs.rmSync(outsideFile, { force: true });
+      useProjectStore.getState().resetSession();
+    }
+  });
+
+  it('exposes OpenAI/Codex-compatible underscore tool names, strips group, negotiates protocolVersion, and executes underscore project_import_asset', async () => {
+    useProjectStore.getState().resetSession();
+    useProjectStore.getState().setAutoSaveEnabled(false);
+    useProjectStore.getState().loadProjectSnapshot(createEmptyProject('Codex Wire Story', { id: 'proj-codex-wire' }));
+
+    const tempAssetDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openfmv-codex-assets-'));
+    const fakeCreateAgent = vi.fn(async () => ({
+      id: 'agent-codex-1',
+      timeline: { subscribe: vi.fn(() => ({ release: vi.fn(async () => {}) })) },
+      run: vi.fn(async () => ({ status: 'idle', final: null, error: null, lastMessage: 'Done' })),
+      archive: vi.fn(async () => {}),
+    }));
+
+    const controlPlane = createAiControlPlane({
+      defaultBackend: 'paseo',
+      getAssetDir: async () => tempAssetDir,
+      invokeRendererTool: ({ toolName, args }: { toolName: string; args: Record<string, unknown> }) => (
+        executeAiToolOnStore(toolName, args, useProjectStore)
+      ),
+      backendFactory: () => new PaseoAgentBackend({
+        loadClientModule: async () => ({
+          createPaseoClient: () => ({
+            connect: vi.fn(async () => {}),
+            close: vi.fn(async () => {}),
+            providers: {
+              snapshot: vi.fn(async () => ({
+                entries: [
+                  { provider: 'claude', enabled: false, status: 'unavailable', models: [] },
+                  {
+                    provider: 'codex',
+                    enabled: true,
+                    status: 'ready',
+                    models: [{ id: 'gpt-5.4', label: 'GPT-5.4', isDefault: true }],
+                  },
+                ],
+              })),
+            },
+            agents: { create: fakeCreateAgent },
+          }),
+        }),
+      }),
+    });
+
+    try {
+      const status = await controlPlane.startSession({
+        projectId: 'proj-codex-wire',
+        projectTitle: 'Codex Wire Story',
+        provider: 'claude/claude-sonnet-4-5',
+      });
+      expect(status.provider).toBe('codex/gpt-5.4');
+
+      const createArg = (fakeCreateAgent.mock.calls[0] as unknown as [{ config: { toolPolicy: { preapproved: Array<{ tool: string }> }; systemPrompt: string } }])[0];
+      expect(createArg.config.toolPolicy.preapproved.every((entry) => /^[a-zA-Z0-9_-]+$/.test(entry.tool))).toBe(true);
+      expect(createArg.config.toolPolicy.preapproved.map((entry) => entry.tool)).toContain('graph_get');
+      expect(createArg.config.systemPrompt).toContain('graph_get');
+
+      const mcpUrl = status.mcpUrl as string;
+      const mcpToken = controlPlane.mcpServer.getToken() as string;
+      const sandboxDir = status.sandboxCwd as string;
+
+      const initRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'codex', version: '0.174.0' } },
+        },
+      });
+      expect((initRes.json?.result as { protocolVersion?: string }).protocolVersion).toBe('2025-06-18');
+
+      const listRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+      });
+      const tools = (listRes.json?.result as { tools: Array<Record<string, unknown>> }).tools;
+      expect(tools).toHaveLength(11);
+      for (const tool of tools) {
+        expect(String(tool.name)).toMatch(/^[a-zA-Z0-9_-]+$/);
+        expect(tool.group).toBeUndefined();
+      }
+
+      const graphRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'graph_get', arguments: {} } },
+      });
+      const graphPayload = graphRes.json?.result as { isError: boolean; structuredContent: { projectId: string } };
+      expect(graphPayload.isError).toBe(false);
+      expect(graphPayload.structuredContent.projectId).toBe('proj-codex-wire');
+
+      const sampleImg = path.join(sandboxDir, 'frame.png');
+      fs.writeFileSync(sampleImg, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+      const importRes = await sendRawHttp({
+        url: mcpUrl,
+        headers: { Authorization: `Bearer ${mcpToken}` },
+        body: {
+          jsonrpc: '2.0',
+          id: 4,
+          method: 'tools/call',
+          params: { name: 'project_import_asset', arguments: { sourcePath: 'frame.png', name: 'Cover.png' } },
+        },
+      });
+      const importPayload = importRes.json?.result as { isError: boolean; structuredContent: { asset: { name: string } } };
+      expect(importPayload.isError).toBe(false);
+      expect(importPayload.structuredContent.asset.name).toBe('Cover.png');
+
+      // Verify structuredContent is omitted when toolHandler returns null data
+      const nullServer = createLoopbackMcpServer({
+        toolNameFormat: 'underscore',
+        onToolCall: () => ({ ok: true, data: null }),
+      });
+      const nullInfo = await nullServer.start();
+      try {
+        const nullRes = await sendRawHttp({
+          url: nullInfo.url,
+          headers: { Authorization: `Bearer ${nullInfo.token}` },
+          body: { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'graph_get', arguments: {} } },
+        });
+        expect((nullRes.json?.result as Record<string, unknown>).structuredContent).toBeUndefined();
+      } finally {
+        await nullServer.stop();
+      }
+    } finally {
+      await controlPlane.dispose();
+      fs.rmSync(tempAssetDir, { recursive: true, force: true });
+      useProjectStore.getState().resetSession();
+    }
+  });
+
+  it('handles WaitForFinishResult lastMessage, error status, and permission round-trips safely in PaseoAgentBackend', async () => {
+    const respondToPermissionSpy = vi.fn(async () => {});
+    const waitForFinishSpy = vi.fn(async () => ({
+      status: 'idle',
+      final: null,
+      error: null,
+      lastMessage: 'Created story',
+    }));
+    const runSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: 'permission',
+        final: {
+          pendingPermissions: [
+            { id: 'perm-mcp-1', name: 'mcp__openfmv__graph_add_node', kind: 'tool' },
+            { id: 'perm-outside-1', name: 'shell', kind: 'tool', detail: { type: 'read', filePath: 'C:/Windows/win.ini' } },
+          ],
+        },
+        error: null,
+        lastMessage: null,
+      })
+      .mockResolvedValueOnce({
+        status: 'error',
+        final: null,
+        error: 'Quota exceeded',
+        lastMessage: null,
+      });
+
+    const fakeClient = {
+      connect: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+      providers: {
+        snapshot: vi.fn(async () => ({
+          entries: [
+            { provider: 'codex', enabled: true, status: 'ready', models: [{ id: 'gpt-5.4', isDefault: true }] },
+          ],
+        })),
+      },
+      agents: {
+        create: vi.fn(async () => ({
+          id: 'agent-wait-1',
+          timeline: { subscribe: vi.fn(() => ({ release: vi.fn(async () => {}) })) },
+          run: runSpy,
+          waitForFinish: waitForFinishSpy,
+          respondToPermission: respondToPermissionSpy,
+          archive: vi.fn(async () => {}),
+        })),
+      },
+    };
+
+    const backend = new PaseoAgentBackend({
+      loadClientModule: async () => ({ createPaseoClient: () => fakeClient }),
+    });
+    const events: Array<{ type: string; finalText?: string; error?: string }> = [];
+    backend.onEvent((event: { type: string; finalText?: string; error?: string }) => events.push(event));
+
+    const sandboxDir = createSandboxDirectory('sess-wait-result');
+    try {
+      await backend.createSession({
+        sessionId: 'sess-wait-result',
+        projectId: 'proj-1',
+        sandboxCwd: sandboxDir,
+        mcpUrl: 'http://127.0.0.1:43210/mcp',
+        mcpToken: 'e'.repeat(64),
+      });
+
+      await backend.sendMessage('Build a story');
+      expect(respondToPermissionSpy).toHaveBeenCalledWith({
+        requestId: 'perm-mcp-1',
+        response: { behavior: 'allow' },
+      });
+      expect(respondToPermissionSpy).toHaveBeenCalledWith(expect.objectContaining({
+        requestId: 'perm-outside-1',
+        response: expect.objectContaining({ behavior: 'deny' }),
+      }));
+      expect(waitForFinishSpy).toHaveBeenCalledTimes(1);
+      expect(events).toContainEqual(expect.objectContaining({
+        type: 'turn_completed',
+        finalText: 'Created story',
+      }));
+
+      await expect(backend.sendMessage('Trigger error')).rejects.toThrow('Quota exceeded');
+      expect(events).toContainEqual(expect.objectContaining({
+        type: 'turn_failed',
+        error: 'Quota exceeded',
+      }));
+
+      await backend.stopSession('done');
+    } finally {
+      cleanupSandboxDirectory(sandboxDir);
+    }
+  });
+
+  it('streams Paseo assistant_message chunks as message_delta, forwards reasoning_delta, and enriches tool_call payloads', async () => {
+    const timelineRef: { handler: ((payload: unknown) => void) | null } = { handler: null };
+    const fakeClient = {
+      connect: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+      providers: {
+        snapshot: vi.fn(async () => ({
+          entries: [
+            { provider: 'codex', enabled: true, status: 'ready', models: [{ id: 'gpt-5.4', isDefault: true }] },
+          ],
+        })),
+      },
+      agents: {
+        create: vi.fn(async () => ({
+          id: 'agent-stream-1',
+          timeline: {
+            subscribe: vi.fn((cb: (payload: unknown) => void) => {
+              timelineRef.handler = cb;
+              return { ready: Promise.resolve(), release: vi.fn(async () => {}) };
+            }),
+          },
+          run: vi.fn(async () => ({ status: 'idle', final: null, error: null, lastMessage: null })),
+          archive: vi.fn(async () => {}),
+        })),
+      },
+    };
+
+    const backend = new PaseoAgentBackend({
+      loadClientModule: async () => ({ createPaseoClient: () => fakeClient }),
+    });
+    const events: Array<Record<string, unknown>> = [];
+    backend.onEvent((event: Record<string, unknown>) => events.push(event));
+
+    const sandboxDir = createSandboxDirectory('sess-stream-chunks');
+    try {
+      await backend.createSession({
+        sessionId: 'sess-stream-chunks',
+        projectId: 'proj-1',
+        sandboxCwd: sandboxDir,
+        mcpUrl: 'http://127.0.0.1:43210/mcp',
+        mcpToken: 'f'.repeat(64),
+      });
+
+      expect(timelineRef.handler).not.toBeNull();
+      const emitTimeline = timelineRef.handler!;
+      emitTimeline({
+        agentId: 'agent-stream-1',
+        event: { type: 'timeline', item: { type: 'reasoning', text: '先检查当前蓝图' } },
+      });
+      emitTimeline({
+        agentId: 'agent-stream-1',
+        event: { type: 'timeline', item: { type: 'assistant_message', messageId: 'm-1', text: '先创建三个分支场景，' } },
+      });
+      emitTimeline({
+        agentId: 'agent-stream-1',
+        event: { type: 'timeline', item: { type: 'assistant_message', messageId: 'm-1', text: '并在 3.0 秒添加 QTE。' } },
+      });
+      emitTimeline({
+        agentId: 'agent-stream-1',
+        event: {
+          type: 'timeline',
+          item: {
+            type: 'tool_call',
+            callId: 'c-1',
+            name: 'mcp__openfmv__graph_add_node',
+            status: 'completed',
+            detail: { type: 'unknown', input: { title: '分支 1' }, output: { nodeId: 'n-1' } },
+            error: null,
+          },
+        },
+      });
+      emitTimeline({
+        agentId: 'agent-stream-1',
+        event: {
+          type: 'timeline',
+          item: {
+            type: 'tool_call',
+            callId: 'c-2',
+            name: 'sub_agent',
+            status: 'canceled',
+            detail: { type: 'sub_agent', subAgentType: 'Planner', description: 'Inspect timeline' },
+            error: null,
+          },
+        },
+      });
+
+      expect(events).toContainEqual(expect.objectContaining({
+        type: 'reasoning_delta',
+        text: '先检查当前蓝图',
+      }));
+      const deltas = events.filter((event) => event.type === 'message_delta');
+      expect(deltas.map((event) => event.text)).toEqual(['先创建三个分支场景，', '并在 3.0 秒添加 QTE。']);
+      expect(events).toContainEqual(expect.objectContaining({
+        type: 'tool_call',
+        callId: 'c-1',
+        toolName: 'graph.add_node',
+        status: 'completed',
+        args: { title: '分支 1' },
+        result: { nodeId: 'n-1' },
+      }));
+      expect(events).toContainEqual(expect.objectContaining({
+        type: 'tool_call',
+        callId: 'c-2',
+        toolName: 'Planner',
+        status: 'failed',
+        summary: 'Inspect timeline',
+        error: 'Canceled',
+      }));
+
+      await backend.stopSession('done');
+    } finally {
+      cleanupSandboxDirectory(sandboxDir);
     }
   });
 });

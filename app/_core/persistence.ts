@@ -21,6 +21,16 @@ import {
 export const PROJECTS_STORAGE_KEY = 'openfmv-projects-v2';
 const VIDEO_POSTER_MAX_WIDTH = 360;
 
+const prewarmedProjectsCache = new Map<string, { updatedAt: string; resolved: OpenFMVProject }>();
+
+const cloneProject = (project: OpenFMVProject): OpenFMVProject => (
+  JSON.parse(JSON.stringify(project)) as OpenFMVProject
+);
+
+export const clearPrewarmedProjectsCache = () => {
+  prewarmedProjectsCache.clear();
+};
+
 export type OpenProjectResult =
   | { status: 'ok'; project: OpenFMVProject }
   | { status: 'canceled' }
@@ -101,6 +111,13 @@ export const collectProjectAssetsFromGraph = (
           addAsset(clip.src, `${node.id}-timeline-media`);
           addAsset(clip.poster, `${node.id}-timeline-poster`);
         }
+      }
+    }
+    const takes = (node.data.timeline as { takes?: Array<{ src?: unknown; poster?: unknown }> } | undefined)?.takes;
+    if (Array.isArray(takes)) {
+      for (const take of takes) {
+        addAsset(take?.src, `${node.id}-timeline-take`);
+        addAsset(take?.poster, `${node.id}-timeline-take-poster`);
       }
     }
   }
@@ -187,6 +204,7 @@ const readRawProjects = (): OpenFMVProject[] => {
 };
 
 const writeRawProjects = (projects: OpenFMVProject[]) => {
+  clearPrewarmedProjectsCache();
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
 };
@@ -248,12 +266,32 @@ export const resolveProjectForEditor = (project: OpenFMVProject): OpenFMVProject
         }
       }
     }
+    const takes = (node.data.timeline as { takes?: Array<{ src?: unknown; poster?: unknown }> } | undefined)?.takes;
+    if (Array.isArray(takes)) {
+      for (const take of takes) {
+        if (!take || typeof take !== 'object') continue;
+        if (take.src !== undefined) {
+          take.src = resolveProjectAssetValueForEditor(projectDirectory, take.src);
+        }
+        if (take.poster !== undefined) {
+          take.poster = resolveProjectAssetValueForEditor(projectDirectory, take.poster);
+        }
+      }
+    }
   }
+
+  const metadata = isRelativeAssetPath(project.metadata?.coverImage)
+    ? {
+        ...project.metadata,
+        coverImage: resolveProjectAssetValueForEditor(projectDirectory, project.metadata.coverImage) as string,
+      }
+    : project.metadata;
 
   return {
     ...project,
     assets,
     graphData,
+    metadata,
   };
 };
 
@@ -261,8 +299,31 @@ export const listProjects = (): OpenFMVProject[] => {
   return readRawProjects().sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 };
 
+export const prewarmProjectForEditor = (id: string | null | undefined): OpenFMVProject | null => {
+  if (!id) return null;
+  const project = listProjects().find((item) => item.id === id) ?? null;
+  if (!project) {
+    prewarmedProjectsCache.delete(id);
+    return null;
+  }
+  const cached = prewarmedProjectsCache.get(id);
+  if (cached && cached.updatedAt === project.updatedAt) {
+    return cloneProject(cached.resolved);
+  }
+  const resolved = resolveProjectForEditor(project);
+  prewarmedProjectsCache.set(id, {
+    updatedAt: project.updatedAt,
+    resolved: cloneProject(resolved),
+  });
+  return cloneProject(resolved);
+};
+
 export const loadProject = (id: string | null | undefined): OpenFMVProject | null => {
   if (!id) return null;
+  const cached = prewarmedProjectsCache.get(id);
+  if (cached) {
+    return cloneProject(cached.resolved);
+  }
   const project = listProjects().find((item) => item.id === id) ?? null;
   return project ? resolveProjectForEditor(project) : null;
 };

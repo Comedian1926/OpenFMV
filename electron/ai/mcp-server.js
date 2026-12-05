@@ -1,15 +1,39 @@
 const crypto = require('crypto');
 const http = require('http');
 
-const { OPENFMV_AI_TOOL_NAMES } = require('./agent-backend');
+const {
+  OPENFMV_AI_TOOL_NAMES,
+  normalizeOpenFMVToolName,
+  toUnderscoreToolName,
+} = require('./agent-backend');
+const { OPENFMV_MCP_TOOL_GROUPS } = require('./director-skill');
 
 const MCP_PROTOCOL_VERSION = '2025-03-26';
+const SUPPORTED_MCP_PROTOCOL_VERSIONS = new Set([
+  '2024-11-05',
+  '2025-03-26',
+  '2025-06-18',
+  '2025-11-25',
+]);
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+const EXPECTED_WRITE_EPOCH_SCHEMA = Object.freeze({
+  type: 'integer',
+  minimum: 0,
+  description: 'Optional optimistic concurrency writeEpoch from the previous tool response. Mismatches fail safely before mutating state.',
+});
 
 const OPENFMV_MCP_TOOLS = Object.freeze([
   {
     name: 'graph.get',
-    description: 'Read the active OpenFMV project blueprint graph (nodes, edges, entryNodeId, title).',
+    group: 'inspection_validation',
+    description: '[Tier 3 · Inspection & Validation] Read the active OpenFMV project blueprint graph (nodes, edges, entryNodeId, title, writeEpoch).',
+    annotations: {
+      readOnlyHint: true,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {},
@@ -18,7 +42,14 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
   },
   {
     name: 'graph.add_node',
-    description: 'Add a new start, scene, or end node to the project graph.',
+    group: 'graph_structure',
+    description: '[Tier 1 · Graph Structure] Add a new start, scene, or end node to the project graph.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -35,13 +66,21 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
           },
           required: ['x', 'y'],
         },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
       },
       additionalProperties: false,
     },
   },
   {
     name: 'graph.update_node',
-    description: 'Update an existing node title, label, bodyText, or position.',
+    group: 'graph_structure',
+    description: '[Tier 1 · Graph Structure] Update an existing node title, label, bodyText, or position.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -57,6 +96,7 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
           },
           required: ['x', 'y'],
         },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
       },
       required: ['nodeId'],
       additionalProperties: true,
@@ -64,7 +104,14 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
   },
   {
     name: 'graph.connect',
-    description: 'Connect a source node output handle (node:default, button:<id>:click, or button:<id>:timeout) to a target node.',
+    group: 'graph_structure',
+    description: '[Tier 1 · Graph Structure] Connect a source node output handle (node:default, button:<id>:click, or button:<id>:timeout) to a target node.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -72,6 +119,7 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
         target: { type: 'string' },
         sourceHandle: { type: 'string', description: 'Defaults to node:default.' },
         targetHandle: { type: 'string' },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
       },
       required: ['source', 'target'],
       additionalProperties: false,
@@ -79,19 +127,34 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
   },
   {
     name: 'graph.remove_node',
-    description: 'Remove one or more nodes from the project graph.',
+    group: 'graph_structure',
+    description: '[Tier 1 · Graph Structure] Remove one or more nodes from the project graph.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: true,
+      destructiveHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
         nodeId: { type: 'string' },
         nodeIds: { type: 'array', items: { type: 'string' } },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
       },
       additionalProperties: false,
     },
   },
   {
     name: 'timeline.get',
-    description: 'Read a node v3 NodeTimeline (tracks, clips, bookmarks, duration).',
+    group: 'inspection_validation',
+    description: '[Tier 3 · Inspection & Validation] Read a node v3 NodeTimeline (tracks, clips, bookmarks, duration, writeEpoch).',
+    annotations: {
+      readOnlyHint: true,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -103,7 +166,14 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
   },
   {
     name: 'timeline.add_media_clip',
-    description: 'Add a video, image, or audio clip to a node timeline, optionally resolving from a project assetId.',
+    group: 'timeline_interaction',
+    description: '[Tier 2 · Timeline & Custom Buttons] Add a video, image, or audio clip to a node timeline, optionally resolving from a project assetId.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -121,6 +191,7 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
         fit: { type: 'string', enum: ['contain', 'cover'] },
         volume: { type: 'number', minimum: 0, maximum: 2 },
         muted: { type: 'boolean' },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
       },
       required: ['nodeId'],
       additionalProperties: true,
@@ -128,7 +199,14 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
   },
   {
     name: 'timeline.split_clip',
-    description: 'Split an existing timeline clip at the specified timestamp in seconds.',
+    group: 'timeline_interaction',
+    description: '[Tier 2 · Timeline & Custom Buttons] Split an existing timeline clip at the specified timestamp in seconds.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -136,6 +214,7 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
         clipId: { type: 'string' },
         time: { type: 'number', minimum: 0 },
         retainSide: { type: 'string', enum: ['both', 'left', 'right'] },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
       },
       required: ['nodeId', 'clipId', 'time'],
       additionalProperties: false,
@@ -143,7 +222,14 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
   },
   {
     name: 'timeline.add_button',
-    description: 'Add a normal or QTE button interaction clip to a node timeline and return its click/timeout output handle IDs.',
+    group: 'timeline_interaction',
+    description: '[Tier 2 · Timeline & Custom Buttons] Add a normal or QTE button interaction clip to a node timeline and return its click/timeout output handle IDs.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {
@@ -177,6 +263,7 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
             showCueLabel: { type: 'boolean' },
           },
         },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
       },
       required: ['nodeId'],
       additionalProperties: true,
@@ -184,14 +271,64 @@ const OPENFMV_MCP_TOOLS = Object.freeze([
   },
   {
     name: 'project.list_assets',
-    description: 'List all imported media and text assets in the active OpenFMV project.',
+    group: 'inspection_validation',
+    description: '[Tier 3 · Inspection & Validation] List all imported media and text assets in the active OpenFMV project.',
+    annotations: {
+      readOnlyHint: true,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: 'object',
       properties: {},
       additionalProperties: false,
     },
   },
+  {
+    name: 'project.import_asset',
+    group: 'timeline_interaction',
+    description: '[Tier 2 · Timeline & Custom Buttons] Import a generated media file from the session sandbox (sourcePath) or an HTTPS/loopback URL (sourceUrl) into the active OpenFMV project assets library, returning assetId for timeline.add_media_clip.',
+    annotations: {
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourcePath: {
+          type: 'string',
+          description: 'Path to a generated media file inside the active AI session sandbox directory.',
+        },
+        sourceUrl: {
+          type: 'string',
+          description: 'HTTPS URL or local loopback HTTP URL (127.0.0.1 / localhost) of generated media.',
+        },
+        name: {
+          type: 'string',
+          description: 'Optional display filename for the imported asset.',
+        },
+        mediaType: {
+          type: 'string',
+          enum: ['image', 'video', 'audio'],
+          description: 'Optional media type hint when the source has no clear file extension.',
+        },
+        expectedWriteEpoch: EXPECTED_WRITE_EPOCH_SCHEMA,
+      },
+      additionalProperties: false,
+    },
+  },
 ]);
+
+const getOpenFMVMcpToolsByGroup = (groupIds) => {
+  if (groupIds === undefined || groupIds === null) {
+    return OPENFMV_MCP_TOOLS;
+  }
+  const allowedGroups = new Set(Array.isArray(groupIds) ? groupIds : [groupIds]);
+  return OPENFMV_MCP_TOOLS.filter((tool) => allowedGroups.has(tool.group));
+};
 
 const KNOWN_TOOL_NAMES = new Set(OPENFMV_AI_TOOL_NAMES);
 
@@ -271,7 +408,16 @@ const sendJson = (res, statusCode, payload, extraHeaders = {}) => {
   res.end(body);
 };
 
-const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRemoteAddress } = {}) => {
+const createLoopbackMcpServer = ({
+  onToolCall,
+  isLoopbackAddress = isLoopbackRemoteAddress,
+  enabledGroups,
+  toolNameFormat = 'canonical',
+} = {}) => {
+  const listedTools = enabledGroups !== undefined && enabledGroups !== null
+    ? getOpenFMVMcpToolsByGroup(enabledGroups)
+    : OPENFMV_MCP_TOOLS;
+  let currentToolNameFormat = toolNameFormat === 'underscore' ? 'underscore' : 'canonical';
   let server = null;
   let port = null;
   let token = crypto.randomBytes(32).toString('hex');
@@ -279,6 +425,17 @@ const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRem
   let toolHandler = typeof onToolCall === 'function'
     ? onToolCall
     : async () => ({ ok: false, error: 'No tool call handler registered' });
+
+  const setToolNameFormat = (nextFormat) => {
+    currentToolNameFormat = nextFormat === 'underscore' ? 'underscore' : 'canonical';
+  };
+
+  const formatWireToolList = () => listedTools.map((tool) => ({
+    name: currentToolNameFormat === 'underscore' ? toUnderscoreToolName(tool.name) : tool.name,
+    description: tool.description,
+    annotations: tool.annotations,
+    inputSchema: tool.inputSchema,
+  }));
 
   const rotateToken = () => {
     token = crypto.randomBytes(32).toString('hex');
@@ -309,11 +466,17 @@ const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRem
     }
 
     if (method === 'initialize') {
+      const requestedVersion = params && typeof params === 'object' && typeof params.protocolVersion === 'string'
+        ? params.protocolVersion.trim()
+        : '';
+      const negotiatedVersion = SUPPORTED_MCP_PROTOCOL_VERSIONS.has(requestedVersion)
+        ? requestedVersion
+        : MCP_PROTOCOL_VERSION;
       return {
         jsonrpc: '2.0',
         id,
         result: {
-          protocolVersion: MCP_PROTOCOL_VERSION,
+          protocolVersion: negotiatedVersion,
           capabilities: {
             tools: { listChanged: false },
           },
@@ -338,7 +501,7 @@ const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRem
         jsonrpc: '2.0',
         id,
         result: {
-          tools: OPENFMV_MCP_TOOLS,
+          tools: formatWireToolList(),
         },
       };
     }
@@ -348,8 +511,9 @@ const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRem
       const toolArgs = params && typeof params === 'object' && params.arguments && typeof params.arguments === 'object'
         ? params.arguments
         : {};
+      const canonicalName = normalizeOpenFMVToolName(toolName);
 
-      if (typeof toolName !== 'string' || !KNOWN_TOOL_NAMES.has(toolName)) {
+      if (!canonicalName || !KNOWN_TOOL_NAMES.has(canonicalName)) {
         return {
           jsonrpc: '2.0',
           id,
@@ -361,14 +525,18 @@ const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRem
       }
 
       try {
-        const result = await toolHandler(toolName, toolArgs);
+        const result = await toolHandler(canonicalName, toolArgs);
         if (result && result.ok) {
+          const hasStructuredObject =
+            result.data !== null &&
+            typeof result.data === 'object' &&
+            !Array.isArray(result.data);
           return {
             jsonrpc: '2.0',
             id,
             result: {
               content: [{ type: 'text', text: JSON.stringify(result.data ?? null) }],
-              structuredContent: result.data ?? null,
+              ...(hasStructuredObject ? { structuredContent: result.data } : {}),
               isError: false,
             },
           };
@@ -549,6 +717,8 @@ const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRem
     stop,
     rotateToken,
     setToolCallHandler,
+    setToolNameFormat,
+    getToolNameFormat: () => currentToolNameFormat,
     getToken: () => token,
     getPort: () => port,
     getUrl: () => (port ? `http://127.0.0.1:${port}/mcp` : null),
@@ -559,7 +729,9 @@ const createLoopbackMcpServer = ({ onToolCall, isLoopbackAddress = isLoopbackRem
 
 module.exports = {
   MCP_PROTOCOL_VERSION,
+  OPENFMV_MCP_TOOL_GROUPS,
   OPENFMV_MCP_TOOLS,
   createLoopbackMcpServer,
+  getOpenFMVMcpToolsByGroup,
   isLoopbackRemoteAddress,
 };

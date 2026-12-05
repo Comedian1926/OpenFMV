@@ -54,6 +54,7 @@ const onAiToolRequest = (handler) => {
 
 contextBridge.exposeInMainWorld('openfmv', {
   ...baseBridge,
+  supportsMediaProtocol: true,
   onAiEvent,
   onAiToolRequest,
 });

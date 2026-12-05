@@ -1,13 +1,23 @@
 'use client';
 
-import React, { PointerEvent, useEffect, useRef, useState } from 'react';
+import React, { createContext, PointerEvent, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 import EditorAiPanel from '@/app/_components/ai/EditorAiPanel';
+import { peekPendingAiPrompt } from '@/app/_core/ai';
 import { useProjectStore } from '@/app/_core/store';
 import { stripLocaleFromPath } from '@/app/_utils/localePaths';
 import AppNavigation from './AppNavigation';
-import AppSettingsModal from './AppSettingsModal';
+import AppSettingsModal, { SettingsSection } from './AppSettingsModal';
+
+export interface AppWindowActions {
+  openSettings: (section?: SettingsSection) => void;
+  openChat: () => void;
+}
+
+export const AppWindowActionsContext = createContext<AppWindowActions | null>(null);
+
+export const useAppWindowActions = () => useContext(AppWindowActionsContext);
 
 type ResizeDirection =
   | 'top'
@@ -26,6 +36,7 @@ export default function AppWindowFrame({ children }: { children: React.ReactNode
 
   const [showChat, setShowChat] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('coreEngine');
   const [chatFloating, setChatFloating] = useState(false);
   const [chatPosition, setChatPosition] = useState({ x: 620, y: 16 });
   const [chatSize, setChatSize] = useState({ width: 420, height: 760 });
@@ -58,9 +69,22 @@ export default function AppWindowFrame({ children }: { children: React.ReactNode
           console.error('Failed to stop AI session when leaving editor route', error);
         });
       }
+    } else if (peekPendingAiPrompt()) {
+      setShowChat(true);
     }
     wasEditorRouteRef.current = isEditorRoute;
   }, [isEditorRoute]);
+
+  const openSettings = (section: SettingsSection = 'coreEngine') => {
+    setSettingsSection(section);
+    setShowSettings(true);
+  };
+
+  const openChat = () => {
+    setShowChat(true);
+  };
+
+  const windowActions: AppWindowActions = { openSettings, openChat };
 
   const toggleChat = () => {
     setShowChat((current) => !current);
@@ -225,25 +249,39 @@ export default function AppWindowFrame({ children }: { children: React.ReactNode
     );
   };
 
+  const chatDockStyle = {
+    '--openfmv-chat-dock-offset': showChat && !chatFloating ? '430px' : '0px',
+  } as React.CSSProperties;
+
   if (pathWithoutLocale.startsWith('/asset-studio')) {
     return (
-      <div className="relative h-[100dvh] overflow-hidden bg-[#141413] text-openfmv-text">
-        <AppNavigation chatOpen={showChat} onOpenSettings={() => setShowSettings(true)} onToggleChat={toggleChat} />
-        <div className="h-[calc(100dvh-2.75rem)] overflow-hidden">{children}</div>
-        {showSettings && <AppSettingsModal onClose={() => setShowSettings(false)} />}
-        {renderChatDrawer(true)}
-      </div>
+      <AppWindowActionsContext.Provider value={windowActions}>
+        <div
+          style={chatDockStyle}
+          className="relative h-[100dvh] overflow-hidden bg-[#141413] text-openfmv-text"
+        >
+          <AppNavigation chatOpen={showChat} onOpenSettings={() => openSettings('coreEngine')} onToggleChat={toggleChat} />
+          <div className="h-[calc(100dvh-2.75rem)] overflow-hidden">{children}</div>
+          {showSettings && <AppSettingsModal initialSection={settingsSection} onClose={() => setShowSettings(false)} />}
+          {renderChatDrawer(true)}
+        </div>
+      </AppWindowActionsContext.Provider>
     );
   }
 
   return (
-    <div className="h-[100dvh] overflow-hidden bg-[#141413] text-openfmv-text">
-      <AppNavigation chatOpen={showChat} onOpenSettings={() => setShowSettings(true)} onToggleChat={toggleChat} />
-      <div className="relative h-[calc(100dvh-2.75rem)] overflow-hidden">
-        {children}
-        {showSettings && <AppSettingsModal onClose={() => setShowSettings(false)} />}
-        {renderChatDrawer(false)}
+    <AppWindowActionsContext.Provider value={windowActions}>
+      <div
+        style={chatDockStyle}
+        className="h-[100dvh] overflow-hidden bg-[#141413] text-openfmv-text"
+      >
+        <AppNavigation chatOpen={showChat} onOpenSettings={() => openSettings('coreEngine')} onToggleChat={toggleChat} />
+        <div className="relative h-[calc(100dvh-2.75rem)] overflow-hidden">
+          {children}
+          {showSettings && <AppSettingsModal initialSection={settingsSection} onClose={() => setShowSettings(false)} />}
+          {renderChatDrawer(false)}
+        </div>
       </div>
-    </div>
+    </AppWindowActionsContext.Provider>
   );
 }

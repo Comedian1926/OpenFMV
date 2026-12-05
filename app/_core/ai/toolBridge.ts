@@ -17,12 +17,28 @@ import {
   isMediaClipType,
   NodeData,
   NodeType,
+  OpenFMVAsset,
   OverlayRect,
   TimelineMediaClipType,
   XYPosition,
 } from '../schema';
-import { ProjectStoreState, useProjectStore } from '../store';
-import { AiToolCallResult, isAiToolName } from './types';
+import { DispatchOptions, ProjectStoreState, useProjectStore } from '../store';
+import { AiToolCallResult, AiToolName, normalizeAiToolName } from './types';
+
+const MUTATING_AI_TOOLS = new Set<AiToolName>([
+  'graph.add_node',
+  'graph.update_node',
+  'graph.connect',
+  'graph.remove_node',
+  'timeline.add_media_clip',
+  'timeline.split_clip',
+  'timeline.add_button',
+  'project.import_asset',
+]);
+
+const getStoreWriteEpoch = (store: StoreApi<ProjectStoreState>): number => (
+  (store.getState() as { writeEpoch?: number }).writeEpoch ?? 0
+);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -76,7 +92,8 @@ export const executeAiToolOnStore = (
   rawArgs: Record<string, unknown> = {},
   store: StoreApi<ProjectStoreState> = useProjectStore
 ): AiToolCallResult => {
-  if (!isAiToolName(toolName)) {
+  const canonicalToolName = normalizeAiToolName(toolName);
+  if (!canonicalToolName) {
     return { ok: false, error: `Unknown AI tool "${toolName}"` };
   }
 
@@ -87,7 +104,28 @@ export const executeAiToolOnStore = (
     return { ok: false, error: 'No active project loaded' };
   }
 
-  switch (toolName) {
+  const currentEpoch = (state as { writeEpoch?: number }).writeEpoch ?? 0;
+  let expectedWriteEpoch: number | undefined;
+  if (MUTATING_AI_TOOLS.has(canonicalToolName) && args.expectedWriteEpoch !== undefined) {
+    const rawExpected = args.expectedWriteEpoch;
+    if (typeof rawExpected !== 'number' || !Number.isInteger(rawExpected) || rawExpected < 0) {
+      return { ok: false, error: 'expectedWriteEpoch must be a non-negative integer' };
+    }
+    if (rawExpected !== currentEpoch) {
+      return {
+        ok: false,
+        error: `Write epoch mismatch: expected ${rawExpected}, current is ${currentEpoch}. Re-read graph.get or timeline.get before retrying.`,
+      };
+    }
+    expectedWriteEpoch = rawExpected;
+  }
+
+  const aiDispatchOptions: DispatchOptions & { expectedWriteEpoch?: number } = {
+    source: 'ai',
+    ...(expectedWriteEpoch !== undefined ? { expectedWriteEpoch } : {}),
+  };
+
+  switch (canonicalToolName) {
     case 'graph.get': {
       return {
         ok: true,
@@ -97,6 +135,7 @@ export const executeAiToolOnStore = (
           entryNodeId: project.metadata.entryNodeId ?? null,
           nodes: project.graphData.nodes,
           edges: project.graphData.edges,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -121,7 +160,7 @@ export const executeAiToolOnStore = (
             position,
           },
         },
-        { source: 'ai' }
+        aiDispatchOptions
       );
 
       if (!result.ok) {
@@ -134,6 +173,7 @@ export const executeAiToolOnStore = (
         data: {
           nodeId,
           node: createdNode,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -164,7 +204,7 @@ export const executeAiToolOnStore = (
             ...(position ? { position } : {}),
           },
         },
-        { source: 'ai' }
+        aiDispatchOptions
       );
 
       if (!result.ok) {
@@ -177,6 +217,7 @@ export const executeAiToolOnStore = (
         data: {
           nodeId,
           node: updatedNode,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -201,7 +242,7 @@ export const executeAiToolOnStore = (
             targetHandle,
           },
         },
-        { source: 'ai' }
+        aiDispatchOptions
       );
 
       if (!result.ok) {
@@ -219,6 +260,7 @@ export const executeAiToolOnStore = (
         ok: true,
         data: {
           edge,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -242,7 +284,7 @@ export const executeAiToolOnStore = (
           type: 'graph.removeNodes',
           payload: { nodeIds: ids },
         },
-        { source: 'ai' }
+        aiDispatchOptions
       );
 
       if (!result.ok) {
@@ -253,6 +295,7 @@ export const executeAiToolOnStore = (
         ok: true,
         data: {
           removedNodeIds: ids,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -271,6 +314,7 @@ export const executeAiToolOnStore = (
         data: {
           nodeId,
           timeline: ensureNodeTimeline(node.data.timeline),
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -338,7 +382,7 @@ export const executeAiToolOnStore = (
             ...(trackId ? { trackId } : {}),
           },
         },
-        { source: 'ai' }
+        aiDispatchOptions
       );
 
       if (!result.ok) {
@@ -351,6 +395,7 @@ export const executeAiToolOnStore = (
           nodeId,
           clipId: clip.id,
           clip,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -373,7 +418,7 @@ export const executeAiToolOnStore = (
             retainSide: asRetainSide(args.retainSide),
           },
         },
-        { source: 'ai' }
+        aiDispatchOptions
       );
 
       if (!result.ok) {
@@ -388,6 +433,7 @@ export const executeAiToolOnStore = (
           clipId,
           time,
           timeline: updatedNode ? ensureNodeTimeline(updatedNode.data.timeline) : null,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -431,7 +477,7 @@ export const executeAiToolOnStore = (
             ...(trackId ? { trackId } : {}),
           },
         },
-        { source: 'ai' }
+        aiDispatchOptions
       );
 
       if (!result.ok) {
@@ -449,6 +495,7 @@ export const executeAiToolOnStore = (
           clip,
           clickHandleId,
           ...(timeoutHandleId ? { timeoutHandleId } : {}),
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }
@@ -458,6 +505,70 @@ export const executeAiToolOnStore = (
         ok: true,
         data: {
           assets: project.assets,
+          writeEpoch: getStoreWriteEpoch(store),
+        },
+      };
+    }
+
+    case 'project.import_asset': {
+      const rawAsset = isRecord(args.asset) ? args.asset : null;
+      if (!rawAsset) {
+        return {
+          ok: false,
+          error: 'project.import_asset requires a materialized local asset from the Electron AI session (pass sourcePath inside sandbox or sourceUrl)',
+        };
+      }
+      const assetId = asNonEmptyString(rawAsset.id);
+      const assetName = asNonEmptyString(rawAsset.name);
+      const assetPath = asNonEmptyString(rawAsset.path);
+      const assetRelativePath = asNonEmptyString(rawAsset.relativePath);
+      const importedAt = asNonEmptyString(rawAsset.importedAt);
+      const assetType = rawAsset.type;
+
+      if (
+        !assetId ||
+        !assetName ||
+        !assetPath ||
+        !assetRelativePath ||
+        !importedAt ||
+        (assetType !== 'image' && assetType !== 'video' && assetType !== 'audio')
+      ) {
+        return {
+          ok: false,
+          error: 'Materialized asset payload is missing required fields',
+        };
+      }
+
+      const normalizedAsset: OpenFMVAsset = {
+        id: assetId,
+        type: assetType,
+        name: assetName,
+        path: assetPath,
+        relativePath: assetRelativePath,
+        importedAt,
+        metadata: isRecord(rawAsset.metadata) ? rawAsset.metadata : {},
+      };
+
+      const result = state.dispatch(
+        {
+          type: 'assets.add',
+          payload: {
+            assets: normalizedAsset,
+          },
+        },
+        aiDispatchOptions
+      );
+
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+
+      return {
+        ok: true,
+        data: {
+          assetId: normalizedAsset.id,
+          asset: normalizedAsset,
+          writeEpoch: getStoreWriteEpoch(store),
         },
       };
     }

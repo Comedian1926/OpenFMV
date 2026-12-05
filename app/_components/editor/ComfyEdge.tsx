@@ -18,6 +18,7 @@ import type { AppEdge, NodeType } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
 import { nodeRegistry } from '@/app/_registry/nodeRegistry';
 import { createEditorNode } from './canvas/nodeFactory';
+import { useInNodePreviewStore } from './canvas/useInNodePreviewStore';
 
 const EDGE_STYLE = { strokeWidth: 2, stroke: 'rgba(255,255,255,0.52)' } as const;
 
@@ -49,6 +50,7 @@ export default function ComfyEdge(props: EdgeProps) {
       dispatch: state.dispatch,
     }))
   );
+  const isPulsing = useInNodePreviewStore((state) => state.pulsingEdgeIds.includes(id));
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -175,12 +177,39 @@ export default function ComfyEdge(props: EdgeProps) {
 
   return (
     <>
+      {isPulsing && (
+        <path
+          d={edgePath}
+          fill="none"
+          stroke="#D97757"
+          strokeWidth={10}
+          strokeOpacity={0.28}
+          className="pointer-events-none"
+        />
+      )}
+
       <BaseEdge
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        style={selected ? { ...EDGE_STYLE, stroke: '#d97757', strokeWidth: 3 } : EDGE_STYLE}
+        style={
+          isPulsing || selected
+            ? { ...EDGE_STYLE, stroke: '#D97757', strokeWidth: 3 }
+            : EDGE_STYLE
+        }
       />
+
+      {isPulsing && (
+        <path
+          d={edgePath}
+          fill="none"
+          stroke="#F7C2AE"
+          strokeWidth={2.5}
+          strokeDasharray="8 6"
+          data-pulsing="true"
+          className="pointer-events-none animate-pulse"
+        />
+      )}
 
       <path
         d={edgePath}

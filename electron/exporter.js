@@ -113,6 +113,14 @@ const getV3TimelineTracks = (node) => {
   return timeline.tracks;
 };
 
+const getV3TimelineTakes = (node) => {
+  const timeline = node?.data?.timeline;
+  if (!timeline || timeline.version !== NODE_TIMELINE_VERSION || !Array.isArray(timeline.takes)) {
+    return [];
+  }
+  return timeline.takes;
+};
+
 const collectGraphMediaPaths = (graphData) => {
   const paths = new Set();
   for (const node of graphData?.nodes || []) {
@@ -122,6 +130,10 @@ const collectGraphMediaPaths = (graphData) => {
         if (isExportableAssetPath(clip?.poster)) paths.add(clip.poster);
         if (isExportableAssetPath(clip?.style?.backgroundImageSrc)) paths.add(clip.style.backgroundImageSrc);
       }
+    }
+    for (const take of getV3TimelineTakes(node)) {
+      if (isExportableAssetPath(take?.src)) paths.add(take.src);
+      if (isExportableAssetPath(take?.poster)) paths.add(take.poster);
     }
   }
   return Array.from(paths);
@@ -259,6 +271,14 @@ const rewriteGraphMediaPaths = (graphData, pathMap) => {
         if (pathMap.has(clip?.style?.backgroundImageSrc)) {
           clip.style.backgroundImageSrc = pathMap.get(clip.style.backgroundImageSrc);
         }
+      }
+    }
+    for (const take of getV3TimelineTakes(node)) {
+      if (pathMap.has(take?.src)) {
+        take.src = pathMap.get(take.src);
+      }
+      if (pathMap.has(take?.poster)) {
+        take.poster = pathMap.get(take.poster);
       }
     }
   }

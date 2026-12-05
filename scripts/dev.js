@@ -1,9 +1,56 @@
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
 const lockPath = path.join(root, '.openfmv-dev-server.json');
+const nextDevLockPath = path.join(root, '.next', 'dev', 'lock');
+
+const killProcessTree = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return;
+  if (process.platform === 'win32') {
+    try {
+      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      return;
+    } catch {
+      // Fall through to process.kill
+    }
+  }
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    // Ignore already-exited process
+  }
+};
+
+const cleanupPreviousDevServer = () => {
+  try {
+    if (fs.existsSync(lockPath)) {
+      const existing = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      if (existing && Number.isInteger(existing.pid)) {
+        killProcessTree(existing.pid);
+      }
+      fs.rmSync(lockPath, { force: true });
+    }
+  } catch {
+    try {
+      fs.rmSync(lockPath, { force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+
+  try {
+    if (fs.existsSync(nextDevLockPath)) {
+      fs.rmSync(nextDevLockPath, { force: true });
+    }
+  } catch {
+    // Ignore if lockfile is held by another active process
+  }
+};
 
 const sanitizePath = (value) => {
   return String(value || '')
@@ -11,6 +58,8 @@ const sanitizePath = (value) => {
     .filter((entry) => entry && !/Start Menu/i.test(entry))
     .join(path.delimiter);
 };
+
+cleanupPreviousDevServer();
 
 const writeLock = (child) => {
   fs.writeFileSync(lockPath, JSON.stringify({
@@ -52,5 +101,5 @@ child.on('exit', (code, signal) => {
 });
 
 process.on('exit', removeLock);
-process.on('SIGINT', () => child.kill('SIGINT'));
-process.on('SIGTERM', () => child.kill('SIGTERM'));
+process.on('SIGINT', () => killProcessTree(child.pid));
+process.on('SIGTERM', () => killProcessTree(child.pid));

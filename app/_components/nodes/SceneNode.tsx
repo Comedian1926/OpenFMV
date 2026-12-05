@@ -11,6 +11,7 @@ import { useProjectStore } from '@/app/_core/store';
 import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { CustomHandle } from './CustomHandle';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
+import NodeFloatingToolbar from './NodeFloatingToolbar';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
 import {
   getNodeCardClassName,
@@ -54,6 +55,7 @@ const SceneNode = ({ id, data, selected }: NodeProps<AppNode>) => {
 
   return (
     <div className="group relative">
+      <NodeFloatingToolbar nodeId={id} nodeType={data.type} selected={selected} />
       <div className={getNodeCardClassName(selected)}>
         <div className={nodeHeaderClassName}>
           <div className={nodeHeaderIconClassName}><FileText size={14} strokeWidth={ICON_STROKE_WIDTH} /></div>

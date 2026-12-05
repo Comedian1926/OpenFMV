@@ -18,6 +18,7 @@ export interface DispatchOptions {
   source?: 'ui' | 'ai';
   recordHistory?: boolean;
   coalesceKey?: string;
+  expectedWriteEpoch?: number;
 }
 
 export interface ProjectSaveOptions {
@@ -64,6 +65,7 @@ export interface ProjectStoreState {
   dirty: boolean;
   revision: number;
   savedRevision: number;
+  writeEpoch: number;
   readOnlyByAi: boolean;
   aiTurnCheckpoint: OpenFMVProject | null;
 
@@ -135,6 +137,7 @@ export const createProjectStore = (
       dirty: false,
       revision: 0,
       savedRevision: 0,
+      writeEpoch: 0,
       readOnlyByAi: false,
       aiTurnCheckpoint: null,
 
@@ -152,6 +155,15 @@ export const createProjectStore = (
         const source = dispatchOptions.source ?? 'ui';
         if (state.readOnlyByAi && source !== 'ai') {
           return { ok: false, error: 'Project is read-only while AI is running' };
+        }
+        if (
+          dispatchOptions.expectedWriteEpoch !== undefined &&
+          state.writeEpoch !== dispatchOptions.expectedWriteEpoch
+        ) {
+          return {
+            ok: false,
+            error: `Write epoch mismatch: expected ${dispatchOptions.expectedWriteEpoch}, current is ${state.writeEpoch}`,
+          };
         }
 
         const result = executeCommand(state.project, command);
@@ -186,6 +198,7 @@ export const createProjectStore = (
           past: nextPast,
           future: nextFuture,
           revision: state.revision + 1,
+          writeEpoch: state.writeEpoch + 1,
           dirty: true,
           error: null,
         });
@@ -200,7 +213,7 @@ export const createProjectStore = (
           if (current.status !== 'idle' && current.status !== 'error') return;
           clearAutoSaveTimer();
           lastCoalesceKey = null;
-          set({
+          set((state) => ({
             project: normalizeProjectForStore(createEmptyProject('Untitled project')),
             status: 'ready',
             error: null,
@@ -208,10 +221,11 @@ export const createProjectStore = (
             future: [],
             revision: 0,
             savedRevision: 0,
+            writeEpoch: state.writeEpoch + 1,
             dirty: false,
             readOnlyByAi: false,
             aiTurnCheckpoint: null,
-          });
+          }));
           return;
         }
 
@@ -226,7 +240,7 @@ export const createProjectStore = (
         try {
           const loaded = await repository.getProject(projectId);
           if (!loaded) {
-            set({
+            set((state) => ({
               project: null,
               status: 'ready',
               error: null,
@@ -234,13 +248,14 @@ export const createProjectStore = (
               future: [],
               revision: 0,
               savedRevision: 0,
+              writeEpoch: state.writeEpoch + 1,
               dirty: false,
               readOnlyByAi: false,
               aiTurnCheckpoint: null,
-            });
+            }));
             return;
           }
-          set({
+          set((state) => ({
             project: normalizeProjectForStore(loaded),
             status: 'ready',
             error: null,
@@ -248,10 +263,11 @@ export const createProjectStore = (
             future: [],
             revision: 0,
             savedRevision: 0,
+            writeEpoch: state.writeEpoch + 1,
             dirty: false,
             readOnlyByAi: false,
             aiTurnCheckpoint: null,
-          });
+          }));
         } catch (error) {
           set({
             status: 'error',
@@ -263,7 +279,7 @@ export const createProjectStore = (
       loadProjectSnapshot: (project) => {
         clearAutoSaveTimer();
         lastCoalesceKey = null;
-        set({
+        set((state) => ({
           project: project ? normalizeProjectForStore(project) : null,
           status: project ? 'ready' : 'idle',
           error: null,
@@ -271,10 +287,11 @@ export const createProjectStore = (
           future: [],
           revision: 0,
           savedRevision: 0,
+          writeEpoch: state.writeEpoch + 1,
           dirty: false,
           readOnlyByAi: false,
           aiTurnCheckpoint: null,
-        });
+        }));
       },
 
       saveNow: async (saveOptions) => {
@@ -346,6 +363,7 @@ export const createProjectStore = (
           dirty: false,
           revision: 0,
           savedRevision: 0,
+          writeEpoch: 0,
           readOnlyByAi: false,
           aiTurnCheckpoint: null,
           selectedNodeId: null,
@@ -372,6 +390,7 @@ export const createProjectStore = (
           past: nextPast,
           future: nextFuture,
           revision: state.revision + 1,
+          writeEpoch: state.writeEpoch + 1,
           dirty: true,
           error: null,
         });
@@ -391,6 +410,7 @@ export const createProjectStore = (
           past: nextPast,
           future: nextFuture,
           revision: state.revision + 1,
+          writeEpoch: state.writeEpoch + 1,
           dirty: true,
           error: null,
         });
@@ -434,6 +454,7 @@ export const createProjectStore = (
           readOnlyByAi: false,
           aiTurnCheckpoint: null,
           revision: state.revision + 1,
+          writeEpoch: state.writeEpoch + 1,
           dirty: true,
           error: null,
         });

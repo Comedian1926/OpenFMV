@@ -7,6 +7,7 @@ import { Play } from 'lucide-react';
 import type { AppNode } from '@/app/_core/schema';
 import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
+import NodeFloatingToolbar from './NodeFloatingToolbar';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
 import {
   getNodeCardClassName,
@@ -24,6 +25,7 @@ const StartNode = ({ id, data, selected }: NodeProps<AppNode>) => {
 
   return (
     <div className="group relative">
+      <NodeFloatingToolbar nodeId={id} nodeType={data.type} selected={selected} />
       <div className={getNodeCardClassName(selected)}>
         <div className={nodeHeaderClassName}>
           <div className={`${nodeHeaderIconClassName} bg-[#d97757]/14 text-[#d97757]`}>

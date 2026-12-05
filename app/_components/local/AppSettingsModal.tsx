@@ -5,62 +5,42 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 
 import {
+  Blocks,
   Bot,
   CheckCircle2,
   Globe2,
   Loader2,
-  RotateCcw,
-  Save,
-  SlidersHorizontal,
-  Terminal,
   X,
-  XCircle,
 } from 'lucide-react';
 
-import { PASEO_SETTINGS_STORAGE_KEY, PaseoSettings } from '@/app/_components/ai/EditorAiPanel';
 import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import {
   OpenFMVConnectionTestResult,
-  OpenFMVMediaProviderConfig,
-  OpenFMVMediaProviderId,
+  OpenFMVMediaPluginConfig,
+  OpenFMVMediaPluginDefinition,
   OpenFMVMediaProvidersConfig,
-  OpenFMVMediaProviderType,
+  OpenFMVMediaTestTarget,
 } from '@/app/_types';
 import { getLocalizedPath, stripLocaleFromPath } from '@/app/_utils/localePaths';
 import { routing } from '@/i18n/routing';
 import aiDefinitions from '@/shared/ai-definitions';
-
-interface OpenFMVMediaProviderDefinition {
-  id: OpenFMVMediaProviderId;
-  name: string;
-  types: OpenFMVMediaProviderType[];
-  defaultBaseUrl: string;
-  defaultModel: string;
-}
+import MediaMcpPluginsPanel from './MediaMcpPluginsPanel';
+import PaseoCoreEnginePanel from './PaseoCoreEnginePanel';
 
 interface AppSettingsModalProps {
   onClose: () => void;
+  initialSection?: SettingsSection;
 }
 
-type SettingsSection = 'coreEngine' | 'mediaProviders' | 'language';
-type ProviderTypeFilter = 'all' | OpenFMVMediaProviderType;
+export type SettingsSection = 'coreEngine' | 'mediaProviders' | 'language';
 
 const MEDIA_PROVIDERS_STORAGE_KEY = 'openfmv-media-providers-v2';
 
-const DEFAULT_PASEO_SETTINGS: PaseoSettings = {
-  paseoUrl: 'ws://127.0.0.1:6767/ws',
-  provider: 'claude/claude-sonnet-4-5',
-};
-
-const PASEO_PROVIDER_PRESETS = [
-  'auto',
-  'claude/claude-sonnet-4-5',
-  'claude/claude-opus-4-1',
-  'openai/gpt-5',
-  'gemini/gemini-2.5-pro',
-];
-
-const mediaProviderDefinitions = aiDefinitions.mediaProviderDefinitions as OpenFMVMediaProviderDefinition[];
+const mediaPluginDefinitions = aiDefinitions.mediaPluginDefinitions as OpenFMVMediaPluginDefinition[];
+const isMediaPluginReady = aiDefinitions.isMediaPluginReady as (
+  plugin: OpenFMVMediaPluginConfig,
+  definition: OpenFMVMediaPluginDefinition
+) => boolean;
 
 const getDefaultConfig = (): OpenFMVMediaProvidersConfig => (
   aiDefinitions.getDefaultMediaProvidersConfig() as OpenFMVMediaProvidersConfig
@@ -69,36 +49,6 @@ const getDefaultConfig = (): OpenFMVMediaProvidersConfig => (
 const normalizeConfig = (value: unknown): OpenFMVMediaProvidersConfig => (
   aiDefinitions.normalizeMediaProvidersConfig(value) as OpenFMVMediaProvidersConfig
 );
-
-const loadPaseoSettings = (): PaseoSettings => {
-  if (typeof window === 'undefined') return { ...DEFAULT_PASEO_SETTINGS };
-  try {
-    const raw = window.localStorage.getItem(PASEO_SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PASEO_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<PaseoSettings>;
-    return {
-      paseoUrl: typeof parsed.paseoUrl === 'string' && parsed.paseoUrl.trim()
-        ? parsed.paseoUrl.trim()
-        : DEFAULT_PASEO_SETTINGS.paseoUrl,
-      provider: typeof parsed.provider === 'string' && parsed.provider.trim()
-        ? parsed.provider.trim()
-        : DEFAULT_PASEO_SETTINGS.provider,
-    };
-  } catch {
-    return { ...DEFAULT_PASEO_SETTINGS };
-  }
-};
-
-const persistPaseoSettings = (settings: PaseoSettings): PaseoSettings => {
-  const normalized: PaseoSettings = {
-    paseoUrl: settings.paseoUrl.trim() || DEFAULT_PASEO_SETTINGS.paseoUrl,
-    provider: settings.provider.trim() || 'auto',
-  };
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(PASEO_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
-  }
-  return normalized;
-};
 
 const loadMediaProvidersConfig = async (): Promise<OpenFMVMediaProvidersConfig> => {
   if (typeof window !== 'undefined' && window.openfmv?.getMediaProvidersConfig) {
@@ -118,32 +68,44 @@ const persistMediaProvidersConfig = async (
 ): Promise<OpenFMVMediaProvidersConfig> => {
   const normalized = normalizeConfig(config);
   if (typeof window !== 'undefined' && window.openfmv?.saveMediaProvidersConfig) {
-    return normalizeConfig(await window.openfmv.saveMediaProvidersConfig(normalized));
+    const saved = normalizeConfig(await window.openfmv.saveMediaProvidersConfig(normalized));
+    window.dispatchEvent(new Event('openfmv:media-plugins-changed'));
+    return saved;
   }
   if (typeof window !== 'undefined') {
     window.localStorage.setItem(MEDIA_PROVIDERS_STORAGE_KEY, JSON.stringify(normalized));
+    window.dispatchEvent(new Event('openfmv:media-plugins-changed'));
   }
   return normalized;
 };
 
-const runMediaProviderTest = async (
-  provider: OpenFMVMediaProviderConfig
+const runMediaPluginTest = async (
+  target: OpenFMVMediaTestTarget
 ): Promise<OpenFMVConnectionTestResult> => {
   if (typeof window !== 'undefined' && window.openfmv?.testMediaProvider) {
-    return window.openfmv.testMediaProvider(provider);
+    return window.openfmv.testMediaProvider(target);
   }
-  if (!provider.apiKey.trim()) {
-    return { ok: false, message: 'Enter API key' };
+  if (target.kind === 'builtin') {
+    const definition = mediaPluginDefinitions.find((item) => item.id === target.plugin.pluginId);
+    if (!definition) return { ok: false, message: 'Unknown media plugin' };
+    if (definition.requiresApiKey && !target.plugin.apiKey.trim()) {
+      return { ok: false, message: 'Enter API key' };
+    }
+    if (definition.secondarySecretEnvVar && !target.plugin.secondarySecret.trim()) {
+      return { ok: false, message: 'Enter Secret Key' };
+    }
+    return { ok: true, message: 'Configuration looks valid' };
   }
-  if (!provider.model.trim()) {
-    return { ok: false, message: 'Enter a default model' };
+  if (target.server.transport === 'stdio' && !target.server.command.trim()) {
+    return { ok: false, message: 'Command is required' };
+  }
+  if ((target.server.transport === 'http' || target.server.transport === 'sse') && !target.server.url.trim()) {
+    return { ok: false, message: 'Enter MCP server URL' };
   }
   return { ok: true, message: 'Configuration looks valid' };
 };
 
-const providerTypeFilters: ProviderTypeFilter[] = ['all', 'image', 'video', 'audio'];
-
-export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
+export default function AppSettingsModal({ onClose, initialSection }: AppSettingsModalProps) {
   const locale = useLocale();
   const pathname = usePathname();
   const router = useRouter();
@@ -151,17 +113,17 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
   const t = useTranslations('settings');
   const localeT = useTranslations('locale');
 
-  const [activeSection, setActiveSection] = useState<SettingsSection>('coreEngine');
-  const [paseoSettings, setPaseoSettings] = useState<PaseoSettings>(() => loadPaseoSettings());
+  const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection ?? 'coreEngine');
+
+  useEffect(() => {
+    if (initialSection) {
+      setActiveSection(initialSection);
+    }
+  }, [initialSection]);
+
   const [config, setConfig] = useState<OpenFMVMediaProvidersConfig>(() => getDefaultConfig());
   const [isLoading, setIsLoading] = useState(true);
   const [savingState, setSavingState] = useState<'' | 'saving' | 'saved' | 'saveFailed'>('');
-  const [typeFilter, setTypeFilter] = useState<ProviderTypeFilter>('all');
-  const [expandedProviderId, setExpandedProviderId] = useState<OpenFMVMediaProviderId | ''>(
-    mediaProviderDefinitions[0]?.id ?? ''
-  );
-  const [testingId, setTestingId] = useState<OpenFMVMediaProviderId | ''>('');
-  const [testResults, setTestResults] = useState<Partial<Record<OpenFMVMediaProviderId, OpenFMVConnectionTestResult>>>({});
 
   const currentLocaleLabel = localeT(locale);
 
@@ -173,7 +135,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
         const loaded = await loadMediaProvidersConfig();
         if (mounted) setConfig(loaded);
       } catch (error) {
-        console.error('Failed to load media providers config:', error);
+        console.error('Failed to load media plugins config:', error);
       } finally {
         if (mounted) setIsLoading(false);
       }
@@ -192,22 +154,23 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const providerConfigById = useMemo(
-    () => new Map(config.mediaProviders.map((item) => [item.providerId, item])),
-    [config.mediaProviders]
+  const pluginDefinitionById = useMemo(
+    () => new Map(mediaPluginDefinitions.map((item) => [item.id, item])),
+    []
   );
 
-  const configuredCount = useMemo(
-    () => config.mediaProviders.filter((item) => item.apiKey.trim().length > 0).length,
-    [config.mediaProviders]
-  );
+  const configuredCount = useMemo(() => {
+    const enabledBuiltIn = config.mediaPlugins.filter((plugin) => {
+      const def = pluginDefinitionById.get(plugin.pluginId);
+      return def ? isMediaPluginReady(plugin, def) : false;
+    }).length;
+    const enabledCustom = config.customMcpServers.filter((server) => (
+      server.enabled && (server.transport === 'stdio' ? server.command.trim().length > 0 : server.url.trim().length > 0)
+    )).length;
+    return enabledBuiltIn + enabledCustom;
+  }, [config.customMcpServers, config.mediaPlugins, pluginDefinitionById]);
 
-  const filteredDefinitions = useMemo(
-    () => mediaProviderDefinitions.filter((definition) => (
-      typeFilter === 'all' || definition.types.includes(typeFilter)
-    )),
-    [typeFilter]
-  );
+  const totalPlugins = mediaPluginDefinitions.length + config.customMcpServers.length;
 
   const changeLocale = (nextLocale: string) => {
     const nextPath = getLocalizedPath(nextLocale, stripLocaleFromPath(pathname || '/projects'));
@@ -218,35 +181,6 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
     router.refresh();
   };
 
-  const handleSavePaseoSettings = (nextSettings: PaseoSettings = paseoSettings) => {
-    setSavingState('saving');
-    try {
-      const saved = persistPaseoSettings(nextSettings);
-      setPaseoSettings(saved);
-      setSavingState('saved');
-      window.setTimeout(() => setSavingState(''), 1500);
-    } catch (error) {
-      console.error('Failed to save Paseo settings:', error);
-      setSavingState('saveFailed');
-    }
-  };
-
-  const handleResetPaseoSettings = () => {
-    handleSavePaseoSettings({ ...DEFAULT_PASEO_SETTINGS });
-  };
-
-  const updateProviderField = (
-    providerId: OpenFMVMediaProviderId,
-    field: 'apiKey' | 'baseUrl' | 'model',
-    value: string
-  ) => {
-    setConfig((current) => ({
-      mediaProviders: current.mediaProviders.map((provider) => (
-        provider.providerId === providerId ? { ...provider, [field]: value } : provider
-      )),
-    }));
-  };
-
   const handleSaveConfig = async (nextConfig: OpenFMVMediaProvidersConfig = config) => {
     setSavingState('saving');
     try {
@@ -255,35 +189,10 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
       setSavingState('saved');
       window.setTimeout(() => setSavingState(''), 1500);
     } catch (error) {
-      console.error('Failed to save media providers config:', error);
+      console.error('Failed to save media plugins config:', error);
       setSavingState('saveFailed');
     }
   };
-
-  const handleTestProvider = async (providerId: OpenFMVMediaProviderId) => {
-    const provider = providerConfigById.get(providerId);
-    if (!provider) return;
-    setTestingId(providerId);
-    try {
-      const result = await runMediaProviderTest(provider);
-      setTestResults((current) => ({ ...current, [providerId]: result }));
-    } catch (error) {
-      console.error('Failed to test media provider:', error);
-      setTestResults((current) => ({
-        ...current,
-        [providerId]: {
-          ok: false,
-          message: error instanceof Error ? error.message : t('testFailed'),
-        },
-      }));
-    } finally {
-      setTestingId('');
-    }
-  };
-
-  const providerSelectValue = PASEO_PROVIDER_PRESETS.includes(paseoSettings.provider)
-    ? paseoSettings.provider
-    : '__custom__';
 
   return (
     <div
@@ -320,9 +229,9 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
             />
             <SidebarButton
               active={activeSection === 'mediaProviders'}
-              icon={SlidersHorizontal}
+              icon={Blocks}
               title={t('mediaProviders')}
-              subtitle={t('configuredCount', { count: configuredCount, total: mediaProviderDefinitions.length })}
+              subtitle={t('configuredCount', { count: configuredCount, total: totalPlugins })}
               onClick={() => setActiveSection('mediaProviders')}
             />
             <SidebarButton
@@ -333,113 +242,11 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
               onClick={() => setActiveSection('language')}
             />
           </nav>
-
-          <div className="mt-auto space-y-3">
-            <div className="rounded-[10px] border border-white/[0.08] bg-white/[0.03] p-4">
-              <div className="flex items-center justify-between text-xs text-openfmv-muted">
-                <span>{t('configuredProviders')}</span>
-                <span className="font-semibold text-white">
-                  {configuredCount} / {mediaProviderDefinitions.length}
-                </span>
-              </div>
-              <p className="mt-2 text-xs leading-6 text-openfmv-muted">{t('paseoSummaryHint')}</p>
-            </div>
-          </div>
         </aside>
 
         <div className="min-w-0 flex-1 overflow-y-auto bg-[#1e1e1c]">
           {activeSection === 'coreEngine' ? (
-            <div className="p-7">
-              <div className="flex flex-wrap items-start justify-between gap-4 pr-10">
-                <PanelHeader title={t('coreEngine')} description={t('coreEngineDescription')} />
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleResetPaseoSettings}
-                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-3 text-sm font-semibold text-openfmv-sub transition hover:bg-white/[0.08] hover:text-white"
-                  >
-                    <RotateCcw size={14} strokeWidth={ICON_STROKE_WIDTH} />
-                    {t('resetDefault')}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="paseo-settings-save"
-                    onClick={() => handleSavePaseoSettings()}
-                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#d97757]/35 bg-[#d97757]/14 px-3.5 text-sm font-semibold text-[#eb9f85] transition hover:bg-[#d97757]/22"
-                  >
-                    <Save size={15} strokeWidth={ICON_STROKE_WIDTH} />
-                    {t('save')}
-                  </button>
-                </div>
-              </div>
-
-              <section className="mt-6 space-y-4 rounded-[10px] border border-white/[0.08] bg-[#151514] p-4">
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('paseoDaemonUrl')}</span>
-                  <input
-                    type="text"
-                    data-testid="paseo-url-input"
-                    value={paseoSettings.paseoUrl}
-                    onChange={(event) => setPaseoSettings((current) => ({ ...current, paseoUrl: event.target.value }))}
-                    placeholder={t('paseoDaemonUrlPlaceholder')}
-                    className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#1e1e1c] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
-                  />
-                </label>
-
-                <div className="grid gap-3 md:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('paseoProvider')}</span>
-                    <select
-                      data-testid="paseo-provider-select"
-                      value={providerSelectValue}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        if (next !== '__custom__') {
-                          setPaseoSettings((current) => ({ ...current, provider: next }));
-                        }
-                      }}
-                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#1e1e1c] px-3 text-sm text-white outline-none focus:border-[#d97757]/50"
-                    >
-                      <option value="auto">{t('paseoProviderAuto')}</option>
-                      <option value="claude/claude-sonnet-4-5">claude/claude-sonnet-4-5</option>
-                      <option value="claude/claude-opus-4-1">claude/claude-opus-4-1</option>
-                      <option value="openai/gpt-5">openai/gpt-5</option>
-                      <option value="gemini/gemini-2.5-pro">gemini/gemini-2.5-pro</option>
-                      {providerSelectValue === '__custom__' && (
-                        <option value="__custom__">{paseoSettings.provider}</option>
-                      )}
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('model')}</span>
-                    <input
-                      type="text"
-                      data-testid="paseo-provider-input"
-                      value={paseoSettings.provider}
-                      onChange={(event) => setPaseoSettings((current) => ({ ...current, provider: event.target.value }))}
-                      placeholder={t('paseoProviderPlaceholder')}
-                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#1e1e1c] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
-                    />
-                  </label>
-                </div>
-              </section>
-
-              <section className="mt-4 rounded-[10px] border border-white/[0.08] bg-[#151514] p-4">
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#d97757]">
-                    <Terminal size={16} strokeWidth={ICON_STROKE_WIDTH} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold text-white">{t('paseoStatusHintTitle')}</div>
-                    <p className="mt-1 text-xs leading-6 text-openfmv-muted">{t('paseoStatusHint')}</p>
-                    <div className="mt-3 inline-flex items-center rounded-[8px] border border-white/[0.08] bg-black/30 px-3 py-1.5 font-mono text-xs text-white/85">
-                      paseo daemon start
-                    </div>
-                  </div>
-                </div>
-              </section>
-            </div>
+            <PaseoCoreEnginePanel onSavingStateChange={setSavingState} />
           ) : activeSection === 'language' ? (
             <div className="p-7">
               <PanelHeader title={t('interfaceLanguage')} description={t('languageDescription')} />
@@ -476,175 +283,13 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
               <Loader2 size={22} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" />
             </div>
           ) : (
-            <div className="p-7">
-              <div className="flex flex-wrap items-start justify-between gap-4 pr-10">
-                <PanelHeader title={t('mediaProviders')} description={t('mediaProvidersDescription')} />
-                <button
-                  type="button"
-                  onClick={() => void handleSaveConfig()}
-                  disabled={savingState === 'saving'}
-                  className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#d97757]/35 bg-[#d97757]/14 px-3.5 text-sm font-semibold text-[#eb9f85] transition hover:bg-[#d97757]/22 disabled:opacity-50"
-                >
-                  {savingState === 'saving' ? (
-                    <Loader2 size={15} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" />
-                  ) : (
-                    <Save size={15} strokeWidth={ICON_STROKE_WIDTH} />
-                  )}
-                  {t('save')}
-                </button>
-              </div>
-
-              <div className="mt-5 flex flex-wrap gap-2">
-                {providerTypeFilters.map((filterValue) => (
-                  <button
-                    key={filterValue}
-                    type="button"
-                    onClick={() => setTypeFilter(filterValue)}
-                    className={`h-8 rounded-[10px] border px-3.5 text-xs font-semibold transition ${
-                      typeFilter === filterValue
-                        ? 'border-white/[0.14] bg-white/[0.12] text-white'
-                        : 'border-white/[0.08] bg-[#151514] text-openfmv-sub hover:bg-white/[0.07] hover:text-white'
-                    }`}
-                  >
-                    {t(`providerFilter.${filterValue}`)}
-                  </button>
-                ))}
-              </div>
-
-              <section className="mt-5 space-y-3">
-                {filteredDefinitions.map((definition) => {
-                  const provider = providerConfigById.get(definition.id) ?? {
-                    providerId: definition.id,
-                    apiKey: '',
-                    baseUrl: definition.defaultBaseUrl,
-                    model: definition.defaultModel,
-                  };
-                  const isExpanded = expandedProviderId === definition.id;
-                  const isConfigured = provider.apiKey.trim().length > 0;
-                  const result = testResults[definition.id];
-                  const isTesting = testingId === definition.id;
-
-                  return (
-                    <article
-                      key={definition.id}
-                      className="overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#151514]"
-                    >
-                      <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedProviderId((current) => (current === definition.id ? '' : definition.id))}
-                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-semibold text-white">{definition.name}</span>
-                              {definition.types.map((mediaType) => (
-                                <span
-                                  key={mediaType}
-                                  className="rounded-full border border-white/[0.08] bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-openfmv-sub"
-                                >
-                                  {t(`providerFilter.${mediaType}`)}
-                                </span>
-                              ))}
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                  isConfigured
-                                    ? 'bg-emerald-500/15 text-emerald-300'
-                                    : 'bg-white/[0.06] text-openfmv-muted'
-                                }`}
-                              >
-                                {isConfigured ? t('configured') : t('notConfigured')}
-                              </span>
-                            </div>
-                            <div className="mt-1 truncate text-xs text-openfmv-muted">
-                              {provider.model || definition.defaultModel}
-                            </div>
-                          </div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setExpandedProviderId((current) => (current === definition.id ? '' : definition.id))}
-                          className="h-8 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-3 text-xs font-semibold text-openfmv-sub transition hover:bg-white/[0.09] hover:text-white"
-                        >
-                          {t('configure')}
-                        </button>
-                      </div>
-
-                      {isExpanded && (
-                        <div className="space-y-3 border-t border-white/[0.08] bg-[#1e1e1c]/80 p-4">
-                          <div className="grid gap-3 md:grid-cols-2">
-                            <label className="block">
-                              <span className="mb-1.5 block text-xs font-medium text-openfmv-sub">{t('apiKey')}</span>
-                              <input
-                                type="password"
-                                value={provider.apiKey}
-                                onChange={(event) => updateProviderField(definition.id, 'apiKey', event.target.value)}
-                                placeholder={t('apiKeyPlaceholder')}
-                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#151514] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
-                              />
-                            </label>
-                            <label className="block">
-                              <span className="mb-1.5 block text-xs font-medium text-openfmv-sub">{t('model')}</span>
-                              <input
-                                type="text"
-                                value={provider.model}
-                                onChange={(event) => updateProviderField(definition.id, 'model', event.target.value)}
-                                placeholder={definition.defaultModel}
-                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#151514] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
-                              />
-                            </label>
-                          </div>
-
-                          <label className="block">
-                            <span className="mb-1.5 block text-xs font-medium text-openfmv-sub">{t('baseUrl')}</span>
-                            <input
-                              type="text"
-                              value={provider.baseUrl}
-                              onChange={(event) => updateProviderField(definition.id, 'baseUrl', event.target.value)}
-                              placeholder={definition.defaultBaseUrl || t('baseUrlPlaceholder')}
-                              className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#151514] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
-                            />
-                          </label>
-
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                            <div className="flex items-center gap-2 text-xs">
-                              {result ? (
-                                <span className={`inline-flex items-center gap-1.5 ${result.ok ? 'text-emerald-300' : 'text-red-300'}`}>
-                                  {result.ok ? <CheckCircle2 size={14} strokeWidth={ICON_STROKE_WIDTH} /> : <XCircle size={14} strokeWidth={ICON_STROKE_WIDTH} />}
-                                  {result.message}
-                                </span>
-                              ) : null}
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => void handleTestProvider(definition.id)}
-                                disabled={isTesting}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-3 text-xs font-semibold text-openfmv-sub transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
-                              >
-                                {isTesting ? <Loader2 size={13} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" /> : null}
-                                {t('test')}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveConfig()}
-                                disabled={savingState === 'saving'}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#d97757]/35 bg-[#d97757]/14 px-3 text-xs font-semibold text-[#eb9f85] transition hover:bg-[#d97757]/22 disabled:opacity-50"
-                              >
-                                <Save size={13} strokeWidth={ICON_STROKE_WIDTH} />
-                                {t('save')}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </section>
-            </div>
+            <MediaMcpPluginsPanel
+              config={config}
+              savingState={savingState}
+              onChangeConfig={setConfig}
+              onSaveConfig={handleSaveConfig}
+              onTestTarget={runMediaPluginTest}
+            />
           )}
         </div>
       </section>

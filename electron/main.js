@@ -1,5 +1,5 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
-const { spawn } = require('child_process');
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, shell } = require('electron');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs/promises');
 const fsSync = require('fs');
 const http = require('http');
@@ -10,12 +10,22 @@ const { pathToFileURL } = require('url');
 const { initializeAutoUpdates } = require('./auto-updates');
 const { exportWebGamePackage, sanitizeName, saveProjectToDirectory } = require('./exporter');
 const {
-  mediaProviderDefinitions,
+  mediaPluginDefinitions,
   getDefaultMediaProvidersConfig,
   normalizeMediaProvidersConfig,
 } = require('../shared/ai-definitions');
 const { registerIpcHandler, validateIpcResult, AI_EVENT_CHANNEL, AI_TOOL_REQUEST_CHANNEL, AI_TOOL_RESPONSE_CHANNEL } = require('../shared/ipc-contract.js');
-const { createAiControlPlane } = require('./ai');
+const {
+  createAiControlPlane,
+  probePaseoDaemon,
+  runJimengCliPluginAction,
+  runPaseoProviderAction,
+  setPaseoProviderEnabled,
+  verifyJimengCli,
+} = require('./ai');
+const { registerOpenFmvMediaPrivileges, registerOpenFmvMediaProtocol } = require('./media-protocol');
+
+registerOpenFmvMediaPrivileges(protocol);
 
 const isDev = !app.isPackaged;
 const appIconPath = path.join(__dirname, '..', 'public', 'logo.png');
@@ -63,7 +73,7 @@ const getAssetDir = async () => {
   return ensureDir(path.join(app.getPath('userData'), 'assets'));
 };
 
-const mediaProviderIds = new Set(mediaProviderDefinitions.map((item) => item.id));
+const mediaPluginById = new Map(mediaPluginDefinitions.map((item) => [item.id, item]));
 
 const getMediaProvidersConfigPath = () => {
   return path.join(app.getPath('userData'), 'media-providers.json');
@@ -86,17 +96,17 @@ const saveMediaProvidersConfig = async (config) => {
   return normalized;
 };
 
-const probeMediaProviderUrl = async (baseUrl, apiKey) => {
-  if (!baseUrl) return { ok: true, message: 'Configuration looks valid' };
+const probeMediaProviderUrl = async (targetUrl, headers = {}) => {
+  if (!targetUrl) return { ok: true, message: 'Configuration looks valid' };
   if (typeof fetch !== 'function') {
     return { ok: true, message: 'Configuration shape is valid, but this runtime cannot probe HTTP.' };
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3500);
   try {
-    const response = await fetch(baseUrl, {
+    const response = await fetch(targetUrl, {
       method: 'GET',
-      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      headers,
       signal: controller.signal,
     });
     return response.status < 500
@@ -109,19 +119,116 @@ const probeMediaProviderUrl = async (baseUrl, apiKey) => {
   }
 };
 
-const testMediaProvider = async (provider) => {
-  const normalized = normalizeMediaProvidersConfig({ mediaProviders: [provider] })
-    .mediaProviders.find((item) => item.providerId === provider?.providerId);
-  if (!normalized || !mediaProviderIds.has(normalized.providerId)) {
-    return { ok: false, message: 'Unknown provider' };
+const probeCommandBinary = (command) => new Promise((resolve) => {
+  const trimmed = typeof command === 'string' ? command.trim() : '';
+  if (!trimmed) {
+    resolve({ ok: false, message: 'Command is required' });
+    return;
   }
-  if (!normalized.apiKey.trim()) {
-    return { ok: false, message: 'Enter API key' };
+  let settled = false;
+  const finish = (result) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    resolve(result);
+  };
+  const timer = setTimeout(() => {
+    try {
+      child.kill();
+    } catch {
+      // ignore kill error
+    }
+    finish({ ok: false, message: `Timed out checking "${trimmed}"` });
+  }, 3500);
+
+  let child;
+  try {
+    child = spawn(trimmed, ['--version'], {
+      shell: process.platform === 'win32',
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+  } catch {
+    finish({ ok: false, message: `Command "${trimmed}" not found in PATH` });
+    return;
   }
-  if (!normalized.model.trim()) {
-    return { ok: false, message: 'Enter a default model' };
+
+  child.once('error', () => {
+    finish({ ok: false, message: `Command "${trimmed}" not found in PATH` });
+  });
+  child.once('exit', (code) => {
+    if (code === 0) {
+      finish({ ok: true, message: `Ready · ${trimmed} detected` });
+    } else {
+      finish({ ok: false, message: `Command "${trimmed}" exited with code ${code}` });
+    }
+  });
+});
+
+const testMediaProvider = async (target) => {
+  if (!target || typeof target !== 'object') {
+    return { ok: false, message: 'Invalid plugin test payload' };
   }
-  return probeMediaProviderUrl(normalized.baseUrl.trim(), normalized.apiKey.trim());
+
+  if (target.kind === 'builtin') {
+    const plugin = target.plugin;
+    const definition = mediaPluginById.get(plugin?.pluginId);
+    if (!definition) {
+      return { ok: false, message: 'Unknown media plugin' };
+    }
+    if (definition.requiresApiKey && !String(plugin.apiKey || '').trim()) {
+      return { ok: false, message: 'Enter API key' };
+    }
+    if (definition.secondarySecretEnvVar && !String(plugin.secondarySecret || '').trim()) {
+      return { ok: false, message: 'Enter Secret Key' };
+    }
+
+    if (definition.id === 'jimeng-cli') {
+      const cliCheck = await verifyJimengCli();
+      return {
+        ok: Boolean(cliCheck.ok && cliCheck.installed && cliCheck.loggedIn),
+        message: cliCheck.message || cliCheck.error || 'Jimeng CLI not ready',
+      };
+    }
+
+    const commandCheck = await probeCommandBinary(definition.command);
+    if (!commandCheck.ok) {
+      return commandCheck;
+    }
+
+    if (definition.id === 'comfyui-mcp') {
+      const base = String(plugin.endpoint || definition.defaultEndpoint || '').trim().replace(/\/+$/, '');
+      if (base) {
+        const headers = String(plugin.apiKey || '').trim()
+          ? { Authorization: `Bearer ${String(plugin.apiKey).trim()}` }
+          : {};
+        const httpProbe = await probeMediaProviderUrl(`${base}/system_stats`, headers);
+        if (!httpProbe.ok) {
+          return { ok: false, message: `ComfyUI unreachable at ${base} (${httpProbe.message})` };
+        }
+        return { ok: true, message: `${commandCheck.message} · ComfyUI ${httpProbe.message}` };
+      }
+    }
+
+    return commandCheck;
+  }
+
+  if (target.kind === 'custom') {
+    const server = target.server;
+    if (!server || typeof server !== 'object') {
+      return { ok: false, message: 'Invalid custom MCP server' };
+    }
+    if (server.transport === 'stdio') {
+      return probeCommandBinary(server.command);
+    }
+    const url = String(server.url || '').trim();
+    if (!url) {
+      return { ok: false, message: 'Enter MCP server URL' };
+    }
+    return probeMediaProviderUrl(url, server.headers || {});
+  }
+
+  return { ok: false, message: 'Unsupported test target' };
 };
 
 const decodeWithLabel = (bytes, label) => {
@@ -233,10 +340,11 @@ const findAvailablePort = async (startPort) => {
   return startPort;
 };
 
-const waitForUrl = async (targetUrl, timeoutMs) => {
+const waitForUrl = async (targetUrl, timeoutMs, shouldAbort = () => false) => {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
     if (await requestUrl(targetUrl)) return true;
+    if (shouldAbort()) return requestUrl(targetUrl);
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
   return false;
@@ -304,14 +412,35 @@ const startStandaloneServer = () => {
   return true;
 };
 
+const stopNextProcess = () => {
+  const proc = nextProcess;
+  nextProcess = null;
+  if (!proc || !proc.pid) return;
+  if (process.platform === 'win32') {
+    try {
+      spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      return;
+    } catch {
+      // Fall through to proc.kill()
+    }
+  }
+  try {
+    proc.kill();
+  } catch {
+    // Ignore already-exited process
+  }
+};
+
 const startDevServer = () => {
-  if (!isDev || process.env.ELECTRON_START_URL || nextProcess) return;
+  if (!isDev || process.env.ELECTRON_START_URL || nextProcess) return false;
   const logStream = createLogStream('Starting Next dev server');
-  const command = process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : 'npm';
+  const command = 'node';
   const port = String(serverPort);
-  const args = process.platform === 'win32'
-    ? ['/d', '/s', '/c', `npm.cmd run dev -- -p ${port}`]
-    : ['run', 'dev', '--', '-p', port];
+  const devScriptPath = path.join(__dirname, '..', 'scripts', 'dev.js');
+  const args = [devScriptPath, '-p', port];
   logStream.write(`\n[${new Date().toISOString()}] Starting ${command} ${args.join(' ')}\n`);
   nextProcess = spawn(command, args, {
     cwd: path.join(__dirname, '..'),
@@ -326,6 +455,7 @@ const startDevServer = () => {
     nextProcess = null;
   });
   nextProcess.unref();
+  return true;
 };
 
 const createWindow = async () => {
@@ -351,17 +481,18 @@ const createWindow = async () => {
   win.removeMenu();
   win.setMenuBarVisibility(false);
 
+  let startedLocalServer = false;
   if (!process.env.ELECTRON_START_URL) {
     serverPort = await findAvailablePort(serverPort);
     if (!isDev || process.env.OPENFMV_USE_STANDALONE === '1' || process.env[['RA', 'VEN_USE_STANDALONE'].join('')] === '1') {
-      startStandaloneServer();
+      startedLocalServer = startStandaloneServer();
     } else {
-      startDevServer();
+      startedLocalServer = startDevServer();
     }
   }
 
   const defaultStartUrl = process.env.ELECTRON_START_URL || `http://127.0.0.1:${serverPort}`;
-  const isReady = await waitForUrl(defaultStartUrl, 30000);
+  const isReady = await waitForUrl(defaultStartUrl, 30000, () => startedLocalServer && nextProcess === null);
   if (!isReady) {
     await loadStatusPage(win, 'Unable to start local interface', `The local interface service did not respond. Confirm port ${serverPort} is available. Log: ${getLogPath()}`);
     win.show();
@@ -489,6 +620,12 @@ registerIpcHandler(ipcMain, 'testMediaProvider', async (_event, provider) => {
   return testMediaProvider(provider);
 });
 
+registerIpcHandler(ipcMain, 'mediaCliPluginAction', async (_event, request) => {
+  return runJimengCliPluginAction(request, {
+    openExternal: (url) => shell.openExternal(url),
+  });
+});
+
 const pendingAiToolRequests = new Map();
 let activeAiWebContents = null;
 
@@ -514,6 +651,9 @@ ipcMain.on(AI_TOOL_RESPONSE_CHANNEL, (_event, payload) => {
 });
 
 const aiControlPlane = createAiControlPlane({
+  getAssetDir,
+  getMediaProvidersConfig: readMediaProvidersConfig,
+  getForbiddenPaths: () => [app.getPath('userData')],
   sendEventToRenderer: (event) => {
     if (activeAiWebContents && !activeAiWebContents.isDestroyed()) {
       activeAiWebContents.send(AI_EVENT_CHANNEL, event);
@@ -568,15 +708,31 @@ registerIpcHandler(ipcMain, 'aiGetStatus', () => {
   return aiControlPlane.getStatus();
 });
 
-app.whenReady().then(createWindow);
+registerIpcHandler(ipcMain, 'aiProbeDaemon', async (_event, options) => {
+  return probePaseoDaemon(options);
+});
+
+registerIpcHandler(ipcMain, 'aiSetProviderEnabled', async (_event, options) => {
+  return setPaseoProviderEnabled(options);
+});
+
+registerIpcHandler(ipcMain, 'aiProviderAction', async (_event, options) => {
+  return runPaseoProviderAction(options);
+});
+
+app.whenReady().then(() => {
+  registerOpenFmvMediaProtocol(protocol);
+  return createWindow();
+});
+
+app.on('before-quit', () => {
+  stopNextProcess();
+});
 
 app.on('window-all-closed', () => {
   detachAiWebContents();
   void aiControlPlane.dispose().catch(() => {});
-  if (nextProcess) {
-    nextProcess.kill();
-    nextProcess = null;
-  }
+  stopNextProcess();
   if (process.platform !== 'darwin') app.quit();
 });
 

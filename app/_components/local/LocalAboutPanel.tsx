@@ -142,7 +142,7 @@ export default function LocalAboutPanel() {
         className="flex w-full items-center justify-between rounded-[9px] border border-white/[0.06] bg-white/[0.025] px-3 py-2.5 text-xs text-white/70 transition hover:bg-white/[0.05] hover:text-white"
       >
         <span className="flex items-center gap-2 font-medium">
-          <Info size={15} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-[#d97757]" />
+          <Info size={15} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-[#87867f]" />
           <span>OpenFMV</span>
         </span>
         <span className="text-[11px] text-white/45">{getAboutLabel(locale, 'about')}</span>

@@ -16,7 +16,11 @@ export const metadata: Metadata = {
   title: 'OpenFMV',
   description: 'A local-first interactive movie editor',
   icons: {
-    icon: '/logo.png',
+    icon: [
+      { url: '/logo.svg', type: 'image/svg+xml' },
+      { url: '/logo.png', type: 'image/png' },
+    ],
+    apple: '/logo.png',
   },
 };
 

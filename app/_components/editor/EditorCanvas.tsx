@@ -21,8 +21,13 @@ import { useShallow } from 'zustand/react/shallow';
 import type { GraphEdgeChange, GraphNodeChange } from '@/app/_core/commands';
 import { defaultGraphData, importAssetFile } from '@/app/_core/persistence';
 import {
+  CanvasSnapLine,
+  DEFAULT_CANVAS_NODE_HEIGHT,
+  DEFAULT_CANVAS_NODE_WIDTH,
+  DEFAULT_CANVAS_SNAP_THRESHOLD,
   isValidGraphConnection,
   isValidNodeOutputHandle,
+  resolveCanvasNodeSnap,
   upsertTimelineOutputEdge,
 } from '@/app/_core/rules';
 import type { AppEdge, AppNode, NodeType, OpenFMVAsset } from '@/app/_core/schema';
@@ -47,6 +52,7 @@ import {
 } from './canvas/connectionStrategy';
 import { edgeTypes, nodeTypes } from './canvas/flowTypes';
 import { createEditorNode, EditorNodeDefaults, getAvailableNodePosition } from './canvas/nodeFactory';
+import { useInNodePreviewStore } from './canvas/useInNodePreviewStore';
 
 const EMPTY_NODES: AppNode[] = [];
 const EMPTY_EDGES: AppEdge[] = [];
@@ -175,7 +181,16 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
   const [toolMode, setToolMode] = useState<'hand' | 'select'>('hand');
   const [pendingConnectMenu, setPendingConnectMenu] = useState<PendingConnectMenuState | null>(null);
   const [isFileDragging, setIsFileDragging] = useState(false);
+  const [dragPositions, setDragPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const dragPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
+  const [snapLines, setSnapLines] = useState<CanvasSnapLine[]>([]);
   const skipNextPaneClickRef = useRef(false);
+  const { pendingFocusNodeId, consumePendingFocusNode } = useInNodePreviewStore(
+    useShallow((state) => ({
+      pendingFocusNodeId: state.pendingFocusNodeId,
+      consumePendingFocusNode: state.consumePendingFocusNode,
+    }))
+  );
   const nodeDefaults = useMemo<EditorNodeDefaults>(() => ({
     startLabel: t('startNode'),
     endLabel: t('endNode'),
@@ -183,12 +198,28 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
   }), [t]);
 
   useEffect(() => {
-    if (readOnlyByAi && pendingConnectMenu) {
-      setPendingConnectMenu(null);
+    if (readOnlyByAi) {
+      if (pendingConnectMenu) setPendingConnectMenu(null);
+      if (Object.keys(dragPositionsRef.current).length > 0) {
+        dragPositionsRef.current = {};
+        setDragPositions({});
+      }
+      setSnapLines([]);
     }
   }, [readOnlyByAi, pendingConnectMenu]);
 
-  const { screenToFlowPosition, fitView } = useReactFlow();
+  useEffect(() => {
+    dragPositionsRef.current = {};
+    setDragPositions({});
+    setSnapLines([]);
+  }, [currentProjectId]);
+
+  useEffect(() => () => {
+    useInNodePreviewStore.getState().stopNodePreview();
+  }, []);
+
+  const reactFlow = useReactFlow();
+  const { screenToFlowPosition, fitView } = reactFlow;
 
   const getStoreGraph = useCallback(() => {
     const project = useProjectStore.getState().project;
@@ -197,6 +228,20 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
       edges: project?.graphData.edges ?? EMPTY_EDGES,
     };
   }, []);
+
+  useEffect(() => {
+    if (!pendingFocusNodeId) return;
+    const targetNode = getStoreGraph().nodes.find((node) => node.id === pendingFocusNodeId);
+    if (targetNode) {
+      const width = targetNode.measured?.width ?? targetNode.width ?? DEFAULT_CANVAS_NODE_WIDTH;
+      const height = targetNode.measured?.height ?? targetNode.height ?? DEFAULT_CANVAS_NODE_HEIGHT;
+      const centerX = targetNode.position.x + width / 2;
+      const centerY = targetNode.position.y + height / 2;
+      const viewport = reactFlow.getViewport?.() ?? { x: 0, y: 0, zoom: 1 };
+      reactFlow.setCenter?.(centerX, centerY, { zoom: viewport.zoom, duration: 460 });
+    }
+    consumePendingFocusNode();
+  }, [consumePendingFocusNode, getStoreGraph, pendingFocusNodeId, reactFlow]);
 
   const getClosestHandleId = useCallback(
     (nodeElement: Element, clientX: number, clientY: number, handleType: 'source' | 'target') => {
@@ -255,8 +300,9 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
 
       const currentNodes = getStoreGraph().nodes;
       const dimensionChanges: GraphNodeChange[] = [];
-      const movingPositionChanges: GraphNodeChange[] = [];
-      const dragEndPositionChanges: GraphNodeChange[] = [];
+      const draggingPositionChanges: Array<{ id: string; position: { x: number; y: number } }> = [];
+      const dragEndPositionChanges: Array<{ id: string; position?: { x: number; y: number } }> = [];
+      const immediatePositionChanges: GraphNodeChange[] = [];
       const structuralChanges: GraphNodeChange[] = [];
       const removedIds: string[] = [];
 
@@ -286,17 +332,24 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
         }
 
         if (change.type === 'position') {
-          const mapped: GraphNodeChange = {
-            id: change.id,
-            type: 'position',
-            position: change.position,
-            positionAbsolute: change.positionAbsolute,
-            dragging: change.dragging,
-          };
-          if (change.dragging === false && !change.position) {
-            dragEndPositionChanges.push(mapped);
-          } else {
-            movingPositionChanges.push(mapped);
+          if (change.dragging === true && change.position) {
+            draggingPositionChanges.push({
+              id: change.id,
+              position: change.position,
+            });
+          } else if (change.dragging === false) {
+            dragEndPositionChanges.push({
+              id: change.id,
+              position: change.position,
+            });
+          } else if (change.position) {
+            immediatePositionChanges.push({
+              id: change.id,
+              type: 'position',
+              position: change.position,
+              positionAbsolute: change.positionAbsolute,
+              dragging: change.dragging,
+            });
           }
           continue;
         }
@@ -324,17 +377,66 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
         );
       }
 
-      if (movingPositionChanges.length > 0) {
-        dispatch(
-          { type: 'graph.applyNodeChanges', payload: { changes: movingPositionChanges } },
-          { coalesceKey: 'graph.moveNodes' }
-        );
+      if (draggingPositionChanges.length > 0) {
+        const movingNodeIds = draggingPositionChanges.map((item) => item.id);
+        const primary = draggingPositionChanges[0];
+        const snapResult = resolveCanvasNodeSnap({
+          movingNodeId: primary.id,
+          movingNodeIds,
+          candidatePosition: primary.position,
+          nodes: currentNodes,
+          threshold: DEFAULT_CANVAS_SNAP_THRESHOLD,
+        });
+        const nextDragPositions = { ...dragPositionsRef.current };
+        for (const item of draggingPositionChanges) {
+          nextDragPositions[item.id] = item.id === primary.id
+            ? snapResult.snappedPosition
+            : {
+                x: item.position.x + snapResult.delta.x,
+                y: item.position.y + snapResult.delta.y,
+              };
+        }
+        dragPositionsRef.current = nextDragPositions;
+        setDragPositions(nextDragPositions);
+        setSnapLines(snapResult.lines);
       }
 
       if (dragEndPositionChanges.length > 0) {
+        const movingNodeIds = dragEndPositionChanges.map((item) => item.id);
+        const nextDragPositions = { ...dragPositionsRef.current };
+        const moves: Array<{ nodeId: string; position: { x: number; y: number } }> = [];
+
+        for (const item of dragEndPositionChanges) {
+          const finalPosition = item.position
+            ? resolveCanvasNodeSnap({
+                movingNodeId: item.id,
+                movingNodeIds,
+                candidatePosition: item.position,
+                nodes: currentNodes,
+                threshold: DEFAULT_CANVAS_SNAP_THRESHOLD,
+              }).snappedPosition
+            : nextDragPositions[item.id];
+          delete nextDragPositions[item.id];
+          if (!finalPosition) continue;
+          const existing = currentNodes.find((node) => node.id === item.id);
+          if (existing && (existing.position.x !== finalPosition.x || existing.position.y !== finalPosition.y)) {
+            moves.push({ nodeId: item.id, position: finalPosition });
+          }
+        }
+
+        dragPositionsRef.current = nextDragPositions;
+        setDragPositions(nextDragPositions);
+        setSnapLines([]);
+
+        if (moves.length > 0) {
+          dispatch({ type: 'graph.moveNodes', payload: { moves } });
+        }
+      }
+
+      if (immediatePositionChanges.length > 0) {
         dispatch(
-          { type: 'graph.applyNodeChanges', payload: { changes: dragEndPositionChanges } },
-          { recordHistory: false }
+          { type: 'graph.applyNodeChanges', payload: { changes: immediatePositionChanges } },
+          { coalesceKey: 'graph.moveNodes' }
         );
       }
 
@@ -465,7 +567,47 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
 
     if (targetNodeIdForAsset) {
       const targetNode = getStoreGraph().nodes.find((node) => node.id === targetNodeIdForAsset);
-      if (targetNode) {
+      const pickerMode = useInNodePreviewStore.getState().assetPickerMode;
+      if (targetNode && (asset.type === 'video' || asset.type === 'image')) {
+        const metadata = typeof asset.metadata === 'object' && asset.metadata
+          ? (asset.metadata as Record<string, unknown>)
+          : {};
+        const rawDuration = Number(metadata.duration);
+        const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : undefined;
+        const poster = typeof metadata.poster === 'string' && metadata.poster ? metadata.poster : undefined;
+        const name = asset.prompt || undefined;
+
+        if (pickerMode === 'add-take') {
+          dispatch({
+            type: 'timeline.addTake',
+            payload: {
+              nodeId: targetNode.id,
+              take: {
+                ...(name ? { name } : {}),
+                src: asset.url,
+                mediaType: asset.type,
+                assetId: asset.id,
+                ...(poster ? { poster } : {}),
+                ...(duration !== undefined ? { duration } : {}),
+              },
+              activate: true,
+            },
+          });
+        } else {
+          dispatch({
+            type: 'timeline.replacePrimaryMedia',
+            payload: {
+              nodeId: targetNode.id,
+              src: asset.url,
+              mediaType: asset.type,
+              ...(name ? { name } : {}),
+              assetId: asset.id,
+              ...(poster ? { poster } : {}),
+              ...(duration !== undefined ? { duration } : {}),
+            },
+          });
+        }
+      } else if (targetNode) {
         const update = getPickerAssetUpdate(targetNode, asset);
         if (update) {
           dispatch({
@@ -477,6 +619,7 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
           });
         }
       }
+      useInNodePreviewStore.getState().setAssetPickerMode('default');
       setTargetNodeIdForAsset(null);
       setAssetPickerOpen(false);
       return;
@@ -499,9 +642,10 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
     const selectedSet = new Set(selectedNodeIds);
     return nodes.map((node) => ({
       ...node,
+      position: dragPositions[node.id] ?? node.position,
       selected: selectedSet.has(node.id),
     }));
-  }, [nodes, selectedNodeIds]);
+  }, [dragPositions, nodes, selectedNodeIds]);
 
   const displayEdges = useMemo(() => {
     const selectedSet = new Set(selectedEdgeIds);
@@ -850,6 +994,7 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
   }
 
   const showCanvasPrompt = nodes.length === 0;
+  const viewport = reactFlow.getViewport?.() ?? { x: 0, y: 0, zoom: 1 };
 
   return (
     <div className="openfmv-infinite-canvas relative h-full w-full" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
@@ -872,8 +1017,7 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
         reconnectRadius={16}
         fitView
         fitViewOptions={{ padding: 0.5, minZoom: 0.5, maxZoom: 1 }}
-        snapToGrid={true}
-        snapGrid={[15, 15]}
+        snapToGrid={false}
         defaultEdgeOptions={{ type: 'comfy', animated: false, reconnectable: !readOnlyByAi, style: { strokeWidth: 2, stroke: '#94a3b8' } }}
         nodesDraggable={!readOnlyByAi}
         nodesConnectable={!readOnlyByAi}
@@ -895,6 +1039,33 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.1} color="rgba(255,255,255,0.15)" />
       </ReactFlow>
 
+      {snapLines.length > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+          {snapLines.map((line, index) => (
+            <div
+              key={`${line.orientation}-${line.position}-${index}`}
+              data-canvas-snap-line={line.orientation}
+              className="pointer-events-none absolute bg-[#D97757] shadow-[0_0_8px_rgba(217,119,87,0.45)]"
+              style={
+                line.orientation === 'vertical'
+                  ? {
+                      left: `${line.position * viewport.zoom + viewport.x}px`,
+                      top: `${line.min * viewport.zoom + viewport.y}px`,
+                      width: '1px',
+                      height: `${Math.max(1, (line.max - line.min) * viewport.zoom)}px`,
+                    }
+                  : {
+                      top: `${line.position * viewport.zoom + viewport.y}px`,
+                      left: `${line.min * viewport.zoom + viewport.x}px`,
+                      height: '1px',
+                      width: `${Math.max(1, (line.max - line.min) * viewport.zoom)}px`,
+                    }
+              }
+            />
+          ))}
+        </div>
+      )}
+
       {showCanvasPrompt && (
         <EmptyCanvasPrompt onAddNode={handleAddNode} readOnly={readOnlyByAi} />
       )}
@@ -908,14 +1079,22 @@ const EditorContent = ({ projectId }: { projectId?: string | null }) => {
           onLayout={handleLayout}
           toolMode={toolMode}
           onToolModeChange={setToolMode}
-          onOpenAssets={() => setAssetPickerOpen(true)}
+          onOpenAssets={() => {
+            useInNodePreviewStore.getState().setAssetPickerMode('default');
+            setTargetNodeIdForAsset(null);
+            setAssetPickerOpen(true);
+          }}
           readOnly={readOnlyByAi}
         />
       )}
 
       <AssetPicker
         isOpen={isAssetPickerOpen}
-        onClose={() => setAssetPickerOpen(false)}
+        onClose={() => {
+          useInNodePreviewStore.getState().setAssetPickerMode('default');
+          setTargetNodeIdForAsset(null);
+          setAssetPickerOpen(false);
+        }}
         onSelect={handleAssetSelect}
       />
 

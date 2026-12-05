@@ -1,5 +1,6 @@
 export * from './constants';
 export * from './buttonStyle';
+export * from './canvasSnapping';
 export * from './graphRules';
 export * from './timelineOutputEdges';
 export * from './snapping';

@@ -52,7 +52,8 @@ const createWindowsIcon = async (sourcePng, targetIco) => {
 };
 
 const prepareIcons = async () => {
-  const sourceLogo = path.join(root, 'public', 'logo.png');
+  const svgLogo = path.join(root, 'public', 'logo.svg');
+  const sourceLogo = fs.existsSync(svgLogo) ? svgLogo : path.join(root, 'public', 'logo.png');
   const iconPngPath = path.join(buildIconsDir, 'icon.png');
   const iconIcoPath = path.join(buildIconsDir, 'icon.ico');
   fs.mkdirSync(buildIconsDir, { recursive: true });
@@ -63,6 +64,19 @@ const prepareIcons = async () => {
 const pruneStandaloneOutput = () => {
   for (const entry of ['dist', 'reference']) {
     fs.rmSync(path.join(standaloneDir, entry), { recursive: true, force: true });
+  }
+};
+
+const verifyPackagedStandalone = () => {
+  const unpackedStandaloneDir = path.join(root, 'dist', 'win-unpacked', 'resources', 'app', '.next', 'standalone');
+  const requiredFiles = [
+    path.join(unpackedStandaloneDir, 'server.js'),
+    path.join(unpackedStandaloneDir, 'node_modules', 'next', 'package.json'),
+  ];
+  for (const target of requiredFiles) {
+    if (!fs.existsSync(target)) {
+      throw new Error(`Packaged standalone runtime is incomplete: missing ${target}`);
+    }
   }
 };
 
@@ -78,6 +92,7 @@ const main = async () => {
   const builderCli = path.join(root, 'node_modules', 'electron-builder', 'cli.js');
   const builderArgs = [builderCli, '--win', 'nsis', '--x64', '--publish', publishMode];
   runCommand(process.execPath, builderArgs.concat(process.argv.slice(2)));
+  verifyPackagedStandalone();
   console.log(`Packaged ${appName} desktop release with electron-builder.`);
 };
 

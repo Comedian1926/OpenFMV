@@ -1,12 +1,21 @@
 import { getCachedBrowserAssetUrl, isBrowserAssetRef, resolveBrowserAssetRef } from './browserAssets';
 
+export const OPENFMV_MEDIA_PROTOCOL_PREFIX = 'openfmv-media://local/asset';
+
 const isAbsoluteWindowsPath = (value: string) => /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\');
+
+const supportsOpenFmvMediaProtocol = () => (
+  typeof window !== 'undefined' &&
+  Boolean((window as Window & { openfmv?: { supportsMediaProtocol?: boolean } }).openfmv?.supportsMediaProtocol)
+);
 
 export const resolveMediaSrc = (src?: string | null) => {
   if (!src) return undefined;
+  if (src.startsWith('openfmv-media://')) return src;
   if (isBrowserAssetRef(src)) return getCachedBrowserAssetUrl(src);
   if (src.startsWith('file://') || isAbsoluteWindowsPath(src)) {
-    return `/api/local-asset?src=${encodeURIComponent(src)}`;
+    const prefix = supportsOpenFmvMediaProtocol() ? OPENFMV_MEDIA_PROTOCOL_PREFIX : '/api/local-asset';
+    return `${prefix}?src=${encodeURIComponent(src)}`;
   }
   return src;
 };

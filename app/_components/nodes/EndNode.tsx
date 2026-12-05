@@ -8,6 +8,7 @@ import type { AppNode } from '@/app/_core/schema';
 import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { CustomHandle } from './CustomHandle';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
+import NodeFloatingToolbar from './NodeFloatingToolbar';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
 import {
   getNodeCardClassName,
@@ -24,6 +25,7 @@ const EndNode = ({ id, data, selected }: NodeProps<AppNode>) => {
 
   return (
     <div className="group relative">
+      <NodeFloatingToolbar nodeId={id} nodeType={data.type} selected={selected} />
       <div className={getNodeCardClassName(selected)}>
         <div className={nodeHeaderClassName}>
           <div className={`${nodeHeaderIconClassName} bg-emerald-500/12 text-emerald-400`}>

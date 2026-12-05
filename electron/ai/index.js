@@ -1,21 +1,323 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { pathToFileURL } = require('url');
 
+const { buildMediaMcpServersMap, isCliSkillPluginEnabled } = require('../../shared/ai-definitions');
 const {
   OPENFMV_AI_TOOL_NAMES,
   SANDBOX_ROOT,
   buildOpenFMVSystemPrompt,
   cleanupSandboxDirectory,
   createSandboxDirectory,
+  isPathInside,
+  normalizeOpenFMVToolName,
 } = require('./agent-backend');
-const { OPENFMV_MCP_TOOLS, createLoopbackMcpServer } = require('./mcp-server');
-const { DEFAULT_PASEO_PROVIDER, DEFAULT_PASEO_URL, PaseoAgentBackend } = require('./paseo-backend');
+const {
+  OPENFMV_DIRECTOR_SKILL_CONTRACT,
+  OPENFMV_MCP_TOOL_GROUPS,
+  buildOpenFMVDirectorSkillPrompt,
+} = require('./director-skill');
+const {
+  JIMENG_PLUGIN_ID,
+  JIMENG_SKILL_NAME,
+  inspectJimengCli,
+  installJimengCli,
+  logoutJimengCli,
+  parseJimengJsonOutput,
+  resetJimengLoginWaitState,
+  resolveJimengCliInstallation,
+  runJimengCliPluginAction,
+  startJimengCliLogin,
+  verifyJimengCli,
+} = require('./jimeng-cli');
+const {
+  OPENFMV_MCP_TOOLS,
+  createLoopbackMcpServer,
+  getOpenFMVMcpToolsByGroup,
+} = require('./mcp-server');
+const {
+  DEFAULT_PASEO_PROVIDER,
+  DEFAULT_PASEO_URL,
+  PaseoAgentBackend,
+  isSafeCliSkillShellCommand,
+  normalizePaseoWsUrl,
+  probePaseoDaemon,
+  runPaseoProviderAction,
+  setPaseoProviderEnabled,
+} = require('./paseo-backend');
 const { ScriptedAgentBackend } = require('./scripted-backend');
+
+const MAX_AI_IMPORT_BYTES = 512 * 1024 * 1024;
+const AI_IMPORT_FETCH_TIMEOUT_MS = 60000;
+
+const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.mkv']);
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']);
+const AUDIO_EXTS = new Set(['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac']);
+
+const MIME_TO_EXT = Object.freeze({
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+  'video/x-matroska': '.mkv',
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/bmp': '.bmp',
+  'audio/mpeg': '.mp3',
+  'audio/mp3': '.mp3',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/wave': '.wav',
+  'audio/ogg': '.ogg',
+  'audio/aac': '.aac',
+  'audio/flac': '.flac',
+  'audio/mp4': '.m4a',
+  'audio/x-m4a': '.m4a',
+});
+
+const MEDIA_TYPE_DEFAULT_EXT = Object.freeze({
+  video: '.mp4',
+  image: '.png',
+  audio: '.mp3',
+});
+
+const mediaTypeFromExt = (ext) => {
+  const lower = String(ext || '').toLowerCase();
+  if (VIDEO_EXTS.has(lower)) return 'video';
+  if (IMAGE_EXTS.has(lower)) return 'image';
+  if (AUDIO_EXTS.has(lower)) return 'audio';
+  return null;
+};
+
+const isAllowedImportUrl = (parsedUrl) => {
+  if (parsedUrl.protocol === 'https:') return true;
+  if (parsedUrl.protocol === 'http:') {
+    const host = parsedUrl.hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  }
+  return false;
+};
+
+const inferMediaExt = ({ pathOrPathname, name, contentType, mediaTypeHint }) => {
+  const fromPath = path.extname(String(pathOrPathname || '')).toLowerCase();
+  if (mediaTypeFromExt(fromPath)) return fromPath;
+  const fromName = path.extname(String(name || '')).toLowerCase();
+  if (mediaTypeFromExt(fromName)) return fromName;
+  const mime = String(contentType || '').split(';')[0].trim().toLowerCase();
+  if (mime && MIME_TO_EXT[mime]) return MIME_TO_EXT[mime];
+  if (mediaTypeHint && MEDIA_TYPE_DEFAULT_EXT[mediaTypeHint]) {
+    return MEDIA_TYPE_DEFAULT_EXT[mediaTypeHint];
+  }
+  return null;
+};
+
+const readResponseBufferWithLimit = async (response, maxBytes) => {
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const chunk = Buffer.from(value);
+      total += chunk.length;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Media download exceeded ${Math.round(maxBytes / (1024 * 1024))}MB limit`);
+      }
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  }
+  const arrayBuffer = await response.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+  if (buffer.length > maxBytes) {
+    throw new Error(`Media download exceeded ${Math.round(maxBytes / (1024 * 1024))}MB limit`);
+  }
+  return buffer;
+};
+
+const materializeAiSessionAsset = async ({
+  args,
+  sandboxCwd,
+  getAssetDir,
+  fetchImpl = typeof fetch === 'function' ? fetch : null,
+}) => {
+  const rawSourcePath = typeof args?.sourcePath === 'string' ? args.sourcePath.trim() : '';
+  const rawSourceUrl = typeof args?.sourceUrl === 'string' ? args.sourceUrl.trim() : '';
+  const rawName = typeof args?.name === 'string' ? args.name.trim() : '';
+  const mediaTypeHint = args?.mediaType === 'image' || args?.mediaType === 'video' || args?.mediaType === 'audio'
+    ? args.mediaType
+    : null;
+
+  if (!rawSourcePath && !rawSourceUrl) {
+    return { ok: false, error: 'Either sourcePath or sourceUrl is required' };
+  }
+
+  const assetDir = await getAssetDir();
+  await fs.promises.mkdir(assetDir, { recursive: true });
+
+  if (rawSourcePath) {
+    if (!sandboxCwd) {
+      return { ok: false, error: 'No active AI session sandbox directory' };
+    }
+    const candidatePath = path.isAbsolute(rawSourcePath)
+      ? path.resolve(rawSourcePath)
+      : path.resolve(sandboxCwd, rawSourcePath);
+
+    if (!isPathInside(sandboxCwd, candidatePath)) {
+      return { ok: false, error: 'sourcePath must be inside the active AI session sandbox directory' };
+    }
+
+    let stat;
+    try {
+      stat = await fs.promises.stat(candidatePath);
+    } catch {
+      return { ok: false, error: `Generated file not found in sandbox: ${rawSourcePath}` };
+    }
+
+    if (!stat.isFile()) {
+      return { ok: false, error: 'sourcePath must reference a regular file' };
+    }
+    if (stat.size <= 0) {
+      return { ok: false, error: 'Generated media file is empty' };
+    }
+    if (stat.size > MAX_AI_IMPORT_BYTES) {
+      return { ok: false, error: 'Generated media file exceeds 512MB limit' };
+    }
+
+    const [realSandbox, realCandidate] = await Promise.all([
+      fs.promises.realpath(sandboxCwd),
+      fs.promises.realpath(candidatePath),
+    ]);
+    if (!isPathInside(realSandbox, realCandidate)) {
+      return { ok: false, error: 'sourcePath resolves outside the active AI session sandbox directory' };
+    }
+
+    const ext = inferMediaExt({
+      pathOrPathname: candidatePath,
+      name: rawName,
+      mediaTypeHint,
+    });
+    const assetType = mediaTypeFromExt(ext);
+    if (!ext || !assetType) {
+      return { ok: false, error: 'Unsupported media file format for project.import_asset' };
+    }
+
+    const displayBase = rawName || path.basename(candidatePath);
+    const displayName = path.extname(displayBase) ? displayBase : `${displayBase}${ext}`;
+    const targetPath = path.join(assetDir, `${crypto.randomUUID()}${ext}`);
+    await fs.promises.copyFile(realCandidate, targetPath);
+
+    return {
+      ok: true,
+      asset: {
+        id: crypto.randomUUID(),
+        type: assetType,
+        name: displayName,
+        path: targetPath,
+        relativePath: pathToFileURL(targetPath).href,
+        importedAt: new Date().toISOString(),
+        metadata: {
+          size: stat.size,
+          importedBy: 'ai',
+        },
+      },
+    };
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawSourceUrl);
+  } catch {
+    return { ok: false, error: 'sourceUrl must be a valid URL' };
+  }
+
+  if (!isAllowedImportUrl(parsedUrl)) {
+    return { ok: false, error: 'sourceUrl must use https:// or a local loopback http://127.0.0.1 / localhost URL' };
+  }
+
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, error: 'HTTP fetch is unavailable in this runtime' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_IMPORT_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(parsedUrl.toString(), {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    if (!response || !response.ok) {
+      return { ok: false, error: `Failed to download media URL (HTTP ${response?.status ?? 'unknown'})` };
+    }
+
+    const contentType = typeof response.headers?.get === 'function'
+      ? response.headers.get('content-type') || ''
+      : '';
+    const ext = inferMediaExt({
+      pathOrPathname: parsedUrl.pathname,
+      name: rawName,
+      contentType,
+      mediaTypeHint,
+    });
+    const assetType = mediaTypeFromExt(ext);
+    if (!ext || !assetType) {
+      return { ok: false, error: 'Unable to determine a supported image/video/audio format from sourceUrl' };
+    }
+
+    const buffer = await readResponseBufferWithLimit(response, MAX_AI_IMPORT_BYTES);
+    if (buffer.length <= 0) {
+      return { ok: false, error: 'Downloaded media file is empty' };
+    }
+
+    const urlBaseName = decodeURIComponent(parsedUrl.pathname.split('/').filter(Boolean).pop() || '');
+    const displayBase = rawName || urlBaseName || `ai-${assetType}${ext}`;
+    const displayName = path.extname(displayBase) ? displayBase : `${displayBase}${ext}`;
+    const targetPath = path.join(assetDir, `${crypto.randomUUID()}${ext}`);
+    await fs.promises.writeFile(targetPath, buffer);
+
+    return {
+      ok: true,
+      asset: {
+        id: crypto.randomUUID(),
+        type: assetType,
+        name: displayName,
+        path: targetPath,
+        relativePath: pathToFileURL(targetPath).href,
+        importedAt: new Date().toISOString(),
+        metadata: {
+          size: buffer.length,
+          importedBy: 'ai',
+          sourceUrl: parsedUrl.toString(),
+        },
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const createAiControlPlane = ({
   sendEventToRenderer = () => {},
   invokeRendererTool,
   defaultBackend = process.env.OPENFMV_AI_BACKEND || 'paseo',
   backendFactory,
+  getAssetDir,
+  getMediaProvidersConfig,
+  getForbiddenPaths,
+  resolveJimengCli = resolveJimengCliInstallation,
+  fetchImpl,
 } = {}) => {
   let activeBackend = null;
   let activeUnsubscribe = null;
@@ -23,15 +325,56 @@ const createAiControlPlane = ({
   let activeSandboxCwd = null;
   let activeProjectId = null;
 
+  const resolveAssetDir = async () => {
+    if (typeof getAssetDir === 'function') {
+      return getAssetDir();
+    }
+    const fallbackDir = path.join(os.tmpdir(), 'openfmv-ai-imported-assets');
+    await fs.promises.mkdir(fallbackDir, { recursive: true });
+    return fallbackDir;
+  };
+
   const mcpServer = createLoopbackMcpServer({
     onToolCall: async (toolName, args) => {
       if (typeof invokeRendererTool !== 'function') {
         return { ok: false, error: 'No active editor tool bridge connected' };
       }
+
+      const canonicalToolName = normalizeOpenFMVToolName(toolName) || toolName;
+
+      if (canonicalToolName === 'project.import_asset') {
+        const materialized = await materializeAiSessionAsset({
+          args,
+          sandboxCwd: activeSandboxCwd,
+          getAssetDir: resolveAssetDir,
+          fetchImpl,
+        });
+        if (!materialized.ok) {
+          return materialized;
+        }
+
+        const forwardedArgs = {
+          ...(args && typeof args === 'object' && args.expectedWriteEpoch !== undefined
+            ? { expectedWriteEpoch: args.expectedWriteEpoch }
+            : {}),
+          asset: materialized.asset,
+        };
+        const result = await invokeRendererTool({
+          requestId: crypto.randomUUID(),
+          sessionId: activeSessionId || undefined,
+          toolName: canonicalToolName,
+          args: forwardedArgs,
+        });
+        if (!result || !result.ok) {
+          await fs.promises.unlink(materialized.asset.path).catch(() => {});
+        }
+        return result;
+      }
+
       return invokeRendererTool({
         requestId: crypto.randomUUID(),
         sessionId: activeSessionId || undefined,
-        toolName,
+        toolName: canonicalToolName,
         args,
       });
     },
@@ -127,6 +470,58 @@ const createAiControlPlane = ({
     });
 
     try {
+      const mediaConfig = options.mediaPluginsConfig
+        ?? (typeof getMediaProvidersConfig === 'function'
+          ? await getMediaProvidersConfig().catch(() => null)
+          : null);
+      const extraMcpServers = options.extraMcpServers && typeof options.extraMcpServers === 'object'
+        ? options.extraMcpServers
+        : (mediaConfig ? buildMediaMcpServersMap(mediaConfig, { sandboxCwd }) : {});
+      const enabledMediaServers = Object.keys(extraMcpServers).filter((name) => name !== 'openfmv');
+
+      let enabledCliSkills = Array.isArray(options.enabledCliSkills)
+        ? options.enabledCliSkills.filter((skill) => skill && typeof skill === 'object')
+        : [];
+      if (enabledCliSkills.length === 0 && mediaConfig && isCliSkillPluginEnabled(mediaConfig, JIMENG_PLUGIN_ID)) {
+        const installation = resolveJimengCli();
+        if (installation?.installed && installation.binaryPath) {
+          enabledCliSkills = [
+            {
+              id: JIMENG_PLUGIN_ID,
+              name: 'Jimeng Short Drama (jimeng-novel)',
+              commandName: 'jimeng-novel',
+              binaryPath: installation.binaryPath,
+              releaseDir: installation.releaseDir,
+              skillDir: installation.skillDir,
+              skillMdPath: installation.skillMdPath,
+            },
+          ];
+        }
+      }
+
+      for (const skill of enabledCliSkills) {
+        if (skill.id === JIMENG_PLUGIN_ID && skill.skillDir) {
+          const sandboxSkillTarget = path.join(sandboxCwd, '.agents', 'skills', JIMENG_SKILL_NAME);
+          try {
+            await fs.promises.mkdir(path.dirname(sandboxSkillTarget), { recursive: true });
+            await fs.promises.symlink(
+              skill.skillDir,
+              sandboxSkillTarget,
+              process.platform === 'win32' ? 'junction' : 'dir'
+            );
+          } catch {
+            // Best-effort workspace skill link; absolute skillMdPath is also passed in systemPrompt
+          }
+        }
+      }
+
+      const forbiddenPaths = Array.isArray(options.forbiddenPaths)
+        ? options.forbiddenPaths
+        : (typeof getForbiddenPaths === 'function' ? await Promise.resolve(getForbiddenPaths()).catch(() => []) : []);
+
+      const toolNameFormat = backendType === 'paseo' ? 'underscore' : 'canonical';
+      mcpServer.setToolNameFormat(toolNameFormat);
+
       const status = await backend.createSession({
         sessionId,
         projectId: options.projectId,
@@ -136,7 +531,18 @@ const createAiControlPlane = ({
         mcpToken,
         provider: options.provider,
         paseoUrl: options.paseoUrl,
-        systemPrompt: buildOpenFMVSystemPrompt(options.projectTitle),
+        paseoPassword: options.paseoPassword,
+        extraMcpServers,
+        enabledMediaServers,
+        enabledCliSkills,
+        forbiddenPaths,
+        toolNameFormat,
+        conversationContext: options.conversationContext,
+        systemPrompt: buildOpenFMVSystemPrompt(options.projectTitle, enabledMediaServers, {
+          toolNameFormat,
+          conversationContext: options.conversationContext,
+          enabledCliSkills,
+        }),
       });
       return status;
     } catch (error) {
@@ -188,11 +594,32 @@ const createAiControlPlane = ({
 module.exports = {
   DEFAULT_PASEO_PROVIDER,
   DEFAULT_PASEO_URL,
+  JIMENG_PLUGIN_ID,
+  JIMENG_SKILL_NAME,
   OPENFMV_AI_TOOL_NAMES,
+  OPENFMV_DIRECTOR_SKILL_CONTRACT,
+  OPENFMV_MCP_TOOL_GROUPS,
   OPENFMV_MCP_TOOLS,
   PaseoAgentBackend,
   SANDBOX_ROOT,
   ScriptedAgentBackend,
+  buildOpenFMVDirectorSkillPrompt,
   createAiControlPlane,
   createLoopbackMcpServer,
+  getOpenFMVMcpToolsByGroup,
+  inspectJimengCli,
+  installJimengCli,
+  isSafeCliSkillShellCommand,
+  logoutJimengCli,
+  materializeAiSessionAsset,
+  normalizePaseoWsUrl,
+  parseJimengJsonOutput,
+  probePaseoDaemon,
+  resetJimengLoginWaitState,
+  resolveJimengCliInstallation,
+  runJimengCliPluginAction,
+  runPaseoProviderAction,
+  setPaseoProviderEnabled,
+  startJimengCliLogin,
+  verifyJimengCli,
 };
