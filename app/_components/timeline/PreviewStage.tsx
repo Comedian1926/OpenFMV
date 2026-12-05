@@ -260,7 +260,7 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
             aria-label={isPlaying ? t('actions.pause') : t('actions.play')}
             title={isPlaying ? t('actions.pause') : t('actions.play')}
             className={`grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-pill transition hover:bg-white/[0.12] hover:text-white ${
-              isPlaying ? 'bg-[#00c1d4]/20 text-[#00d4e8]' : 'text-openfmv-sub'
+              isPlaying ? 'bg-[#f08c3a]/20 text-[#f5b06b]' : 'text-openfmv-sub'
             }`}
           >
             {isPlaying ? (
@@ -319,7 +319,7 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
               aria-pressed={loop}
               onClick={() => usePlayback.getState().setLoop(!loop)}
               className={`grid h-7 w-7 shrink-0 place-items-center rounded-openfmv-tool transition hover:bg-white/[0.08] ${
-                loop ? 'bg-[#00c1d4]/20 text-[#00d4e8]' : 'text-openfmv-muted hover:text-white'
+                loop ? 'bg-[#f08c3a]/20 text-[#f5b06b]' : 'text-openfmv-muted hover:text-white'
               }`}
             >
               <Repeat size={14} strokeWidth={1.75} />

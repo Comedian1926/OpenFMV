@@ -189,9 +189,9 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
   const saveStatus = !autoSaveEnabled
     ? { label: t('autoSavePaused'), icon: Clock3, className: 'text-openfmv-muted', spin: false }
     : isProjectSaving
-      ? { label: t('saving'), icon: Loader2, className: 'text-[#00c1d4]', spin: true }
+      ? { label: t('saving'), icon: Loader2, className: 'text-[#f08c3a]', spin: true }
       : dirty
-        ? { label: t('autoSaving'), icon: Clock3, className: 'text-[#00c1d4]', spin: false }
+        ? { label: t('autoSaving'), icon: Clock3, className: 'text-[#f08c3a]', spin: false }
         : { label: t('autoSaved'), icon: Check, className: 'text-emerald-400', spin: false };
   const SaveStatusIcon = saveStatus.icon;
 
@@ -263,7 +263,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
       <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <div className="pointer-events-auto flex min-w-0 items-center">
           <div className="flex h-9 min-w-0 items-center gap-2 rounded-[10px] border border-white/[0.09] bg-[#18181b]/95 px-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.42)]">
-            <div className="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] border border-[#00c1d4]/25 bg-[#00c1d4]/12 text-[#00c1d4]">
+            <div className="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] border border-[#f08c3a]/25 bg-[#f08c3a]/12 text-[#f08c3a]">
               <Clapperboard size={13} strokeWidth={ICON_STROKE_WIDTH} />
             </div>
             <Input
@@ -283,7 +283,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
                 role="status"
                 data-testid="ai-readonly-badge"
                 title={chatT('aiReplying')}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#00c1d4]/30 bg-[#00c1d4]/12 text-[#00c1d4]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#f08c3a]/30 bg-[#f08c3a]/12 text-[#f08c3a]"
               >
                 <Lock size={13} strokeWidth={ICON_STROKE_WIDTH} />
                 <span className="sr-only">{chatT('aiReplying')}</span>
@@ -303,7 +303,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
             }`}
             title={t('blueprintMode')}
           >
-            <GitBranch size={14} strokeWidth={ICON_STROKE_WIDTH} className={isNodeMode ? '' : 'text-[#00c1d4]'} />
+            <GitBranch size={14} strokeWidth={ICON_STROKE_WIDTH} className={isNodeMode ? '' : 'text-[#f08c3a]'} />
             <span className="hidden sm:inline">{t('blueprintMode')}</span>
           </Link>
           <Link
@@ -316,7 +316,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
             }`}
             title={t('nodeMode')}
           >
-            <Film size={14} strokeWidth={ICON_STROKE_WIDTH} className={isNodeMode ? 'text-[#00c1d4]' : ''} />
+            <Film size={14} strokeWidth={ICON_STROKE_WIDTH} className={isNodeMode ? 'text-[#f08c3a]' : ''} />
             <span className="hidden sm:inline">{t('nodeMode')}</span>
           </Link>
         </nav>
@@ -363,11 +363,11 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
                 title={aiT('togglePanel')}
                 className={`h-8 rounded-[7px] border-0 px-2.5 text-xs font-semibold shadow-none transition disabled:opacity-35 ${
                   isAiPanelOpen
-                    ? 'bg-[#00c1d4]/15 text-[#00c1d4]'
+                    ? 'bg-[#f08c3a]/15 text-[#f08c3a]'
                     : 'bg-transparent text-openfmv-sub hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
-                <Sparkles size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#00c1d4]" />
+                <Sparkles size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#f08c3a]" />
                 <span className="hidden sm:inline">{aiT('togglePanel')}</span>
               </Button>
             )}
@@ -379,7 +379,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
                 onClick={() => setIsSettingsOpen((value) => !value)}
                 variant="icon"
                 size="compactIcon"
-                className={`h-8 w-8 rounded-[7px] border-0 bg-transparent shadow-none hover:bg-white/[0.06] ${isSettingsOpen ? 'bg-white/[0.08] text-[#00c1d4]' : 'text-openfmv-sub hover:text-white'}`}
+                className={`h-8 w-8 rounded-[7px] border-0 bg-transparent shadow-none hover:bg-white/[0.06] ${isSettingsOpen ? 'bg-white/[0.08] text-[#f08c3a]' : 'text-openfmv-sub hover:text-white'}`}
                 title={t('settings')}
               >
                 <Settings2 size={14} strokeWidth={ICON_STROKE_WIDTH} />
@@ -400,7 +400,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
                         <span className="truncate">{t('autoSave')}</span>
                         <SaveStatusIcon size={13} strokeWidth={ICON_STROKE_WIDTH} className={`shrink-0 ${saveStatus.className} ${saveStatus.spin ? 'animate-spin' : ''}`} />
                       </span>
-                      <span aria-hidden="true" className={`flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition ${autoSaveEnabled ? 'border-[#00c1d4]/50 bg-[#00c1d4]/25' : 'border-white/[0.12] bg-white/[0.08]'}`}>
+                      <span aria-hidden="true" className={`flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition ${autoSaveEnabled ? 'border-[#f08c3a]/50 bg-[#f08c3a]/25' : 'border-white/[0.12] bg-white/[0.08]'}`}>
                         <span className={`h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${autoSaveEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
                       </span>
                     </button>
@@ -435,7 +435,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
                 size="sm"
                 aria-haspopup="menu"
                 aria-expanded={isExportMenuOpen}
-                className="h-8 rounded-[7px] bg-[#00c1d4] px-2.5 text-xs font-semibold text-[#081014] shadow-none hover:bg-[#1ad1e3]"
+                className="h-8 rounded-[7px] bg-[#f08c3a] px-2.5 text-xs font-semibold text-[#17100a] shadow-none hover:bg-[#f59e52]"
               >
                 {isExporting ? <Loader2 size={13} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" /> : <Download size={13} strokeWidth={ICON_STROKE_WIDTH} />}
                 <span className="hidden sm:inline">{t('export')}</span>
@@ -445,7 +445,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
               {isExportMenuOpen && (
                 <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-[10px] border border-white/[0.09] bg-[#18181b]/95 p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl">
                   <button type="button" role="menuitem" onClick={() => void handleExport()} className="flex h-8 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-xs font-semibold text-openfmv-text transition hover:bg-white/[0.07] hover:text-white">
-                    <Globe2 size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#00c1d4]" />
+                    <Globe2 size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#f08c3a]" />
                     <span className="min-w-0 flex-1 truncate">{t('exportWebPackage')}</span>
                   </button>
                   <div className="my-1 h-px bg-white/[0.07]" />
@@ -459,7 +459,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
             </div>
           </div>
           {exportStatus && (
-            <div className="absolute right-4 top-[54px] z-50 max-w-[360px] truncate rounded-[8px] border border-[#00c1d4]/30 bg-[#18181b]/95 px-3 py-2 text-xs font-medium text-white shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl" title={exportStatus}>
+            <div className="absolute right-4 top-[54px] z-50 max-w-[360px] truncate rounded-[8px] border border-[#f08c3a]/30 bg-[#18181b]/95 px-3 py-2 text-xs font-medium text-white shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl" title={exportStatus}>
               {exportStatus}
             </div>
           )}

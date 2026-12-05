@@ -26,7 +26,7 @@ const StartNode = ({ id, data, selected }: NodeProps<AppNode>) => {
     <div className="group relative">
       <div className={getNodeCardClassName(selected)}>
         <div className={nodeHeaderClassName}>
-          <div className={`${nodeHeaderIconClassName} bg-[#00c1d4]/14 text-[#00c1d4]`}>
+          <div className={`${nodeHeaderIconClassName} bg-[#f08c3a]/14 text-[#f08c3a]`}>
             <Play size={13} strokeWidth={ICON_STROKE_WIDTH} fill="currentColor" />
           </div>
           <div className={nodeTitleClassName}>{displayLabel}</div>

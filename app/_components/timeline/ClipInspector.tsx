@@ -198,7 +198,7 @@ const NumberField = ({
         const parsed = Number(event.target.value);
         if (Number.isFinite(parsed)) onChange(parsed);
       }}
-      className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 font-mono text-xs text-white outline-none transition focus:border-[#00c1d4]/50 disabled:opacity-45"
+      className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 font-mono text-xs text-white outline-none transition focus:border-[#f08c3a]/50 disabled:opacity-45"
     />
   </div>
 );
@@ -422,7 +422,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
         title={getPropertyLabel(property)}
         aria-label={getPropertyLabel(property)}
         className={`grid h-5 w-5 shrink-0 place-items-center rounded-openfmv-tool transition hover:bg-white/[0.08] disabled:opacity-35 ${
-          hasKeyframes ? 'text-[#00d4e8]' : 'text-openfmv-muted hover:text-cyan-200'
+          hasKeyframes ? 'text-[#f5b06b]' : 'text-openfmv-muted hover:text-[#f8d5b4]'
         }`}
       >
         <Diamond size={12} strokeWidth={ICON_STROKE} className={hasKeyframes ? 'fill-current' : ''} />
@@ -447,7 +447,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
             disabled={isDisabled}
             value={mediaClip.name ?? ''}
             onChange={(event) => patchClip({ name: event.target.value }, `clip-name:${clip.id}`)}
-            className="h-openfmv-control w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-3 text-sm text-white outline-none transition focus:border-[#00c1d4]/50 disabled:opacity-45"
+            className="h-openfmv-control w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-3 text-sm text-white outline-none transition focus:border-[#f08c3a]/50 disabled:opacity-45"
           />
         </label>
 
@@ -462,7 +462,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                   disabled={isDisabled}
                   value={mediaClip.fit}
                   onChange={(event) => patchClip({ fit: event.target.value as 'contain' | 'cover' })}
-                  className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#00c1d4]/50"
+                  className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#f08c3a]/50"
                 >
                   <option value="contain">{t('fields.fitContain')}</option>
                   <option value="cover">{t('fields.fitCover')}</option>
@@ -497,7 +497,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 disabled={isDisabled}
                 value={mediaClip.opacity}
                 onChange={(event) => patchClip({ opacity: Number(event.target.value) }, `clip-opacity:${clip.id}`)}
-                className="w-full accent-[#00c1d4]"
+                className="w-full accent-[#f08c3a]"
               />
             </div>
 
@@ -649,7 +649,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                         disabled={isDisabled}
                         value={grading[slider.key]}
                         onChange={(event) => updateGrading(slider.key, Number(event.target.value))}
-                        className="w-full accent-[#00c1d4]"
+                        className="w-full accent-[#f08c3a]"
                       />
                     </label>
                   ))}
@@ -699,7 +699,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 disabled={isDisabled}
                 value={mediaClip.volume}
                 onChange={(event) => patchClip({ volume: Number(event.target.value) }, `clip-vol:${clip.id}`)}
-                className="w-full accent-[#00c1d4]"
+                className="w-full accent-[#f08c3a]"
               />
             </div>
 
@@ -720,7 +720,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                   disabled={isDisabled}
                   checked={mediaClip.preservePitch}
                   onChange={(event) => patchClip({ preservePitch: event.target.checked })}
-                  className="h-3.5 w-3.5 accent-[#00c1d4]"
+                  className="h-3.5 w-3.5 accent-[#f08c3a]"
                 />
               </label>
             </div>
@@ -819,7 +819,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 onClick={() => patchClip({ mode: modeOption })}
                 className={`flex items-center justify-center gap-1 rounded-openfmv-tool text-xs font-semibold transition ${
                   buttonClip.mode === modeOption
-                    ? 'bg-[#00c1d4]/24 text-white'
+                    ? 'bg-[#f08c3a]/24 text-white'
                     : 'text-openfmv-muted hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
@@ -844,7 +844,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
             aria-label={isQte ? t('fields.qteName') : t('fields.label')}
             value={buttonClip.label}
             onChange={(event) => patchClip({ label: event.target.value }, `btn-label:${clip.id}`)}
-            className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none transition hover:border-white/18 focus:border-[#00c1d4]/50 disabled:opacity-45"
+            className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none transition hover:border-white/18 focus:border-[#f08c3a]/50 disabled:opacity-45"
           />
         </div>
 
@@ -860,15 +860,15 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 disabled={isDisabled}
                 checked={buttonClip.pauseOnShow}
                 onChange={(event) => patchClip({ pauseOnShow: event.target.checked })}
-                className="h-4 w-4 accent-[#00c1d4]"
+                className="h-4 w-4 accent-[#f08c3a]"
               />
             </label>
           </div>
         )}
 
         {isQte && (
-          <div className="space-y-2.5 rounded-openfmv-tool border border-[#00c1d4]/25 bg-[#00c1d4]/[0.06] p-3">
-            <div className="text-xs font-semibold text-cyan-200">{t('fields.qteSettings')}</div>
+          <div className="space-y-2.5 rounded-openfmv-tool border border-[#f08c3a]/25 bg-[#f08c3a]/[0.06] p-3">
+            <div className="text-xs font-semibold text-[#f8d5b4]">{t('fields.qteSettings')}</div>
 
             <div className="grid grid-cols-[28px_minmax(0,1fr)] items-center gap-2">
               <div className="grid h-7 w-7 place-items-center text-openfmv-muted" title={t('fields.qteCondition')}>
@@ -886,7 +886,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                     })}
                     className={`flex items-center justify-center gap-1 rounded-openfmv-tool text-xs font-semibold transition ${
                       qte.input === inputOption
-                        ? 'bg-[#00c1d4]/28 text-white'
+                        ? 'bg-[#f08c3a]/28 text-white'
                         : 'text-openfmv-muted hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
@@ -921,7 +921,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                   disabled={isDisabled}
                   value={qte.keyLabel ?? 'Space'}
                   onChange={(event) => updateQte({ keyLabel: event.target.value })}
-                  className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#00c1d4]/50"
+                  className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#f08c3a]/50"
                 />
               </label>
             )}
@@ -936,7 +936,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 placeholder={qte.input === 'space' ? t('fields.qtePromptSpacePlaceholder') : t('fields.qtePromptClickPlaceholder')}
                 value={qte.prompt ?? ''}
                 onChange={(event) => updateQte({ prompt: event.target.value })}
-                className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none placeholder:text-openfmv-muted focus:border-[#00c1d4]/50"
+                className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none placeholder:text-openfmv-muted focus:border-[#f08c3a]/50"
               />
             </label>
 
@@ -947,7 +947,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                   disabled={isDisabled}
                   checked={qte.showCountdown !== false}
                   onChange={(event) => updateQte({ showCountdown: event.target.checked })}
-                  className="accent-[#00c1d4]"
+                  className="accent-[#f08c3a]"
                 />
                 {t('fields.qteShowCountdown')}
               </label>
@@ -957,7 +957,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                   disabled={isDisabled}
                   checked={qte.showCueLabel !== false}
                   onChange={(event) => updateQte({ showCueLabel: event.target.checked })}
-                  className="accent-[#00c1d4]"
+                  className="accent-[#f08c3a]"
                 />
                 {fallbackLabels.showCueLabel}
               </label>
@@ -976,7 +976,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
               value={selectedClickTarget}
               aria-label={t('fields.qteSuccessAction')}
               onChange={(event) => handleOutputTargetChange(clickOutputId, event.target.value || null)}
-              className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs font-semibold text-white outline-none transition hover:border-white/18 focus:border-[#00c1d4]/50 disabled:opacity-45"
+              className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs font-semibold text-white outline-none transition hover:border-white/18 focus:border-[#f08c3a]/50 disabled:opacity-45"
             >
               <option value="">{t('fields.chooseScene')}</option>
               {targetNodes.map((node) => (
@@ -998,7 +998,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 value={selectedTimeoutTarget}
                 aria-label={t('fields.qteFailAction')}
                 onChange={(event) => handleOutputTargetChange(timeoutOutputId, event.target.value || null)}
-                className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs font-semibold text-white outline-none transition hover:border-white/18 focus:border-[#00c1d4]/50 disabled:opacity-45"
+                className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs font-semibold text-white outline-none transition hover:border-white/18 focus:border-[#f08c3a]/50 disabled:opacity-45"
               >
                 <option value="">{t('fields.chooseScene')}</option>
                 {targetNodes.map((node) => (
@@ -1026,7 +1026,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                   const preset = event.target.value as ButtonStylePreset;
                   updateStyle({ preset, ...getButtonStylePresetDefaults(preset) });
                 }}
-                className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#00c1d4]/50"
+                className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#f08c3a]/50"
               >
                 {BUTTON_STYLE_PRESETS.map((preset) => (
                   <option key={preset} value={preset}>{getPresetLabel(preset)}</option>
@@ -1042,7 +1042,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 disabled={isDisabled}
                 value={resolvedStyle.shape}
                 onChange={(event) => updateStyle({ shape: event.target.value as ButtonStyleShape })}
-                className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#00c1d4]/50"
+                className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#f08c3a]/50"
               >
                 {BUTTON_STYLE_SHAPES.map((shape) => (
                   <option key={shape} value={shape}>{getShapeLabel(shape)}</option>
@@ -1063,7 +1063,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 style={{ backgroundColor: swatch }}
                 className={`h-5 w-5 rounded-full border transition ${
                   resolvedStyle.fillColor.toLowerCase() === swatch.toLowerCase()
-                    ? 'scale-110 border-white ring-1 ring-[#00d4e8]'
+                    ? 'scale-110 border-white ring-1 ring-[#f5b06b]'
                     : 'border-white/25'
                 }`}
               />
@@ -1132,7 +1132,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
               disabled={isDisabled}
               value={resolvedStyle.shadow}
               onChange={(event) => updateStyle({ shadow: event.target.value as ButtonStyleShadow })}
-              className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#00c1d4]/50"
+              className="openfmv-dark-select h-openfmv-tool w-full rounded-openfmv-tool border border-white/10 bg-[#141416] px-2.5 text-xs text-white outline-none focus:border-[#f08c3a]/50"
             >
               {BUTTON_STYLE_SHADOWS.map((shadow) => (
                 <option key={shadow} value={shadow}>{getShadowLabel(shadow)}</option>
@@ -1234,7 +1234,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
             disabled={isDisabled}
             checked={clip.enabled}
             onChange={(event) => patchClip({ enabled: event.target.checked })}
-            className="h-4 w-4 accent-[#00c1d4]"
+            className="h-4 w-4 accent-[#f08c3a]"
           />
         </label>
 
@@ -1256,7 +1256,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                 disabled={isDisabled}
                 data-add-keyframe={property}
                 onClick={() => handleAddKeyframe(property)}
-                className="inline-flex h-7 items-center gap-1 rounded-openfmv-tool border border-white/10 bg-white/[0.05] px-2 text-[11px] font-semibold text-openfmv-sub transition hover:border-[#00c1d4]/45 hover:bg-[#00c1d4]/14 hover:text-[#00d4e8] disabled:opacity-40"
+                className="inline-flex h-7 items-center gap-1 rounded-openfmv-tool border border-white/10 bg-white/[0.05] px-2 text-[11px] font-semibold text-openfmv-sub transition hover:border-[#f08c3a]/45 hover:bg-[#f08c3a]/14 hover:text-[#f5b06b] disabled:opacity-40"
               >
                 <Diamond size={11} strokeWidth={ICON_STROKE} />
                 {getPropertyLabel(property)}
@@ -1275,7 +1275,7 @@ export const ClipInspector: React.FC<ClipInspectorProps> = ({
                   <button
                     type="button"
                     onClick={() => usePlayback.getState().seek(clip.startTime + keyframe.time)}
-                    className="flex min-w-0 items-center gap-1.5 text-left text-openfmv-text transition hover:text-[#00d4e8]"
+                    className="flex min-w-0 items-center gap-1.5 text-left text-openfmv-text transition hover:text-[#f5b06b]"
                   >
                     <span className="truncate font-semibold">{getPropertyLabel(keyframe.property)}</span>
                     <span className="font-mono text-openfmv-muted">@{keyframe.time.toFixed(2)}s</span>

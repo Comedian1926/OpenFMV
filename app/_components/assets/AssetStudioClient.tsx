@@ -212,7 +212,7 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
 
           <div className="h-4 w-px shrink-0 bg-white/[0.08]" />
 
-          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-[#00c1d4]">
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-[#f08c3a]">
             {asset ? <AssetTypeIcon type={asset.type} size={14} /> : <FolderLibraryIcon size={14} />}
           </div>
 
@@ -255,7 +255,7 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
               <div className="text-sm font-semibold text-white">{studioNotFoundLabel}</div>
               <Link
                 href={backHref}
-                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.09] bg-[#171719] px-3.5 text-xs font-medium text-openfmv-sub transition hover:border-[#00c1d4]/50 hover:text-white"
+                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.09] bg-[#171719] px-3.5 text-xs font-medium text-openfmv-sub transition hover:border-[#f08c3a]/50 hover:text-white"
               >
                 <BackNavIcon size={13} />
                 <span>{t('backToWorkspace')}</span>

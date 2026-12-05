@@ -52,7 +52,7 @@ export default function FloatingToolbar({
           className={`flex h-8 w-8 items-center justify-center rounded-[7px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
             showAddMenu
               ? 'border border-white/[0.12] bg-[#222227] text-white'
-              : 'bg-[#00c1d4] text-[#081014] hover:bg-[#1ad1e3]'
+              : 'bg-[#f08c3a] text-[#17100a] hover:bg-[#f59e52]'
           }`}
           title={t('addNode')}
           aria-label={t('addNode')}
@@ -74,7 +74,7 @@ export default function FloatingToolbar({
           onClick={() => onToolModeChange(toolMode === 'hand' ? 'select' : 'hand')}
           className={`flex h-8 w-8 items-center justify-center rounded-[7px] transition ${
             toolMode === 'select'
-              ? 'border border-[#00c1d4]/35 bg-[#00c1d4]/14 text-[#00c1d4]'
+              ? 'border border-[#f08c3a]/35 bg-[#f08c3a]/14 text-[#f08c3a]'
               : 'text-openfmv-sub hover:bg-white/[0.06] hover:text-white'
           }`}
           title={t('selectTool')}
@@ -110,7 +110,7 @@ export default function FloatingToolbar({
                   onClick={() => handleAdd(definition.type)}
                   className="group flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-white/[0.06]"
                 >
-                  <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-openfmv-sub transition-colors group-hover:border-[#00c1d4]/40 group-hover:text-[#00c1d4]`}>
+                  <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-openfmv-sub transition-colors group-hover:border-[#f08c3a]/40 group-hover:text-[#f08c3a]`}>
                     <Icon size={15} strokeWidth={ICON_STROKE_WIDTH} />
                   </div>
                   <div className="min-w-0">

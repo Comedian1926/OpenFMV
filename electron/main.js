@@ -43,7 +43,7 @@ const escapeHtml = (value) => String(value)
   .replace(/'/g, '&#39;');
 
 const createStatusHtml = (title, message) => {
-  return `<!doctype html><html><head><meta charset="utf-8" /></head><body style="margin:0;background:#09090b;color:white;font-family:Arial,'Microsoft YaHei',sans-serif;display:grid;place-items:center;height:100vh"><main style="max-width:620px;line-height:1.7;padding:32px"><p style="color:#00c1d4;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">OpenFMV</p><h1 style="margin:0 0 12px;font-size:32px">${escapeHtml(title)}</h1><p style="color:#cbd5e1;font-size:15px">${escapeHtml(message)}</p></main></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8" /></head><body style="margin:0;background:#09090b;color:white;font-family:Arial,'Microsoft YaHei',sans-serif;display:grid;place-items:center;height:100vh"><main style="max-width:620px;line-height:1.7;padding:32px"><p style="color:#f08c3a;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase">OpenFMV</p><h1 style="margin:0 0 12px;font-size:32px">${escapeHtml(title)}</h1><p style="color:#cbd5e1;font-size:15px">${escapeHtml(message)}</p></main></body></html>`;
 };
 
 const loadStatusPage = async (win, title, message) => {

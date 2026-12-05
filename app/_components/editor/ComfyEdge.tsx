@@ -179,7 +179,7 @@ export default function ComfyEdge(props: EdgeProps) {
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
-        style={selected ? { ...EDGE_STYLE, stroke: '#00c1d4', strokeWidth: 3 } : EDGE_STYLE}
+        style={selected ? { ...EDGE_STYLE, stroke: '#f08c3a', strokeWidth: 3 } : EDGE_STYLE}
       />
 
       <path
