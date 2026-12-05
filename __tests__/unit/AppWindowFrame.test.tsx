@@ -88,10 +88,14 @@ describe('AppWindowFrame', () => {
     });
 
     expect(document.body.textContent).toContain('content');
+    const header = document.querySelector('header');
+    expect(header?.className).toContain('h-11');
+    expect(container.innerHTML).toContain('h-[calc(100dvh-2.75rem)]');
     expect(document.querySelector(`button[title="${messages.settings.open}"]`)).not.toBeNull();
 
-    const askAiButton = document.querySelector(`button[title="${messages.navigation.askAi}"]`) as HTMLButtonElement | null;
+    const askAiButton = document.querySelector('[data-testid="nav-ask-ai"]') as HTMLButtonElement | null;
     expect(askAiButton).not.toBeNull();
+    expect(askAiButton?.getAttribute('title')).toBe(messages.navigation.askAi);
 
     await act(async () => {
       askAiButton?.click();

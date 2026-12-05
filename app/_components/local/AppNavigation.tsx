@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 
 import { Minus, Settings, Sparkles, Square, X } from 'lucide-react';
 
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { getLocalizedPath } from '@/app/_utils/localePaths';
 
 interface AppNavigationProps {
@@ -26,42 +27,75 @@ export default function AppNavigation({
   const settingsT = useTranslations('settings');
 
   return (
-    <header className={`relative z-[100] flex shrink-0 items-center justify-between bg-[#181818] [-webkit-app-region:drag] ${compact ? 'h-10 px-3' : 'h-14 px-7'}`}>
-      <Link href={getLocalizedPath(locale, '/projects')} className="flex min-w-0 items-center gap-3 text-white/70 transition hover:text-white [-webkit-app-region:no-drag]">
-        <img src="/logo.png" alt="OpenFMV" className={`shrink-0 object-cover ${compact ? 'h-7 w-7 rounded-[8px]' : 'h-8 w-8 rounded-[9px]'}`} />
-        <span className={`truncate font-semibold ${compact ? 'text-sm' : 'text-base'}`}>OpenFMV</span>
+    <header
+      className={`relative z-[100] flex shrink-0 items-center justify-between border-b border-white/[0.05] bg-[#171719] [-webkit-app-region:drag] ${
+        compact ? 'h-10 px-3' : 'h-11 px-4'
+      }`}
+    >
+      <Link
+        href={getLocalizedPath(locale, '/projects')}
+        className="flex min-w-0 items-center gap-2.5 text-white/90 transition hover:text-white [-webkit-app-region:no-drag]"
+      >
+        <img
+          src="/logo.png"
+          alt="OpenFMV"
+          className="h-6 w-6 shrink-0 rounded-[6px] object-cover"
+        />
+        <span className="truncate text-[13px] font-semibold text-white/90">OpenFMV</span>
       </Link>
 
-      <div className={`flex min-w-0 items-center [-webkit-app-region:no-drag] ${compact ? 'gap-2' : 'gap-3'}`}>
+      <div className="flex min-w-0 items-center gap-1.5 [-webkit-app-region:no-drag]">
         <button
           type="button"
           onClick={onToggleChat}
           aria-pressed={chatOpen}
           data-testid="nav-ask-ai"
-          className={`inline-flex items-center gap-2 rounded-[10px] font-semibold transition ${compact ? 'h-7 px-2.5 text-xs' : 'h-8 px-3 text-sm'} ${chatOpen ? 'bg-white/[0.17] text-white' : 'bg-white/[0.09] text-white/86 hover:bg-white/[0.14] hover:text-white'}`}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-xs font-medium transition ${
+            chatOpen
+              ? 'bg-white/[0.14] text-white'
+              : 'bg-white/[0.07] text-white/85 hover:bg-white/[0.12] hover:text-white'
+          }`}
           title={t('askAi')}
         >
-          <Sparkles size={compact ? 14 : 16} strokeWidth={1.75} className="text-[#00d4e8]" />
+          <Sparkles size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#00c1d4]" />
           <span>{t('askAi')}</span>
         </button>
+
         <button
           type="button"
           onClick={onOpenSettings}
-          className={`flex items-center justify-center rounded-[10px] text-white/75 transition hover:bg-white/[0.08] hover:text-white ${compact ? 'h-7 w-7' : 'h-8 w-8'}`}
+          className="flex h-7 w-7 items-center justify-center rounded-[7px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
           title={settingsT('open')}
           aria-label={settingsT('open')}
         >
-          <Settings size={compact ? 14 : 16} strokeWidth={1.75} />
+          <Settings size={15} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
-        <span aria-hidden="true" className={`select-none leading-none text-white/30 ${compact ? 'text-base' : 'text-lg'}`}>|</span>
-        <button type="button" onClick={() => void window.openfmv?.minimizeWindow?.()} className={`flex items-center justify-center text-white/75 transition hover:text-white ${compact ? 'h-7 w-7' : 'h-8 w-8'}`} title={t('minimize')}>
-          <Minus size={16} strokeWidth={1.75} />
+
+        <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-white/12" />
+
+        <button
+          type="button"
+          onClick={() => void window.openfmv?.minimizeWindow?.()}
+          className="flex h-7 w-7 items-center justify-center rounded-[6px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
+          title={t('minimize')}
+        >
+          <Minus size={15} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
-        <button type="button" onClick={() => void window.openfmv?.toggleMaximizeWindow?.()} className={`flex items-center justify-center text-white/75 transition hover:text-white ${compact ? 'h-7 w-7' : 'h-8 w-8'}`} title={t('maximize')}>
-          <Square size={13} strokeWidth={1.75} />
+        <button
+          type="button"
+          onClick={() => void window.openfmv?.toggleMaximizeWindow?.()}
+          className="flex h-7 w-7 items-center justify-center rounded-[6px] text-white/75 transition hover:bg-white/[0.08] hover:text-white"
+          title={t('maximize')}
+        >
+          <Square size={12} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
-        <button type="button" onClick={() => void window.openfmv?.closeWindow?.()} className={`flex items-center justify-center text-white/75 transition hover:bg-red-500 hover:text-white ${compact ? 'h-7 w-7' : 'h-8 w-8'}`} title={t('close')}>
-          <X size={16} strokeWidth={1.75} />
+        <button
+          type="button"
+          onClick={() => void window.openfmv?.closeWindow?.()}
+          className="flex h-7 w-7 items-center justify-center rounded-[6px] text-white/75 transition hover:bg-red-500 hover:text-white"
+          title={t('close')}
+        >
+          <X size={15} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
       </div>
     </header>
