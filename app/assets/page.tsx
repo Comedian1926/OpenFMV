@@ -163,7 +163,7 @@ export default function AssetsPage() {
         <div className="mb-4 flex items-center justify-between gap-3">
           <Link
             href={getLocalizedPath(locale, '/projects')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.08] bg-[#171719] px-3 text-xs font-medium text-openfmv-sub transition hover:border-white/[0.16] hover:bg-[#1c1c20] hover:text-white"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.08] bg-[#191918] px-3 text-xs font-medium text-openfmv-sub transition hover:border-white/[0.16] hover:bg-[#1f1e1d] hover:text-white"
           >
             <BackNavIcon size={14} />
             <span>{t('backToProjects')}</span>
@@ -205,7 +205,7 @@ export default function AssetsPage() {
                   className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-3 text-xs font-medium transition ${
                     isActive
                       ? 'border-[#d97757]/45 bg-[#d97757]/14 text-[#d97757]'
-                      : 'border-white/[0.07] bg-[#171719] text-openfmv-sub hover:border-white/[0.14] hover:bg-[#1c1c20] hover:text-white'
+                      : 'border-white/[0.07] bg-[#191918] text-openfmv-sub hover:border-white/[0.14] hover:bg-[#1f1e1d] hover:text-white'
                   }`}
                 >
                   {item === 'all' ? (
@@ -221,10 +221,10 @@ export default function AssetsPage() {
 
           <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
             <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
-              <SelectTrigger className="h-8 w-[176px] rounded-[8px] border-white/[0.09] bg-[#1b1b1f] text-xs text-openfmv-text">
+              <SelectTrigger className="h-8 w-[176px] rounded-[8px] border-white/[0.09] bg-[#1e1e1c] text-xs text-openfmv-text">
                 <SelectValue placeholder={t('noProjects')} />
               </SelectTrigger>
-              <SelectContent className="border-white/[0.10] bg-[#1c1c20] text-openfmv-text">
+              <SelectContent className="border-white/[0.10] bg-[#1f1e1d] text-openfmv-text">
                 {projects.length === 0 ? (
                   <SelectItem value="none" disabled>{t('noProjects')}</SelectItem>
                 ) : projects.map((project) => (
@@ -238,14 +238,14 @@ export default function AssetsPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t('search')}
-                className="h-8 rounded-[8px] border-white/[0.09] bg-[#141417] pl-8 text-xs text-white placeholder:text-openfmv-muted"
+                className="h-8 rounded-[8px] border-white/[0.09] bg-[#151514] pl-8 text-xs text-white placeholder:text-openfmv-muted"
               />
             </div>
-            <div className="flex items-center gap-1 rounded-[8px] border border-white/[0.07] bg-[#171719] p-0.5">
+            <div className="flex items-center gap-1 rounded-[8px] border border-white/[0.07] bg-[#191918] p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`grid h-7 w-7 place-items-center rounded-[6px] transition ${viewMode === 'grid' ? 'bg-[#222227] text-white' : 'text-openfmv-muted hover:text-white'}`}
+                className={`grid h-7 w-7 place-items-center rounded-[6px] transition ${viewMode === 'grid' ? 'bg-[#262523] text-white' : 'text-openfmv-muted hover:text-white'}`}
                 title={t('gridView')}
                 aria-label={t('gridView')}
               >
@@ -254,7 +254,7 @@ export default function AssetsPage() {
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                className={`grid h-7 w-7 place-items-center rounded-[6px] transition ${viewMode === 'list' ? 'bg-[#222227] text-white' : 'text-openfmv-muted hover:text-white'}`}
+                className={`grid h-7 w-7 place-items-center rounded-[6px] transition ${viewMode === 'list' ? 'bg-[#262523] text-white' : 'text-openfmv-muted hover:text-white'}`}
                 title={t('listView')}
                 aria-label={t('listView')}
               >
@@ -266,9 +266,9 @@ export default function AssetsPage() {
 
         <div className="mt-5">
           {projects.length === 0 ? (
-            <div className="grid min-h-[380px] place-items-center rounded-[12px] border border-dashed border-white/[0.09] bg-[#171719]">
+            <div className="grid min-h-[380px] place-items-center rounded-[12px] border border-dashed border-white/[0.09] bg-[#191918]">
               <div className="max-w-sm px-6 text-center">
-                <div className="mx-auto mb-3.5 grid h-12 w-12 place-items-center rounded-[10px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-muted">
+                <div className="mx-auto mb-3.5 grid h-12 w-12 place-items-center rounded-[10px] border border-white/[0.08] bg-[#1f1e1d] text-openfmv-muted">
                   <Plus size={22} strokeWidth={ICON_STROKE_WIDTH} />
                 </div>
                 <div className="text-base font-semibold text-white">{t('createProjectFirst')}</div>
@@ -279,9 +279,9 @@ export default function AssetsPage() {
               </div>
             </div>
           ) : filteredAssets.length === 0 ? (
-            <div className="grid min-h-[380px] place-items-center rounded-[12px] border border-dashed border-white/[0.09] bg-[#171719]">
+            <div className="grid min-h-[380px] place-items-center rounded-[12px] border border-dashed border-white/[0.09] bg-[#191918]">
               <div className="max-w-sm px-6 text-center">
-                <div className="mx-auto mb-3.5 grid h-12 w-12 place-items-center rounded-[10px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-muted">
+                <div className="mx-auto mb-3.5 grid h-12 w-12 place-items-center rounded-[10px] border border-white/[0.08] bg-[#1f1e1d] text-openfmv-muted">
                   <ImportActionIcon size={22} />
                 </div>
                 <div className="text-base font-semibold text-white">{t('noMatchingAssets')}</div>
@@ -304,7 +304,7 @@ export default function AssetsPage() {
                 const src = resolveMediaSrc(asset.path);
                 return (
                   <article key={`${project.id}-${asset.id}`} className="group min-w-0">
-                    <div className="relative grid aspect-[16/10] place-items-center overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#1c1c20] transition group-hover:border-[#d97757]/50">
+                    <div className="relative grid aspect-[16/10] place-items-center overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#1f1e1d] transition group-hover:border-[#d97757]/50">
                       {asset.type === 'image' ? (
                         <img src={src} alt={asset.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
                       ) : asset.type === 'video' ? (
@@ -316,7 +316,7 @@ export default function AssetsPage() {
                         </div>
                       ) : asset.type === 'text' ? (
                         <div className="h-full w-full p-3">
-                          <div className="mb-2 grid h-7 w-7 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-openfmv-sub">
+                          <div className="mb-2 grid h-7 w-7 place-items-center rounded-[7px] border border-white/[0.08] bg-[#262523] text-openfmv-sub">
                             <AssetTypeIcon type="text" size={14} />
                           </div>
                           <p className="line-clamp-3 text-xs leading-5 text-openfmv-sub">{getTextPreview(asset) || t('noTextPreview')}</p>
@@ -332,7 +332,7 @@ export default function AssetsPage() {
                         <button
                           type="button"
                           onClick={() => setAssetToRename({ project, asset })}
-                          className="grid h-7 w-7 place-items-center rounded-[7px] border border-white/[0.10] bg-black/65 text-white/85 backdrop-blur-md transition hover:border-[#d97757]/50 hover:bg-[#1c1c20] hover:text-[#d97757]"
+                          className="grid h-7 w-7 place-items-center rounded-[7px] border border-white/[0.10] bg-black/65 text-white/85 backdrop-blur-md transition hover:border-[#d97757]/50 hover:bg-[#1f1e1d] hover:text-[#d97757]"
                           title={t('renameAsset')}
                           aria-label={t('renameAsset')}
                         >
@@ -368,11 +368,11 @@ export default function AssetsPage() {
               })}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-[12px] border border-white/[0.07] bg-[#171719]">
+            <div className="overflow-hidden rounded-[12px] border border-white/[0.07] bg-[#191918]">
               {filteredAssets.map(({ asset, project }) => {
                 const src = resolveMediaSrc(asset.path);
                 return (
-                  <article key={`${project.id}-${asset.id}`} className="flex items-center gap-3.5 border-b border-white/[0.06] px-3.5 py-2.5 transition last:border-b-0 hover:bg-[#1c1c20]">
+                  <article key={`${project.id}-${asset.id}`} className="flex items-center gap-3.5 border-b border-white/[0.06] px-3.5 py-2.5 transition last:border-b-0 hover:bg-[#1f1e1d]">
                     <div className="grid h-12 w-20 shrink-0 place-items-center overflow-hidden rounded-[8px] border border-white/[0.07] bg-[#141413] text-openfmv-sub">
                       {asset.type === 'image' ? (
                         <img src={src} alt={asset.name} className="h-full w-full object-cover" />
@@ -394,13 +394,13 @@ export default function AssetsPage() {
                         <span suppressHydrationWarning>{formatAssetTime(asset.importedAt, locale, t('justNow'))}</span>
                       </div>
                     </div>
-                    <Button asChild variant="outline" size="sm" className="hidden h-8 rounded-[8px] border-white/[0.08] bg-[#1c1c20] px-3 text-xs sm:inline-flex">
+                    <Button asChild variant="outline" size="sm" className="hidden h-8 rounded-[8px] border-white/[0.08] bg-[#1f1e1d] px-3 text-xs sm:inline-flex">
                       <Link href={getAssetStudioHref(locale, project.id, asset.id)}>{t('openCanvas')}</Link>
                     </Button>
                     <button
                       type="button"
                       onClick={() => setAssetToRename({ project, asset })}
-                      className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-sub transition hover:border-[#d97757]/45 hover:text-[#d97757]"
+                      className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-[#1f1e1d] text-openfmv-sub transition hover:border-[#d97757]/45 hover:text-[#d97757]"
                       title={t('renameAsset')}
                       aria-label={t('renameAsset')}
                     >
@@ -409,7 +409,7 @@ export default function AssetsPage() {
                     <button
                       type="button"
                       onClick={() => setAssetToDelete({ project, asset })}
-                      className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-sub transition hover:border-red-400/45 hover:bg-red-500/12 hover:text-red-300"
+                      className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-[#1f1e1d] text-openfmv-sub transition hover:border-red-400/45 hover:bg-red-500/12 hover:text-red-300"
                       title={t('removeAsset')}
                       aria-label={t('removeAsset')}
                     >

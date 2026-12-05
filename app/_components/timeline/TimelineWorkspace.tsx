@@ -528,7 +528,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
     return (
       <main
         data-testid="timeline-workspace"
-        className="relative h-full w-full overflow-hidden bg-[#0e0e10] text-white"
+        className="relative h-full w-full overflow-hidden bg-[#141413] text-white"
       >
         {!hideTopBar && <TopBar />}
         <div className="flex h-full items-center justify-center p-8 text-white">
@@ -676,7 +676,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   return (
     <main
       data-testid="timeline-workspace"
-      className="relative h-full w-full overflow-hidden bg-[#0e0e10] text-white"
+      className="relative h-full w-full overflow-hidden bg-[#141413] text-white"
     >
       {!hideTopBar && <TopBar />}
 
@@ -707,8 +707,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           />
         </div>
 
-        <section className="mx-3 mb-3 h-[34vh] min-h-[260px] shrink-0 overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#171719] shadow-[0_18px_56px_rgba(0,0,0,0.26)]">
-          <div className="relative flex h-openfmv-control items-center justify-between border-b border-white/[0.08] bg-[#1c1c1f] px-3">
+        <section className="mx-3 mb-3 h-[34vh] min-h-[260px] shrink-0 overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#191918] shadow-[0_18px_56px_rgba(0,0,0,0.26)]">
+          <div className="relative flex h-openfmv-control items-center justify-between border-b border-white/[0.08] bg-[#1f1e1d] px-3">
             <div className="flex items-center gap-1 text-openfmv-sub">
               {toolbarActions.map((item) => {
                 const Icon = item.icon;

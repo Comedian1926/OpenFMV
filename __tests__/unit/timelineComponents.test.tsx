@@ -278,7 +278,7 @@ describe('Modular timeline components', () => {
     const workspaceEl = container.querySelector('[data-testid="timeline-workspace"]') as HTMLElement;
     expect(workspaceEl.className).toContain('h-full');
     expect(workspaceEl.className).toContain('w-full');
-    expect(workspaceEl.className).toContain('bg-[#0e0e10]');
+    expect(workspaceEl.className).toContain('bg-[#141413]');
     expect(workspaceEl.className).not.toContain('h-screen');
 
     const interactTab = container.querySelector('[data-asset-bin-tab="interactions"]') as HTMLButtonElement;

@@ -90,11 +90,11 @@ select {
 
 .openfmv-dark-select option {
   color: var(--text-main);
-  background-color: #171719;
+  background-color: #191918;
 }
 
 .openfmv-dark-select option:checked {
-  background-color: #26262b;
+  background-color: #262523;
 }
 
 .openfmv-infinite-canvas {

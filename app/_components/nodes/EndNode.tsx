@@ -37,7 +37,7 @@ const EndNode = ({ id, data, selected }: NodeProps<AppNode>) => {
         <EditorNodeCardBody nodeId={id} data={data} />
       </div>
       <div className="absolute left-[-10px] top-5 -translate-x-1/2">
-        <CustomHandle type="target" position={Position.Left} isConnectable className="!border-white/30 !bg-[#1c1c20]" />
+        <CustomHandle type="target" position={Position.Left} isConnectable className="!border-white/30 !bg-[#1f1e1d]" />
       </div>
     </div>
   );

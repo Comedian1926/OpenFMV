@@ -12,7 +12,7 @@
   overflow: visible;
   border: 1px solid transparent;
   border-radius: var(--border-radius);
-  background: var(--card-bg, #181818);
+  background: var(--card-bg, #191918);
   transform: translate3d(0, 0, 0.01px);
   box-shadow:
     rgba(0, 0, 0, 0.1) 0 1px 2px,
@@ -47,7 +47,7 @@
 .card::before {
   border: 1px solid transparent;
   background:
-    linear-gradient(var(--card-bg, #181818) 0 100%) padding-box,
+    linear-gradient(var(--card-bg, #191918) 0 100%) padding-box,
     linear-gradient(rgb(255 255 255 / 0%) 0 100%) border-box,
     var(--gradient-one) border-box,
     var(--gradient-two) border-box,

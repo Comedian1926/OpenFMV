@@ -187,7 +187,7 @@ export const PreviewStage: React.FC<PreviewStageProps> = ({
   return (
     <section
       data-testid="timeline-preview-stage"
-      className="min-h-0 overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#18181b] shadow-[0_18px_56px_rgba(0,0,0,0.30)]"
+      className="min-h-0 overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#1e1e1c] shadow-[0_18px_56px_rgba(0,0,0,0.30)]"
     >
       <div className="flex size-full min-h-0 min-w-0 flex-col">
         <div className="flex min-h-0 min-w-0 flex-1 p-2 pb-0">

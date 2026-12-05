@@ -199,12 +199,12 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
   }, [asset, editor, projectsLoaded, studioNotFoundLabel]);
 
   return (
-    <main className="flex h-full w-full flex-col overflow-hidden bg-[#121214] text-openfmv-text">
-      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#171719] px-4">
+    <main className="flex h-full w-full flex-col overflow-hidden bg-[#141413] text-openfmv-text">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#191918] px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href={backHref}
-            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] border border-white/[0.08] bg-[#1c1c20] px-2.5 text-xs font-medium text-openfmv-sub transition hover:border-white/[0.16] hover:bg-[#222227] hover:text-white"
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] border border-white/[0.08] bg-[#1f1e1d] px-2.5 text-xs font-medium text-openfmv-sub transition hover:border-white/[0.16] hover:bg-[#262523] hover:text-white"
           >
             <BackNavIcon size={13} />
             <span>{t('backToWorkspace')}</span>
@@ -212,7 +212,7 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
 
           <div className="h-4 w-px shrink-0 bg-white/[0.08]" />
 
-          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-[#d97757]">
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#262523] text-[#d97757]">
             {asset ? <AssetTypeIcon type={asset.type} size={14} /> : <FolderLibraryIcon size={14} />}
           </div>
 
@@ -221,20 +221,20 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
           </span>
 
           {project && (
-            <span className="hidden shrink-0 rounded-[6px] border border-white/[0.07] bg-[#222227] px-2 py-0.5 text-[11px] font-medium text-openfmv-sub sm:inline-flex">
+            <span className="hidden shrink-0 rounded-[6px] border border-white/[0.07] bg-[#262523] px-2 py-0.5 text-[11px] font-medium text-openfmv-sub sm:inline-flex">
               {project.title}
             </span>
           )}
         </div>
 
         {asset && (
-          <span className="shrink-0 rounded-[6px] border border-white/[0.07] bg-[#1c1c20] px-2 py-0.5 text-[11px] font-medium text-openfmv-muted">
+          <span className="shrink-0 rounded-[6px] border border-white/[0.07] bg-[#1f1e1d] px-2 py-0.5 text-[11px] font-medium text-openfmv-muted">
             {t(`type.${asset.type}`)}
           </span>
         )}
       </header>
 
-      <div className="openfmv-infinite-canvas asset-studio-canvas relative min-h-0 flex-1 overflow-hidden bg-[#0e0e10]">
+      <div className="openfmv-infinite-canvas asset-studio-canvas relative min-h-0 flex-1 overflow-hidden bg-[#141413]">
         <div className="relative z-0 h-full w-full">
           <Tldraw
             hideUi
@@ -248,14 +248,14 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
 
         {projectsLoaded && !asset && (
           <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-6">
-            <div className="pointer-events-auto w-full max-w-[360px] rounded-[12px] border border-white/[0.06] bg-[#1c1c20] p-6 text-center shadow-[0_24px_80px_rgba(0,0,0,0.52)]">
-              <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-[10px] border border-white/[0.08] bg-[#171719] text-openfmv-muted">
+            <div className="pointer-events-auto w-full max-w-[360px] rounded-[12px] border border-white/[0.06] bg-[#1f1e1d] p-6 text-center shadow-[0_24px_80px_rgba(0,0,0,0.52)]">
+              <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-[10px] border border-white/[0.08] bg-[#191918] text-openfmv-muted">
                 <FolderLibraryIcon size={18} />
               </div>
               <div className="text-sm font-semibold text-white">{studioNotFoundLabel}</div>
               <Link
                 href={backHref}
-                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.09] bg-[#171719] px-3.5 text-xs font-medium text-openfmv-sub transition hover:border-[#d97757]/50 hover:text-white"
+                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.09] bg-[#191918] px-3.5 text-xs font-medium text-openfmv-sub transition hover:border-[#d97757]/50 hover:text-white"
               >
                 <BackNavIcon size={13} />
                 <span>{t('backToWorkspace')}</span>
@@ -265,7 +265,7 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
         )}
 
         {hasSelection && asset && (
-          <div className="pointer-events-none absolute bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-[10px] border border-white/[0.08] bg-[#1c1c20]/95 px-4 py-2 text-xs font-medium text-openfmv-sub shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+          <div className="pointer-events-none absolute bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-[10px] border border-white/[0.08] bg-[#1f1e1d]/95 px-4 py-2 text-xs font-medium text-openfmv-sub shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl">
             {t('studioMoreTools')}
           </div>
         )}

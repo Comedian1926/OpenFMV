@@ -1,11 +1,11 @@
 export const getNodeCardClassName = (selected?: boolean) =>
-  `w-[320px] rounded-[12px] border bg-[#1c1c20]/96 shadow-[0_16px_42px_rgba(0,0,0,0.42)] transition ${
+  `w-[320px] rounded-[12px] border bg-[#1f1e1d]/96 shadow-[0_16px_42px_rgba(0,0,0,0.42)] transition ${
     selected
       ? 'border-[#d97757]/70 ring-1 ring-[#d97757]/25'
       : 'border-white/[0.09] group-hover:border-white/[0.18]'
   }`;
 
-export const nodeHeaderClassName = 'flex h-10 items-center gap-2 rounded-t-[12px] border-b border-white/[0.07] bg-[#222227]/90 px-3';
+export const nodeHeaderClassName = 'flex h-10 items-center gap-2 rounded-t-[12px] border-b border-white/[0.07] bg-[#262523]/90 px-3';
 
 export const nodeHeaderIconClassName = 'grid h-6 w-6 shrink-0 place-items-center rounded-[6px] bg-white/[0.07] text-openfmv-sub';
 

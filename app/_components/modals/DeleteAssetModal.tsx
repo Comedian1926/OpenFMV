@@ -44,7 +44,7 @@ export function DeleteAssetModal({
 
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent className="max-w-[420px] rounded-[14px] border border-white/[0.10] bg-[#1c1c20] text-openfmv-text shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
+      <AlertDialogContent className="max-w-[420px] rounded-[14px] border border-white/[0.10] bg-[#1f1e1d] text-openfmv-text shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-red-500/12 text-red-400">
@@ -60,7 +60,7 @@ export function DeleteAssetModal({
           <AlertDialogCancel
             onClick={onClose}
             disabled={isDeleting}
-            className="h-8 rounded-[8px] border-white/[0.09] bg-[#171719] px-3.5 text-xs font-medium text-openfmv-sub hover:bg-white/[0.06] hover:text-white"
+            className="h-8 rounded-[8px] border-white/[0.09] bg-[#191918] px-3.5 text-xs font-medium text-openfmv-sub hover:bg-white/[0.06] hover:text-white"
           >
             {t('cancel')}
           </AlertDialogCancel>

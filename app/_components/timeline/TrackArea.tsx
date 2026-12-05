@@ -600,13 +600,13 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
         const factor = event.deltaY < 0 ? 1.15 : 0.87;
         useTimelineView.getState().setZoom(zoom * factor);
       }}
-      className="relative min-w-0 flex-1 overflow-auto bg-[#171719] select-none"
+      className="relative min-w-0 flex-1 overflow-auto bg-[#191918] select-none"
     >
       <div className="relative min-h-full min-w-full" style={{ width: contentWidth }}>
         <div
           data-testid="timeline-ruler"
           onPointerDown={handleRulerPointerDown}
-          className="sticky top-0 z-20 h-9 cursor-crosshair border-b border-white/[0.08] bg-[#141416]"
+          className="sticky top-0 z-20 h-9 cursor-crosshair border-b border-white/[0.08] bg-[#151514]"
         >
           {rulerTicks.map((tick) => {
             const left = tick.time * pixelsPerSecond;
@@ -619,7 +619,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
                 style={{ left }}
               >
                 {tick.label && (
-                  <span className="absolute left-1.5 top-1.5 rounded-[3px] bg-[#141416] px-1 font-mono text-[10px] leading-4 text-openfmv-sub shadow-[0_0_0_1px_rgba(255,255,255,0.04)]">
+                  <span className="absolute left-1.5 top-1.5 rounded-[3px] bg-[#151514] px-1 font-mono text-[10px] leading-4 text-openfmv-sub shadow-[0_0_0_1px_rgba(255,255,255,0.04)]">
                     {tick.label}
                   </span>
                 )}
@@ -835,7 +835,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
       {contextMenu && (
         <div
           data-node-timeline-context-menu
-          className="fixed z-50 w-[220px] overflow-hidden rounded-openfmv-tool border border-white/10 bg-[#1c1c1f] p-1.5 text-sm text-openfmv-sub shadow-[0_20px_70px_rgba(0,0,0,0.45)]"
+          className="fixed z-50 w-[220px] overflow-hidden rounded-openfmv-tool border border-white/10 bg-[#1f1e1d] p-1.5 text-sm text-openfmv-sub shadow-[0_20px_70px_rgba(0,0,0,0.45)]"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
           {contextMenu.kind === 'clip' && contextClipRef ? (

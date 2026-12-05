@@ -311,9 +311,9 @@ export const AssetBin: React.FC<AssetBinProps> = ({
   return (
     <aside
       data-testid="timeline-asset-bin"
-      className="grid min-h-0 grid-cols-[48px_minmax(0,1fr)] overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#18181b] shadow-[0_18px_56px_rgba(0,0,0,0.30)]"
+      className="grid min-h-0 grid-cols-[48px_minmax(0,1fr)] overflow-hidden rounded-openfmv-tool border border-white/[0.08] bg-[#1e1e1c] shadow-[0_18px_56px_rgba(0,0,0,0.30)]"
     >
-      <div className="flex flex-col border-r border-white/[0.08] bg-[#141416]">
+      <div className="flex flex-col border-r border-white/[0.08] bg-[#151514]">
         <div className="flex flex-col gap-1 p-1.5">
           {railItems.map((item) => {
             const Icon = item.icon;
@@ -432,7 +432,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
                   placeholder={assetsT('searchAssets')}
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/[0.08] bg-[#141416] pl-8 pr-2.5 text-xs text-white placeholder:text-openfmv-muted outline-none transition focus:border-[#d97757]/45"
+                  className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/[0.08] bg-[#151514] pl-8 pr-2.5 text-xs text-white placeholder:text-openfmv-muted outline-none transition focus:border-[#d97757]/45"
                 />
               </div>
             </div>

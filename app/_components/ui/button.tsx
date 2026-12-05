@@ -13,8 +13,8 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-[#c96442] text-[#faf9f5] shadow-sm hover:bg-[#d97757]',
         destructive: 'bg-red-500/90 text-white shadow-sm hover:bg-red-500',
-        outline: 'border border-white/[0.09] bg-[#171719] text-openfmv-sub shadow-sm hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white',
-        secondary: 'bg-[#222227] text-openfmv-text shadow-sm hover:bg-[#2a2a30]',
+        outline: 'border border-white/[0.09] bg-[#191918] text-openfmv-sub shadow-sm hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white',
+        secondary: 'bg-[#262523] text-openfmv-text shadow-sm hover:bg-[#2a2a30]',
         ghost: 'text-openfmv-sub hover:bg-white/[0.06] hover:text-white',
         link: 'text-[#d97757] underline-offset-4 hover:underline',
         glass: 'border border-white/[0.09] bg-white/[0.04] text-openfmv-sub hover:border-[#d97757]/50 hover:bg-white/[0.08] hover:text-white',

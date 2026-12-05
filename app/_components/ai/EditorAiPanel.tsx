@@ -174,8 +174,8 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
   };
 
   const containerClassName = variant === 'floating'
-    ? 'fixed bottom-4 right-4 top-[68px] z-40 flex w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[12px] border border-white/10 bg-[#111113] text-white shadow-[0_24px_80px_rgba(0,0,0,0.42)]'
-    : 'relative flex h-full w-full flex-col overflow-hidden bg-[#111113] text-white';
+    ? 'fixed bottom-4 right-4 top-[68px] z-40 flex w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[12px] border border-white/10 bg-[#171716] text-white shadow-[0_24px_80px_rgba(0,0,0,0.42)]'
+    : 'relative flex h-full w-full flex-col overflow-hidden bg-[#171716] text-white';
 
   return (
     <section
@@ -372,7 +372,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
         )}
       </div>
 
-      <footer className="shrink-0 border-t border-white/[0.08] bg-[#111113] p-3">
+      <footer className="shrink-0 border-t border-white/[0.08] bg-[#171716] p-3">
         <div className="rounded-[12px] border border-white/10 bg-[#17181b] p-2">
           <textarea
             data-testid="ai-prompt-input"

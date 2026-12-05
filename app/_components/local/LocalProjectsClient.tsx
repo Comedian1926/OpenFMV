@@ -567,7 +567,7 @@ export default function LocalProjectsClient() {
                             className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-3 text-xs font-medium transition ${
                               isActive
                                 ? 'border-white/[0.14] bg-white/[0.10] text-white'
-                                : 'border-white/[0.06] bg-[#1b1b1f] text-white/60 hover:border-white/[0.12] hover:text-white/90'
+                                : 'border-white/[0.06] bg-[#1e1e1c] text-white/60 hover:border-white/[0.12] hover:text-white/90'
                             }`}
                           >
                             {item === 'all' ? (
@@ -591,10 +591,10 @@ export default function LocalProjectsClient() {
                         onValueChange={(value) => setSelectedProjectId(value)}
                         disabled={projects.length === 0}
                       >
-                        <SelectTrigger className="h-8 w-[180px] rounded-[8px] border-white/[0.07] bg-[#1b1b1f] px-2.5 text-xs text-white/85 focus:ring-1 focus:ring-[#d97757]/50 focus:ring-offset-0">
+                        <SelectTrigger className="h-8 w-[180px] rounded-[8px] border-white/[0.07] bg-[#1e1e1c] px-2.5 text-xs text-white/85 focus:ring-1 focus:ring-[#d97757]/50 focus:ring-offset-0">
                           <SelectValue placeholder={assetsT('noProjects')} />
                         </SelectTrigger>
-                        <SelectContent className="border-white/[0.08] bg-[#1c1c20] text-white">
+                        <SelectContent className="border-white/[0.08] bg-[#1f1e1d] text-white">
                           {projects.map((project) => (
                             <SelectItem
                               key={project.id}
@@ -617,14 +617,14 @@ export default function LocalProjectsClient() {
                           value={assetQuery}
                           onChange={(event) => setAssetQuery(event.target.value)}
                           placeholder={t('searchAssetsOrProjects')}
-                          className="h-8 w-56 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#d97757]/50 focus:outline-none"
+                          className="h-8 w-56 rounded-[8px] border border-white/[0.07] bg-[#1e1e1c] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#d97757]/50 focus:outline-none"
                         />
                       </div>
                     </div>
                   </div>
 
                   {filteredAssets.length === 0 ? (
-                    <div className="mt-5 grid min-h-[260px] place-items-center rounded-[12px] border border-white/[0.06] bg-[#171719] px-6 py-10">
+                    <div className="mt-5 grid min-h-[260px] place-items-center rounded-[12px] border border-white/[0.06] bg-[#191918] px-6 py-10">
                       <div className="max-w-sm text-center">
                         <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-[10px] border border-white/[0.07] bg-white/[0.04] text-white/35">
                           <FolderOpen size={22} strokeWidth={ICON_STROKE_WIDTH} />
@@ -652,7 +652,7 @@ export default function LocalProjectsClient() {
                         const src = resolveMediaSrc(asset.path);
                         return (
                           <article key={`${project.id}-${asset.id}`} className="group min-w-0">
-                            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#1c1c20] transition group-hover:border-white/[0.18]">
+                            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#1f1e1d] transition group-hover:border-white/[0.18]">
                               <Link
                                 href={getAssetStudioHref(locale, project.id, asset.id)}
                                 className="grid h-full w-full place-items-center"
@@ -803,7 +803,7 @@ export default function LocalProjectsClient() {
                   {projectNotice && (
                     <div
                       role="alert"
-                      className="mb-3.5 flex items-center justify-between gap-3 rounded-[9px] border border-white/[0.09] bg-[#1b1b1f] px-3.5 py-2.5 text-xs text-white/90"
+                      className="mb-3.5 flex items-center justify-between gap-3 rounded-[9px] border border-white/[0.09] bg-[#1e1e1c] px-3.5 py-2.5 text-xs text-white/90"
                     >
                       <span>{projectNotice}</span>
                       <button
@@ -836,11 +836,11 @@ export default function LocalProjectsClient() {
                           value={query}
                           onChange={(event) => setQuery(event.target.value)}
                           placeholder={t('search')}
-                          className="h-8 w-44 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#d97757]/50 focus:outline-none"
+                          className="h-8 w-44 rounded-[8px] border border-white/[0.07] bg-[#1e1e1c] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#d97757]/50 focus:outline-none"
                         />
                       </div>
 
-                      <div className="flex items-center rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] p-0.5">
+                      <div className="flex items-center rounded-[8px] border border-white/[0.07] bg-[#1e1e1c] p-0.5">
                         <button
                           type="button"
                           onClick={() => setViewMode('grid')}
@@ -870,7 +870,7 @@ export default function LocalProjectsClient() {
                       <button
                         type="button"
                         onClick={() => setSortMode(sortMode === 'recent' ? 'oldest' : 'recent')}
-                        className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] text-white/65 transition hover:bg-[#232329] hover:text-white"
+                        className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.07] bg-[#1e1e1c] text-white/65 transition hover:bg-[#262523] hover:text-white"
                         title={sortMode === 'recent' ? t('recentFirst') : t('oldestFirst')}
                       >
                         <Clock3 size={14} strokeWidth={ICON_STROKE_WIDTH} />
@@ -881,7 +881,7 @@ export default function LocalProjectsClient() {
                       <button
                         type="button"
                         onClick={() => void handleOpenImportPicker()}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] px-2.5 text-xs font-medium text-white/82 transition hover:bg-[#232329] hover:text-white"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.07] bg-[#1e1e1c] px-2.5 text-xs font-medium text-white/82 transition hover:bg-[#262523] hover:text-white"
                       >
                         <FolderInput size={14} strokeWidth={ICON_STROKE_WIDTH} />
                         <span>{t('importProject')}</span>
@@ -899,7 +899,7 @@ export default function LocalProjectsClient() {
                         className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition ${
                           selectionMode
                             ? 'border-[#d97757]/45 bg-[#d97757]/12 text-[#eb9f85]'
-                            : 'border-white/[0.07] bg-[#1b1b1f] text-white/82 hover:bg-[#232329] hover:text-white'
+                            : 'border-white/[0.07] bg-[#1e1e1c] text-white/82 hover:bg-[#262523] hover:text-white'
                         }`}
                       >
                         <CheckSquare size={14} strokeWidth={ICON_STROKE_WIDTH} />
@@ -909,7 +909,7 @@ export default function LocalProjectsClient() {
                   </div>
 
                   {selectionMode && (
-                    <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-white/[0.07] bg-[#1b1b1f] px-3.5 py-2 text-xs">
+                    <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-white/[0.07] bg-[#1e1e1c] px-3.5 py-2 text-xs">
                       <div className="flex items-center gap-3">
                         <span className="font-medium text-[#eb9f85]">
                           {t('selectedProjects', { count: selectedProjectIds.length })}
@@ -964,7 +964,7 @@ export default function LocalProjectsClient() {
                   )}
 
                   {visibleProjects.length === 0 ? (
-                    <div className="grid min-h-[240px] place-items-center rounded-[12px] border border-white/[0.06] bg-[#171719] px-6 py-10">
+                    <div className="grid min-h-[240px] place-items-center rounded-[12px] border border-white/[0.06] bg-[#191918] px-6 py-10">
                       <div className="max-w-md text-center">
                         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[10px] border border-white/[0.07] bg-white/[0.04] text-white/35">
                           <Clapperboard size={22} strokeWidth={ICON_STROKE_WIDTH} />
@@ -987,7 +987,7 @@ export default function LocalProjectsClient() {
                           <button
                             type="button"
                             onClick={() => void handleOpenImportPicker()}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] px-3.5 text-xs font-medium text-white/82 transition hover:bg-[#232329] hover:text-white"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.07] bg-[#1e1e1c] px-3.5 text-xs font-medium text-white/82 transition hover:bg-[#262523] hover:text-white"
                           >
                             <FolderInput size={14} strokeWidth={ICON_STROKE_WIDTH} />
                             <span>{t('importProject')}</span>
@@ -1004,10 +1004,10 @@ export default function LocalProjectsClient() {
                         return (
                           <article key={project.id} className="group min-w-0">
                             <div
-                              className={`relative aspect-[16/10] w-full overflow-hidden rounded-[10px] border bg-[#1c1c20] transition ${
+                              className={`relative aspect-[16/10] w-full overflow-hidden rounded-[10px] border bg-[#1e1e1c] transition ${
                                 selected
                                   ? 'border-[#d97757] ring-1 ring-[#d97757]/40'
-                                  : 'border-white/[0.07] group-hover:border-white/[0.18]'
+                                  : 'border-white/[0.07] group-hover:border-white/[0.16]'
                               }`}
                             >
                               <Link
@@ -1017,13 +1017,13 @@ export default function LocalProjectsClient() {
                                   event.preventDefault();
                                   toggleProjectSelection(project.id);
                                 }}
-                                className="flex h-full w-full items-center justify-center"
+                                className="relative flex h-full w-full items-center justify-center"
                                 style={
                                   cover
                                     ? undefined
                                     : {
                                         background:
-                                          'linear-gradient(145deg, #212228 0%, #17171b 100%)',
+                                          'linear-gradient(180deg, #21201e 0%, #1a1918 100%)',
                                       }
                                 }
                               >
@@ -1034,11 +1034,20 @@ export default function LocalProjectsClient() {
                                     className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                                   />
                                 ) : (
-                                  <Clapperboard
-                                    size={22}
-                                    strokeWidth={1.6}
-                                    className="text-white/20 transition group-hover:text-white/35"
-                                  />
+                                  <>
+                                    <span
+                                      aria-hidden="true"
+                                      className="pointer-events-none absolute inset-0"
+                                      style={{
+                                        backgroundImage:
+                                          'radial-gradient(circle, rgba(250, 249, 245, 0.055) 1px, transparent 1px)',
+                                        backgroundSize: '16px 16px',
+                                      }}
+                                    />
+                                    <span className="relative flex h-9 w-9 items-center justify-center rounded-[8px] border border-white/[0.06] bg-white/[0.03] text-[#87867f] transition group-hover:border-white/[0.12] group-hover:text-[#c2c0b6]">
+                                      <Clapperboard size={17} strokeWidth={1.65} />
+                                    </span>
+                                  </>
                                 )}
                               </Link>
 
@@ -1108,11 +1117,11 @@ export default function LocalProjectsClient() {
                                   event.preventDefault();
                                   toggleProjectSelection(project.id);
                                 }}
-                                className="block truncate text-[13px] font-medium text-white/90 transition hover:text-white"
+                                className="block truncate text-[13px] font-medium text-[#faf9f5]/90 transition hover:text-[#faf9f5]"
                               >
                                 {project.title}
                               </Link>
-                              <div className="mt-0.5 truncate text-[11px] text-white/40">
+                              <div className="mt-0.5 truncate text-[11px] text-[#87867f]">
                                 <span suppressHydrationWarning>
                                   {formatProjectTime(
                                     project.updatedAt,
@@ -1145,7 +1154,7 @@ export default function LocalProjectsClient() {
                             className={`group flex items-center gap-3.5 rounded-[10px] border px-3 py-2.5 transition ${
                               selected
                                 ? 'border-[#d97757]/55 bg-[#d97757]/[0.07]'
-                                : 'border-white/[0.07] bg-[#1b1b1f] hover:border-white/[0.14] hover:bg-[#202026]'
+                                : 'border-white/[0.07] bg-[#1e1e1c] hover:border-white/[0.13] hover:bg-[#252422]'
                             }`}
                           >
                             {(selectionMode || selected) && (
@@ -1175,13 +1184,13 @@ export default function LocalProjectsClient() {
                                 event.preventDefault();
                                 toggleProjectSelection(project.id);
                               }}
-                              className="flex h-11 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-white/[0.07] bg-[#1c1c20]"
+                              className="relative flex h-11 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-white/[0.07] bg-[#1e1e1c]"
                               style={
                                 cover
                                   ? undefined
                                   : {
                                       background:
-                                        'linear-gradient(145deg, #212228 0%, #17171b 100%)',
+                                        'linear-gradient(180deg, #21201e 0%, #1a1918 100%)',
                                     }
                               }
                             >
@@ -1194,8 +1203,8 @@ export default function LocalProjectsClient() {
                               ) : (
                                 <Clapperboard
                                   size={16}
-                                  strokeWidth={1.6}
-                                  className="text-white/25"
+                                  strokeWidth={1.65}
+                                  className="text-[#87867f]"
                                 />
                               )}
                             </Link>
@@ -1208,11 +1217,11 @@ export default function LocalProjectsClient() {
                                   event.preventDefault();
                                   toggleProjectSelection(project.id);
                                 }}
-                                className="block truncate text-[13px] font-medium text-white/90 transition hover:text-white"
+                                className="block truncate text-[13px] font-medium text-[#faf9f5]/90 transition hover:text-[#faf9f5]"
                               >
                                 {project.title}
                               </Link>
-                              <div className="mt-0.5 truncate text-[11px] text-white/40">
+                              <div className="mt-0.5 truncate text-[11px] text-[#87867f]">
                                 <span suppressHydrationWarning>
                                   {formatProjectTime(
                                     project.updatedAt,

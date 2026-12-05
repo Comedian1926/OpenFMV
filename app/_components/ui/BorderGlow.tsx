@@ -87,7 +87,7 @@ export default function BorderGlow({
   className = '',
   edgeSensitivity = 30,
   glowColor = '0 0 92',
-  backgroundColor = '#181818',
+  backgroundColor = '#191918',
   borderRadius = 12,
   glowRadius = 28,
   glowIntensity = 0.55,

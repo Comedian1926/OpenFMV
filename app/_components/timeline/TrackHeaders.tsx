@@ -146,9 +146,9 @@ export const TrackHeaders: React.FC<TrackHeadersProps> = ({
   return (
     <aside
       data-testid="timeline-track-headers"
-      className="grid min-h-0 grid-rows-[36px_minmax(0,1fr)] border-r border-white/[0.08] bg-[#171719] select-none"
+      className="grid min-h-0 grid-rows-[36px_minmax(0,1fr)] border-r border-white/[0.08] bg-[#191918] select-none"
     >
-      <div ref={addMenuRef} className="relative flex h-9 items-center justify-end border-b border-white/[0.08] bg-[#141416] px-1.5">
+      <div ref={addMenuRef} className="relative flex h-9 items-center justify-end border-b border-white/[0.08] bg-[#151514] px-1.5">
         <button
           type="button"
           data-testid="add-track-menu-trigger"
@@ -165,7 +165,7 @@ export const TrackHeaders: React.FC<TrackHeadersProps> = ({
         {isAddMenuOpen && (
           <div
             role="menu"
-            className="absolute left-1.5 top-[calc(100%+4px)] z-50 w-40 overflow-hidden rounded-openfmv-tool border border-white/10 bg-[#1c1c1f] p-1 text-xs text-openfmv-sub shadow-[0_20px_70px_rgba(0,0,0,0.45)]"
+            className="absolute left-1.5 top-[calc(100%+4px)] z-50 w-40 overflow-hidden rounded-openfmv-tool border border-white/10 bg-[#1f1e1d] p-1 text-xs text-openfmv-sub shadow-[0_20px_70px_rgba(0,0,0,0.45)]"
           >
             <button
               type="button"
@@ -323,7 +323,7 @@ export const TrackHeaders: React.FC<TrackHeadersProps> = ({
       {contextMenu && contextTrack && (
         <div
           data-track-header-context-menu
-          className="fixed z-50 w-[200px] overflow-hidden rounded-openfmv-tool border border-white/10 bg-[#1c1c1f] p-1.5 text-xs text-openfmv-sub shadow-[0_20px_70px_rgba(0,0,0,0.45)]"
+          className="fixed z-50 w-[200px] overflow-hidden rounded-openfmv-tool border border-white/10 bg-[#1f1e1d] p-1.5 text-xs text-openfmv-sub shadow-[0_20px_70px_rgba(0,0,0,0.45)]"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
           {canTimelineTrackHaveAudio(contextTrack) && (

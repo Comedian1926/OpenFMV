@@ -198,8 +198,8 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[90]">
-      <div className="pointer-events-auto absolute bottom-5 left-5 top-20 flex w-[400px] flex-col overflow-hidden rounded-[14px] border border-white/[0.10] bg-[#1c1c20]/98 shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
-        <div className="flex items-center gap-2.5 border-b border-white/[0.07] bg-[#171719] px-3.5 py-3">
+      <div className="pointer-events-auto absolute bottom-5 left-5 top-20 flex w-[400px] flex-col overflow-hidden rounded-[14px] border border-white/[0.10] bg-[#1f1e1d]/98 shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
+        <div className="flex items-center gap-2.5 border-b border-white/[0.07] bg-[#191918] px-3.5 py-3">
           <Button type="button" onClick={onClose} variant="icon" size="compactIcon" className="h-7 w-7 rounded-[7px]" title={t('back')}>
             <ChevronLeft size={16} strokeWidth={ICON_STROKE_WIDTH} />
           </Button>
@@ -221,14 +221,14 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
           </Button>
         </div>
 
-        <div className="space-y-3 border-b border-white/[0.07] bg-[#171719]/60 p-3.5">
+        <div className="space-y-3 border-b border-white/[0.07] bg-[#191918]/60 p-3.5">
           <div className="relative">
             <SearchFieldIcon size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-openfmv-muted" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('searchAssets')}
-              className="h-9 rounded-[8px] border-white/[0.09] bg-[#141417] pl-9 text-xs text-white placeholder:text-openfmv-muted focus-visible:border-[#d97757]/60 focus-visible:ring-[#d97757]/20"
+              className="h-9 rounded-[8px] border-white/[0.09] bg-[#151514] pl-9 text-xs text-white placeholder:text-openfmv-muted focus-visible:border-[#d97757]/60 focus-visible:ring-[#d97757]/20"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -242,7 +242,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                   className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition ${
                     isActive
                       ? 'border-[#d97757]/45 bg-[#d97757]/14 text-[#d97757]'
-                      : 'border-white/[0.07] bg-[#141417] text-openfmv-muted hover:border-white/[0.14] hover:text-white'
+                      : 'border-white/[0.07] bg-[#151514] text-openfmv-muted hover:border-white/[0.14] hover:text-white'
                   }`}
                 >
                   {item === 'all' ? (
@@ -261,8 +261,8 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
 
         <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
           {filteredAssets.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center rounded-[12px] border border-dashed border-white/[0.10] bg-[#141417] px-6 text-center">
-              <div className="mb-3.5 grid h-11 w-11 place-items-center rounded-[10px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-muted">
+            <div className="flex h-full flex-col items-center justify-center rounded-[12px] border border-dashed border-white/[0.10] bg-[#151514] px-6 text-center">
+              <div className="mb-3.5 grid h-11 w-11 place-items-center rounded-[10px] border border-white/[0.08] bg-[#1f1e1d] text-openfmv-muted">
                 <Upload size={20} strokeWidth={ICON_STROKE_WIDTH} />
               </div>
               <div className="text-sm font-semibold text-white">{t('noAssetsYet')}</div>
@@ -286,7 +286,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                     type="button"
                     disabled={readOnlyByAi}
                     onClick={() => selectAsset(asset)}
-                    className="group flex flex-col overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#141417] text-left outline-none transition hover:border-[#d97757]/50 hover:bg-[#18181c] focus-visible:border-[#d97757]/70 focus-visible:ring-2 focus-visible:ring-[#d97757]/20 disabled:cursor-not-allowed disabled:opacity-55"
+                    className="group flex flex-col overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#151514] text-left outline-none transition hover:border-[#d97757]/50 hover:bg-[#1e1e1c] focus-visible:border-[#d97757]/70 focus-visible:ring-2 focus-visible:ring-[#d97757]/20 disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <div className="relative grid aspect-[16/10] w-full place-items-center overflow-hidden border-b border-white/[0.06] bg-[#101012] text-openfmv-sub">
                       <AssetPreview asset={asset} />

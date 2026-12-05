@@ -105,7 +105,7 @@ export default function LocalAboutPanel() {
         <div
           role="dialog"
           aria-label={`OpenFMV ${getAboutLabel(locale, 'about')}`}
-          className="absolute bottom-12 left-0 z-30 w-[236px] rounded-[14px] border border-white/[0.10] bg-[#1c1c20] p-2 text-openfmv-text shadow-[0_22px_64px_rgba(0,0,0,0.52)]"
+          className="absolute bottom-12 left-0 z-30 w-[236px] rounded-[14px] border border-white/[0.10] bg-[#1f1e1d] p-2 text-openfmv-text shadow-[0_22px_64px_rgba(0,0,0,0.52)]"
         >
           <div className="px-3 pb-2 pt-2">
             <div className="text-[13px] font-semibold text-white">OpenFMV</div>

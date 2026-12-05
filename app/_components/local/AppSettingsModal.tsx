@@ -292,7 +292,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
       aria-modal="true"
       aria-label={t('title')}
     >
-      <section className="relative flex h-[min(760px,92vh)] w-full max-w-[1080px] overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#18181b] shadow-[0_34px_120px_rgba(0,0,0,0.62)]">
+      <section className="relative flex h-[min(760px,92vh)] w-full max-w-[1080px] overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#1e1e1c] shadow-[0_34px_120px_rgba(0,0,0,0.62)]">
         <button
           type="button"
           onClick={onClose}
@@ -303,7 +303,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
           <X size={16} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
 
-        <aside className="flex w-[280px] shrink-0 flex-col border-r border-white/[0.08] bg-[#141416] p-5">
+        <aside className="flex w-[280px] shrink-0 flex-col border-r border-white/[0.08] bg-[#151514] p-5">
           <div className="mb-6">
             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-openfmv-muted">{t('eyebrow')}</div>
             <h2 className="mt-2 text-xl font-semibold text-white">{t('title')}</h2>
@@ -347,7 +347,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1 overflow-y-auto bg-[#18181b]">
+        <div className="min-w-0 flex-1 overflow-y-auto bg-[#1e1e1c]">
           {activeSection === 'coreEngine' ? (
             <div className="p-7">
               <div className="flex flex-wrap items-start justify-between gap-4 pr-10">
@@ -373,7 +373,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                 </div>
               </div>
 
-              <section className="mt-6 space-y-4 rounded-[10px] border border-white/[0.08] bg-[#141416] p-4">
+              <section className="mt-6 space-y-4 rounded-[10px] border border-white/[0.08] bg-[#151514] p-4">
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('paseoDaemonUrl')}</span>
                   <input
@@ -382,7 +382,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     value={paseoSettings.paseoUrl}
                     onChange={(event) => setPaseoSettings((current) => ({ ...current, paseoUrl: event.target.value }))}
                     placeholder={t('paseoDaemonUrlPlaceholder')}
-                    className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
+                    className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#1e1e1c] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                   />
                 </label>
 
@@ -398,7 +398,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                           setPaseoSettings((current) => ({ ...current, provider: next }));
                         }
                       }}
-                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none focus:border-[#d97757]/50"
+                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#1e1e1c] px-3 text-sm text-white outline-none focus:border-[#d97757]/50"
                     >
                       <option value="auto">{t('paseoProviderAuto')}</option>
                       <option value="claude/claude-sonnet-4-5">claude/claude-sonnet-4-5</option>
@@ -419,13 +419,13 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                       value={paseoSettings.provider}
                       onChange={(event) => setPaseoSettings((current) => ({ ...current, provider: event.target.value }))}
                       placeholder={t('paseoProviderPlaceholder')}
-                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
+                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#1e1e1c] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                     />
                   </label>
                 </div>
               </section>
 
-              <section className="mt-4 rounded-[10px] border border-white/[0.08] bg-[#141416] p-4">
+              <section className="mt-4 rounded-[10px] border border-white/[0.08] bg-[#151514] p-4">
                 <div className="flex items-start gap-3">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#d97757]">
                     <Terminal size={16} strokeWidth={ICON_STROKE_WIDTH} />
@@ -444,7 +444,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
             <div className="p-7">
               <PanelHeader title={t('interfaceLanguage')} description={t('languageDescription')} />
 
-              <section className="mt-6 rounded-[10px] border border-white/[0.08] bg-[#141416] p-4">
+              <section className="mt-6 rounded-[10px] border border-white/[0.08] bg-[#151514] p-4">
                 <div className="grid gap-2">
                   {routing.locales.map((localeOption) => {
                     const isCurrentLocale = localeOption === locale;
@@ -457,7 +457,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                         className={`flex min-h-[58px] items-center justify-between gap-4 rounded-[10px] border px-4 text-left transition ${
                           isCurrentLocale
                             ? 'border-[#d97757]/45 bg-[#d97757]/10 text-white'
-                            : 'border-white/[0.08] bg-[#18181b] text-openfmv-sub hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white'
+                            : 'border-white/[0.08] bg-[#1e1e1c] text-openfmv-sub hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white'
                         }`}
                       >
                         <span className="min-w-0">
@@ -503,7 +503,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     className={`h-8 rounded-[10px] border px-3.5 text-xs font-semibold transition ${
                       typeFilter === filterValue
                         ? 'border-white/[0.14] bg-white/[0.12] text-white'
-                        : 'border-white/[0.08] bg-[#141416] text-openfmv-sub hover:bg-white/[0.07] hover:text-white'
+                        : 'border-white/[0.08] bg-[#151514] text-openfmv-sub hover:bg-white/[0.07] hover:text-white'
                     }`}
                   >
                     {t(`providerFilter.${filterValue}`)}
@@ -527,7 +527,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                   return (
                     <article
                       key={definition.id}
-                      className="overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#141416]"
+                      className="overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#151514]"
                     >
                       <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                         <button
@@ -572,7 +572,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                       </div>
 
                       {isExpanded && (
-                        <div className="space-y-3 border-t border-white/[0.08] bg-[#18181b]/80 p-4">
+                        <div className="space-y-3 border-t border-white/[0.08] bg-[#1e1e1c]/80 p-4">
                           <div className="grid gap-3 md:grid-cols-2">
                             <label className="block">
                               <span className="mb-1.5 block text-xs font-medium text-openfmv-sub">{t('apiKey')}</span>
@@ -581,7 +581,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 value={provider.apiKey}
                                 onChange={(event) => updateProviderField(definition.id, 'apiKey', event.target.value)}
                                 placeholder={t('apiKeyPlaceholder')}
-                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
+                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#151514] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                               />
                             </label>
                             <label className="block">
@@ -591,7 +591,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 value={provider.model}
                                 onChange={(event) => updateProviderField(definition.id, 'model', event.target.value)}
                                 placeholder={definition.defaultModel}
-                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
+                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#151514] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                               />
                             </label>
                           </div>
@@ -603,7 +603,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                               value={provider.baseUrl}
                               onChange={(event) => updateProviderField(definition.id, 'baseUrl', event.target.value)}
                               placeholder={definition.defaultBaseUrl || t('baseUrlPlaceholder')}
-                              className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
+                              className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#151514] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                             />
                           </label>
 
