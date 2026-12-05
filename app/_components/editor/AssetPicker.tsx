@@ -192,7 +192,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
     }
   };
 
-  const importButtonClassName = 'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#f08c3a]/35 bg-[#f08c3a]/12 px-3 text-xs font-medium text-[#f08c3a] transition-colors hover:border-[#f08c3a]/60 hover:bg-[#f08c3a]/20 disabled:pointer-events-none disabled:opacity-50';
+  const importButtonClassName = 'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#e86f42]/35 bg-[#e86f42]/12 px-3 text-xs font-medium text-[#e86f42] transition-colors hover:border-[#e86f42]/60 hover:bg-[#e86f42]/20 disabled:pointer-events-none disabled:opacity-50';
 
   if (!isOpen) return null;
 
@@ -205,7 +205,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
           </Button>
           <h2 className="min-w-0 flex-1 text-sm font-semibold text-white">{t('title')}</h2>
           {useNativeAssetPicker ? (
-            <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} size="sm" className="h-8 rounded-[8px] border border-[#f08c3a]/35 bg-[#f08c3a]/12 px-3 text-xs font-medium text-[#f08c3a] shadow-none hover:border-[#f08c3a]/60 hover:bg-[#f08c3a]/20">
+            <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} size="sm" className="h-8 rounded-[8px] border border-[#e86f42]/35 bg-[#e86f42]/12 px-3 text-xs font-medium text-[#e86f42] shadow-none hover:border-[#e86f42]/60 hover:bg-[#e86f42]/20">
               <Plus size={14} strokeWidth={ICON_STROKE_WIDTH} />
               {isImporting ? t('importing') : t('import')}
             </Button>
@@ -228,7 +228,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('searchAssets')}
-              className="h-9 rounded-[8px] border-white/[0.09] bg-[#141417] pl-9 text-xs text-white placeholder:text-openfmv-muted focus-visible:border-[#f08c3a]/60 focus-visible:ring-[#f08c3a]/20"
+              className="h-9 rounded-[8px] border-white/[0.09] bg-[#141417] pl-9 text-xs text-white placeholder:text-openfmv-muted focus-visible:border-[#e86f42]/60 focus-visible:ring-[#e86f42]/20"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -241,7 +241,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                   onClick={() => setFilter(item)}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition ${
                     isActive
-                      ? 'border-[#f08c3a]/45 bg-[#f08c3a]/14 text-[#f08c3a]'
+                      ? 'border-[#e86f42]/45 bg-[#e86f42]/14 text-[#e86f42]'
                       : 'border-white/[0.07] bg-[#141417] text-openfmv-muted hover:border-white/[0.14] hover:text-white'
                   }`}
                 >
@@ -267,7 +267,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
               </div>
               <div className="text-sm font-semibold text-white">{t('noAssetsYet')}</div>
               <p className="mt-1.5 text-xs leading-5 text-openfmv-muted">{t('noAssetsYetDescription')}</p>
-              <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} size="sm" className="mt-4 h-8 rounded-[8px] bg-[#f08c3a] px-3.5 text-xs font-semibold text-[#17100a] hover:bg-[#f59e52]">
+              <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} size="sm" className="mt-4 h-8 rounded-[8px] bg-[#e86f42] px-3.5 text-xs font-semibold text-white hover:bg-[#f08259]">
                 <Upload size={14} strokeWidth={ICON_STROKE_WIDTH} />
                 {isImporting ? t('importing') : t('importAsset')}
               </Button>
@@ -286,7 +286,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                     type="button"
                     disabled={readOnlyByAi}
                     onClick={() => selectAsset(asset)}
-                    className="group flex flex-col overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#141417] text-left outline-none transition hover:border-[#f08c3a]/50 hover:bg-[#18181c] focus-visible:border-[#f08c3a]/70 focus-visible:ring-2 focus-visible:ring-[#f08c3a]/20 disabled:cursor-not-allowed disabled:opacity-55"
+                    className="group flex flex-col overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#141417] text-left outline-none transition hover:border-[#e86f42]/50 hover:bg-[#18181c] focus-visible:border-[#e86f42]/70 focus-visible:ring-2 focus-visible:ring-[#e86f42]/20 disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <div className="relative grid aspect-[16/10] w-full place-items-center overflow-hidden border-b border-white/[0.06] bg-[#101012] text-openfmv-sub">
                       <AssetPreview asset={asset} />
@@ -294,7 +294,7 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                         <AssetTypeIcon type={asset.type} size={11} />
                         {typeLabel}
                       </span>
-                      <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-[6px] border border-white/[0.10] bg-black/65 text-openfmv-sub opacity-0 transition group-hover:border-[#f08c3a]/60 group-hover:bg-[#f08c3a] group-hover:text-[#17100a] group-hover:opacity-100">
+                      <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-[6px] border border-white/[0.10] bg-black/65 text-openfmv-sub opacity-0 transition group-hover:border-[#e86f42]/60 group-hover:bg-[#e86f42] group-hover:text-white group-hover:opacity-100">
                         <Plus size={13} strokeWidth={ICON_STROKE_WIDTH} />
                       </span>
                     </div>

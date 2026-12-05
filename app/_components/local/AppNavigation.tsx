@@ -57,7 +57,7 @@ export default function AppNavigation({
           }`}
           title={t('askAi')}
         >
-          <Sparkles size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#f08c3a]" />
+          <Sparkles size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#e86f42]" />
           <span>{t('askAi')}</span>
         </button>
 

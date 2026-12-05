@@ -435,15 +435,15 @@ export default function LocalProjectsClient() {
     {
       key: 'nodeStory' as const,
       icon: GitBranch,
-      iconColor: 'text-[#f08c3a]',
-      tint: 'radial-gradient(circle at 92% 18%, rgba(240, 140, 58, 0.11), transparent 58%)',
+      iconColor: 'text-[#e86f42]',
+      tint: 'radial-gradient(circle at 92% 18%, rgba(232, 111, 66, 0.11), transparent 58%)',
       onClick: () => void handleStartCreating(),
     },
     {
       key: 'interactivePreview' as const,
       icon: Clapperboard,
-      iconColor: 'text-[#f5b06b]',
-      tint: 'radial-gradient(circle at 92% 18%, rgba(245, 176, 107, 0.09), transparent 58%)',
+      iconColor: 'text-[#f39c7a]',
+      tint: 'radial-gradient(circle at 92% 18%, rgba(240, 142, 105, 0.09), transparent 58%)',
       onClick: () => {
         if (latestProject) {
           router.push(getNodesHref(locale, latestProject.id));
@@ -462,8 +462,8 @@ export default function LocalProjectsClient() {
     {
       key: 'localExport' as const,
       icon: PackageOpen,
-      iconColor: 'text-[#e59866]',
-      tint: 'radial-gradient(circle at 92% 18%, rgba(229, 152, 102, 0.09), transparent 58%)',
+      iconColor: 'text-[#df7d59]',
+      tint: 'radial-gradient(circle at 92% 18%, rgba(223, 125, 89, 0.09), transparent 58%)',
       onClick: () => {
         if (latestProject) {
           router.push(getEditorHref(locale, latestProject.id));
@@ -529,7 +529,7 @@ export default function LocalProjectsClient() {
                   className="flex h-[92px] items-center justify-between gap-4 rounded-[12px] border border-white/[0.07] px-6"
                   style={{
                     background:
-                      'radial-gradient(ellipse 60% 100% at 15% 0%, rgba(240, 140, 58, 0.13), transparent 65%), linear-gradient(135deg, #1c1917 0%, #17171a 60%, #151518 100%)',
+                      'radial-gradient(ellipse 60% 100% at 15% 0%, rgba(232, 111, 66, 0.13), transparent 65%), linear-gradient(135deg, #1c1917 0%, #17171a 60%, #151518 100%)',
                   }}
                 >
                   <div className="min-w-0">
@@ -547,7 +547,7 @@ export default function LocalProjectsClient() {
                     type="button"
                     onClick={() => assetFileInputRef.current?.click()}
                     disabled={!selectedProject || isImportingAssets}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-[#f08c3a]/35 bg-[#f08c3a]/14 px-3.5 text-xs font-medium text-[#f5b06b] transition hover:bg-[#f08c3a]/22 disabled:cursor-not-allowed disabled:opacity-45"
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-[#e86f42]/35 bg-[#e86f42]/14 px-3.5 text-xs font-medium text-[#f39c7a] transition hover:bg-[#e86f42]/22 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Upload size={14} strokeWidth={ICON_STROKE_WIDTH} />
                     <span>{isImportingAssets ? assetsT('importing') : assetsT('importAsset')}</span>
@@ -591,7 +591,7 @@ export default function LocalProjectsClient() {
                         onValueChange={(value) => setSelectedProjectId(value)}
                         disabled={projects.length === 0}
                       >
-                        <SelectTrigger className="h-8 w-[180px] rounded-[8px] border-white/[0.07] bg-[#1b1b1f] px-2.5 text-xs text-white/85 focus:ring-1 focus:ring-[#f08c3a]/50 focus:ring-offset-0">
+                        <SelectTrigger className="h-8 w-[180px] rounded-[8px] border-white/[0.07] bg-[#1b1b1f] px-2.5 text-xs text-white/85 focus:ring-1 focus:ring-[#e86f42]/50 focus:ring-offset-0">
                           <SelectValue placeholder={assetsT('noProjects')} />
                         </SelectTrigger>
                         <SelectContent className="border-white/[0.08] bg-[#1c1c20] text-white">
@@ -617,7 +617,7 @@ export default function LocalProjectsClient() {
                           value={assetQuery}
                           onChange={(event) => setAssetQuery(event.target.value)}
                           placeholder={t('searchAssetsOrProjects')}
-                          className="h-8 w-56 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#f08c3a]/50 focus:outline-none"
+                          className="h-8 w-56 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#e86f42]/50 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -639,7 +639,7 @@ export default function LocalProjectsClient() {
                           type="button"
                           onClick={() => assetFileInputRef.current?.click()}
                           disabled={!selectedProject}
-                          className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#f08c3a]/35 bg-[#f08c3a]/14 px-3.5 text-xs font-medium text-[#f5b06b] transition hover:bg-[#f08c3a]/22 disabled:cursor-not-allowed disabled:opacity-45"
+                          className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#e86f42]/35 bg-[#e86f42]/14 px-3.5 text-xs font-medium text-[#f39c7a] transition hover:bg-[#e86f42]/22 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <Upload size={14} strokeWidth={ICON_STROKE_WIDTH} />
                           <span>{assetsT('importAsset')}</span>
@@ -747,15 +747,15 @@ export default function LocalProjectsClient() {
                   type="button"
                   onClick={() => void handleStartCreating()}
                   disabled={creating}
-                  className="group relative flex h-[138px] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] transition duration-200 hover:border-[#f08c3a]/35 disabled:cursor-wait disabled:opacity-75"
+                  className="group relative flex h-[138px] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] transition duration-200 hover:border-[#e86f42]/35 disabled:cursor-wait disabled:opacity-75"
                   style={{
                     background:
-                      'radial-gradient(ellipse 66% 92% at 52% 14%, rgba(240, 140, 58, 0.23), transparent 68%), radial-gradient(ellipse 46% 74% at 18% 96%, rgba(168, 85, 72, 0.13), transparent 64%), linear-gradient(135deg, #1d1917 0%, #151518 54%, #121215 100%)',
+                      'radial-gradient(ellipse 66% 92% at 52% 14%, rgba(232, 111, 66, 0.22), transparent 68%), radial-gradient(ellipse 46% 74% at 18% 96%, rgba(148, 68, 88, 0.13), transparent 64%), linear-gradient(135deg, #1c1716 0%, #151518 54%, #121215 100%)',
                     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
                   }}
                 >
                   <span className="relative flex items-center gap-3">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#f08c3a] text-[#17100a] shadow-[0_4px_14px_rgba(240,140,58,0.28)] transition group-hover:scale-105">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#e86f42] text-white shadow-[0_4px_14px_rgba(232,111,66,0.28)] transition group-hover:scale-105">
                       <Plus size={17} strokeWidth={2.25} />
                     </span>
                     <span className="text-[18px] font-semibold tracking-tight text-white">
@@ -836,7 +836,7 @@ export default function LocalProjectsClient() {
                           value={query}
                           onChange={(event) => setQuery(event.target.value)}
                           placeholder={t('search')}
-                          className="h-8 w-44 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#f08c3a]/50 focus:outline-none"
+                          className="h-8 w-44 rounded-[8px] border border-white/[0.07] bg-[#1b1b1f] pl-8 pr-2.5 text-xs text-white placeholder:text-white/35 focus:border-[#e86f42]/50 focus:outline-none"
                         />
                       </div>
 
@@ -898,7 +898,7 @@ export default function LocalProjectsClient() {
                         }}
                         className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition ${
                           selectionMode
-                            ? 'border-[#f08c3a]/45 bg-[#f08c3a]/12 text-[#f5b06b]'
+                            ? 'border-[#e86f42]/45 bg-[#e86f42]/12 text-[#f39c7a]'
                             : 'border-white/[0.07] bg-[#1b1b1f] text-white/82 hover:bg-[#232329] hover:text-white'
                         }`}
                       >
@@ -911,7 +911,7 @@ export default function LocalProjectsClient() {
                   {selectionMode && (
                     <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-white/[0.07] bg-[#1b1b1f] px-3.5 py-2 text-xs">
                       <div className="flex items-center gap-3">
-                        <span className="font-medium text-[#f5b06b]">
+                        <span className="font-medium text-[#f39c7a]">
                           {t('selectedProjects', { count: selectedProjectIds.length })}
                         </span>
                         <button
@@ -979,7 +979,7 @@ export default function LocalProjectsClient() {
                           <button
                             type="button"
                             onClick={() => void handleStartCreating()}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#f08c3a]/35 bg-[#f08c3a]/14 px-3.5 text-xs font-medium text-[#f5b06b] transition hover:bg-[#f08c3a]/22"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#e86f42]/35 bg-[#e86f42]/14 px-3.5 text-xs font-medium text-[#f39c7a] transition hover:bg-[#e86f42]/22"
                           >
                             <Plus size={14} strokeWidth={ICON_STROKE_WIDTH} />
                             <span>{t('newStory')}</span>
@@ -1006,7 +1006,7 @@ export default function LocalProjectsClient() {
                             <div
                               className={`relative aspect-[16/10] w-full overflow-hidden rounded-[10px] border bg-[#1c1c20] transition ${
                                 selected
-                                  ? 'border-[#f08c3a] ring-1 ring-[#f08c3a]/40'
+                                  ? 'border-[#e86f42] ring-1 ring-[#e86f42]/40'
                                   : 'border-white/[0.07] group-hover:border-white/[0.18]'
                               }`}
                             >
@@ -1048,7 +1048,7 @@ export default function LocalProjectsClient() {
                                 aria-pressed={selected}
                                 className={`absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-[6px] border transition ${
                                   selected
-                                    ? 'border-[#f08c3a] bg-[#f08c3a] text-[#17100a] opacity-100'
+                                    ? 'border-[#e86f42] bg-[#e86f42] text-white opacity-100'
                                     : selectionMode
                                       ? 'border-white/25 bg-black/70 text-white/80 opacity-100 hover:border-white/50'
                                       : 'border-white/20 bg-black/65 text-white/80 opacity-0 group-hover:opacity-100 focus:opacity-100'
@@ -1144,7 +1144,7 @@ export default function LocalProjectsClient() {
                             key={project.id}
                             className={`group flex items-center gap-3.5 rounded-[10px] border px-3 py-2.5 transition ${
                               selected
-                                ? 'border-[#f08c3a]/55 bg-[#f08c3a]/[0.07]'
+                                ? 'border-[#e86f42]/55 bg-[#e86f42]/[0.07]'
                                 : 'border-white/[0.07] bg-[#1b1b1f] hover:border-white/[0.14] hover:bg-[#202026]'
                             }`}
                           >
@@ -1155,7 +1155,7 @@ export default function LocalProjectsClient() {
                                 aria-pressed={selected}
                                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border transition ${
                                   selected
-                                    ? 'border-[#f08c3a] bg-[#f08c3a] text-[#17100a]'
+                                    ? 'border-[#e86f42] bg-[#e86f42] text-white'
                                     : 'border-white/20 bg-white/[0.04] text-white/75 hover:border-white/45'
                                 }`}
                                 title={selected ? t('deselectProject') : t('selectProject')}

@@ -174,9 +174,9 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
 
   if (clip?.type === 'audio') {
     return (
-      <div className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_35%,rgba(240,140,58,0.14),transparent_50%),linear-gradient(135deg,#18181b,#121214)]">
+      <div className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_35%,rgba(232,111,66,0.14),transparent_50%),linear-gradient(135deg,#18181b,#121214)]">
         <div className="flex flex-col items-center gap-2 text-openfmv-sub">
-          <Music2 size={22} strokeWidth={ICON_STROKE_WIDTH} className="text-[#f08c3a]" />
+          <Music2 size={22} strokeWidth={ICON_STROKE_WIDTH} className="text-[#e86f42]" />
           <span className="text-xs font-medium">{t('nodePreview.audioOnly')}</span>
         </div>
       </div>
@@ -203,7 +203,7 @@ const OutputHandle = ({ row }: { row: EditorNodeOutputRow }) => {
       type="source"
       position={Position.Right}
       id={row.handleId ?? undefined}
-      className={row.unlinked ? '!border-white/35 !bg-[#222227]' : '!border-[#f08c3a]/75 !bg-[#2a1d14]'}
+      className={row.unlinked ? '!border-white/35 !bg-[#222227]' : '!border-[#e86f42]/75 !bg-[#2a1813]'}
     />
   );
 };
@@ -237,7 +237,7 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
           tabIndex={0}
           title={t('nodePreview.openInNodes')}
           aria-label={t('nodePreview.openInNodes')}
-          className="nodrag nopan aspect-video outline-none focus-visible:ring-2 focus-visible:ring-[#f08c3a]/50"
+          className="nodrag nopan aspect-video outline-none focus-visible:ring-2 focus-visible:ring-[#e86f42]/50"
           onClick={openNodeTimeline}
           onKeyDown={handlePreviewKeyDown}
           onPointerDown={(event) => event.stopPropagation()}
@@ -271,7 +271,7 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
               <div key={row.key} className="group/output relative flex h-8 items-center gap-2 rounded-[7px] border border-white/[0.07] bg-[#171719] px-2.5 transition hover:border-white/[0.15] hover:bg-[#222227]">
                 <span className="min-w-0 flex-1 truncate text-xs font-medium text-openfmv-text">{row.label}</span>
                 <ArrowRight size={12} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-openfmv-muted" />
-                <span className={`max-w-[105px] shrink-0 truncate text-right text-xs font-medium ${row.unlinked ? 'text-openfmv-muted' : 'text-[#f08c3a]'}`}>
+                <span className={`max-w-[105px] shrink-0 truncate text-right text-xs font-medium ${row.unlinked ? 'text-openfmv-muted' : 'text-[#e86f42]'}`}>
                   {row.targetLabel}
                 </span>
                 <div className="absolute right-[-30px] top-1/2 -translate-y-1/2">

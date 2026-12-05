@@ -9,19 +9,19 @@
   --card-foreground: 0 0% 96%;
   --popover: 240 6% 12%;
   --popover-foreground: 0 0% 96%;
-  --primary: 27 86% 58%;
-  --primary-foreground: 20 35% 7%;
+  --primary: 16 79% 58%;
+  --primary-foreground: 0 0% 100%;
   --secondary: 240 5% 15%;
   --secondary-foreground: 0 0% 96%;
   --muted: 240 5% 15%;
   --muted-foreground: 240 4% 62%;
-  --accent: 27 86% 58%;
-  --accent-foreground: 20 35% 7%;
+  --accent: 16 79% 58%;
+  --accent-foreground: 0 0% 100%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
   --border: 240 5% 19%;
   --input: 240 5% 19%;
-  --ring: 27 86% 58%;
+  --ring: 16 79% 58%;
   --radius: 0.625rem;
   --radius-openfmv-tool: 0.5rem;
   --radius-openfmv-control: 0.75rem;
@@ -36,12 +36,12 @@
   --space-openfmv-compact: 0.75rem;
   --space-openfmv-control: 1rem;
   --space-openfmv-workspace: 1.5rem;
-  --accent-primary: #f08c3a;
-  --accent-primary-rgb: 240 140 58;
-  --accent-hover: #f59e52;
-  --accent-hover-rgb: 245 158 82;
-  --accent-dim: #2a1d14;
-  --accent-dim-rgb: 42 29 20;
+  --accent-primary: #e86f42;
+  --accent-primary-rgb: 232 111 66;
+  --accent-hover: #f08259;
+  --accent-hover-rgb: 240 130 89;
+  --accent-dim: #2a1813;
+  --accent-dim-rgb: 42 24 19;
   --bg-canvas: #0e0e10;
   --bg-canvas-rgb: 14 14 16;
   --bg-sidebar: #171719;
@@ -75,7 +75,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
   color: var(--text-main);
   background:
-    radial-gradient(circle at 18% 8%, rgba(240, 140, 58, 0.035), transparent 32%),
+    radial-gradient(circle at 18% 8%, rgba(232, 111, 66, 0.035), transparent 32%),
     linear-gradient(180deg, #121214 0%, #0e0e10 100%);
 }
 
@@ -101,7 +101,7 @@ select {
 
 .openfmv-infinite-canvas {
   background:
-    radial-gradient(circle at 18% 10%, rgba(240, 140, 58, 0.03), transparent 26%),
+    radial-gradient(circle at 18% 10%, rgba(232, 111, 66, 0.03), transparent 26%),
     linear-gradient(180deg, #0e0e10 0%, #121214 100%);
 }
 
@@ -208,15 +208,15 @@ body:has(.openfmv-editor-shell) .openfmv-editor-shell * {
 
 .react-flow__node.selected > div > div:first-child,
 .react-flow__node:focus > div > div:first-child {
-  box-shadow: 0 0 0 1px rgba(240, 140, 58, 0.7), 0 0 0 4px rgba(240, 140, 58, 0.16), var(--shadow-node);
+  box-shadow: 0 0 0 1px rgba(232, 111, 66, 0.7), 0 0 0 4px rgba(232, 111, 66, 0.16), var(--shadow-node);
 }
 
 .asset-studio-canvas .tl-container,
 .asset-studio-canvas .tl-theme__dark,
 .asset-studio-canvas .tl-theme__light {
   --tl-color-background: transparent;
-  --tl-color-selection-stroke: rgba(240, 140, 58, 0.95);
-  --tl-color-selection-fill: rgba(240, 140, 58, 0.14);
+  --tl-color-selection-stroke: rgba(232, 111, 66, 0.95);
+  --tl-color-selection-fill: rgba(232, 111, 66, 0.14);
   background: transparent !important;
 }
 

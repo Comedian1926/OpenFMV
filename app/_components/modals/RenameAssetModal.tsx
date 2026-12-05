@@ -61,7 +61,7 @@ export function RenameAssetModal({
       <DialogContent className="max-w-[420px] rounded-[14px] border border-white/[0.10] bg-[#1c1c20] text-openfmv-text shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[#f08c3a]/12 text-[#f08c3a]">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[#e86f42]/12 text-[#e86f42]">
               <Edit3 className="h-4 w-4" strokeWidth={ICON_STROKE_WIDTH} />
             </span>
             <span>{t('renameTitle')}</span>
@@ -99,7 +99,7 @@ export function RenameAssetModal({
             size="sm"
             onClick={handleConfirm}
             disabled={isSubmitting || !name.trim()}
-            className="h-8 rounded-[8px] bg-[#f08c3a] px-3.5 text-xs font-medium text-[#17100a] hover:bg-[#f59e52]"
+            className="h-8 rounded-[8px] bg-[#e86f42] px-3.5 text-xs font-medium text-white hover:bg-[#f08259]"
           >
             {isSubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={ICON_STROKE_WIDTH} /> : null}
             {isSubmitting ? t('saving') : t('save')}

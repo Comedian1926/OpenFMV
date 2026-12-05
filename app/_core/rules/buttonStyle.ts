@@ -38,7 +38,7 @@ export interface ButtonInlineStyle {
 }
 
 export const BUTTON_STYLE_SWATCHES = [
-  '#f08c3a',
+  '#e86f42',
   '#38bdf8',
   '#818cf8',
   '#10b981',
@@ -110,9 +110,9 @@ export const getDefaultButtonStyleConfig = (mode?: ButtonMode): ResolvedButtonSt
   return {
     preset,
     shape: 'rounded',
-    fillColor: isQte ? '#e07a2b' : '#c96d28',
+    fillColor: isQte ? '#d96236' : '#c4562e',
     textColor: '#ffffff',
-    borderColor: isQte ? '#fbd3ad' : '#f6be8a',
+    borderColor: isQte ? '#f9c6b0' : '#f4ae92',
     fillOpacity: presetDefaults.fillOpacity ?? 0.92,
     borderOpacity: presetDefaults.borderOpacity ?? 0.9,
     borderWidth: presetDefaults.borderWidth ?? 1,

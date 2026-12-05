@@ -722,7 +722,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                     title={item.label}
                     aria-label={item.label}
                     className={`grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.07] hover:text-white disabled:opacity-35 ${
-                      item.active ? 'bg-[#f08c3a]/18 text-[#f5b06b]' : ''
+                      item.active ? 'bg-[#e86f42]/18 text-[#f39c7a]' : ''
                     }`}
                   >
                     <Icon size={15} strokeWidth={1.75} />
@@ -739,7 +739,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 title={rippleEnabled ? t('timeline.toolbar.disableRipple') : t('timeline.toolbar.enableRipple')}
                 aria-label={rippleEnabled ? t('timeline.toolbar.disableRipple') : t('timeline.toolbar.enableRipple')}
                 className={`grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.07] ${
-                  rippleEnabled ? 'text-[#f5b06b]' : 'text-openfmv-muted'
+                  rippleEnabled ? 'text-[#f39c7a]' : 'text-openfmv-muted'
                 }`}
               >
                 <ChevronsRight size={15} strokeWidth={1.75} />
@@ -753,7 +753,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 title={snapEnabled ? t('timeline.toolbar.disableSnap') : t('timeline.toolbar.enableSnap')}
                 aria-label={snapEnabled ? t('timeline.toolbar.disableSnap') : t('timeline.toolbar.enableSnap')}
                 className={`grid h-openfmv-tool w-openfmv-tool place-items-center rounded-openfmv-tool transition hover:bg-white/[0.07] ${
-                  snapEnabled ? 'text-[#f5b06b]' : 'text-openfmv-muted'
+                  snapEnabled ? 'text-[#f39c7a]' : 'text-openfmv-muted'
                 }`}
               >
                 <Magnet size={15} strokeWidth={1.75} />
@@ -771,7 +771,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
               <div className="relative h-8 w-24">
                 <div className="pointer-events-none absolute left-0 right-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-white/10">
-                  <div className="h-full rounded-full bg-[#f08c3a]" style={{ width: `${sliderValue * 100}%` }} />
+                  <div className="h-full rounded-full bg-[#e86f42]" style={{ width: `${sliderValue * 100}%` }} />
                 </div>
                 <input
                   type="range"
@@ -782,7 +782,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                   onChange={(event) => useTimelineView.getState().setZoom(timelineSliderToZoom(Number(event.target.value) / 1000))}
                   title={t('timeline.zoom')}
                   aria-label={t('timeline.zoom')}
-                  className="absolute inset-0 h-8 w-full cursor-pointer appearance-none bg-transparent outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-white/60 [&::-moz-range-thumb]:bg-[#f5b06b] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-transparent [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:mt-[-5px] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-white/60 [&::-webkit-slider-thumb]:bg-[#f5b06b]"
+                  className="absolute inset-0 h-8 w-full cursor-pointer appearance-none bg-transparent outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-white/60 [&::-moz-range-thumb]:bg-[#f39c7a] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-transparent [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:mt-[-5px] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-white/60 [&::-webkit-slider-thumb]:bg-[#f39c7a]"
                 />
               </div>
 

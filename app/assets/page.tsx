@@ -173,10 +173,10 @@ export default function AssetsPage() {
           </span>
         </div>
 
-        <header className="flex h-[92px] items-center justify-between gap-4 rounded-[12px] border border-white/[0.07] bg-[radial-gradient(circle_at_10%_120%,rgba(240,140,58,0.12),transparent_42%),linear-gradient(135deg,#1c1c20_0%,#171719_65%,#141417_100%)] px-5">
+        <header className="flex h-[92px] items-center justify-between gap-4 rounded-[12px] border border-white/[0.07] bg-[radial-gradient(circle_at_10%_120%,rgba(232,111,66,0.12),transparent_42%),linear-gradient(135deg,#1c1c20_0%,#171719_65%,#141417_100%)] px-5">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-openfmv-muted">
-              <FolderLibraryIcon size={13} className="text-[#f08c3a]" />
+              <FolderLibraryIcon size={13} className="text-[#e86f42]" />
               <span>{t('eyebrow')}</span>
             </div>
             <h1 className="mt-1 truncate text-xl font-semibold text-white">{t('title')}</h1>
@@ -186,7 +186,7 @@ export default function AssetsPage() {
             size="sm"
             onClick={() => fileInputRef.current?.click()}
             disabled={!selectedProject || isImporting}
-            className="h-8 shrink-0 rounded-[8px] bg-[#f08c3a] px-3.5 text-xs font-semibold text-[#17100a] hover:bg-[#f59e52]"
+            className="h-8 shrink-0 rounded-[8px] bg-[#e86f42] px-3.5 text-xs font-semibold text-white hover:bg-[#f08259]"
           >
             <ImportActionIcon size={14} />
             {isImporting ? t('importing') : t('importAsset')}
@@ -204,7 +204,7 @@ export default function AssetsPage() {
                   onClick={() => setFilter(item)}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-3 text-xs font-medium transition ${
                     isActive
-                      ? 'border-[#f08c3a]/45 bg-[#f08c3a]/14 text-[#f08c3a]'
+                      ? 'border-[#e86f42]/45 bg-[#e86f42]/14 text-[#e86f42]'
                       : 'border-white/[0.07] bg-[#171719] text-openfmv-sub hover:border-white/[0.14] hover:bg-[#1c1c20] hover:text-white'
                   }`}
                 >
@@ -273,7 +273,7 @@ export default function AssetsPage() {
                 </div>
                 <div className="text-base font-semibold text-white">{t('createProjectFirst')}</div>
                 <p className="mt-1.5 text-xs leading-6 text-openfmv-muted">{t('createProjectFirstDescription')}</p>
-                <Button asChild size="sm" className="mt-4 h-8 rounded-[8px] bg-[#f08c3a] px-4 text-xs font-semibold text-[#17100a] hover:bg-[#f59e52]">
+                <Button asChild size="sm" className="mt-4 h-8 rounded-[8px] bg-[#e86f42] px-4 text-xs font-semibold text-white hover:bg-[#f08259]">
                   <Link href={getLocalizedPath(locale, '/projects')}>{t('backToProjects')}</Link>
                 </Button>
               </div>
@@ -291,7 +291,7 @@ export default function AssetsPage() {
                   size="sm"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={!selectedProject}
-                  className="mt-4 h-8 rounded-[8px] bg-[#f08c3a] px-4 text-xs font-semibold text-[#17100a] hover:bg-[#f59e52]"
+                  className="mt-4 h-8 rounded-[8px] bg-[#e86f42] px-4 text-xs font-semibold text-white hover:bg-[#f08259]"
                 >
                   <ImportActionIcon size={14} />
                   {t('importAsset')}
@@ -304,14 +304,14 @@ export default function AssetsPage() {
                 const src = resolveMediaSrc(asset.path);
                 return (
                   <article key={`${project.id}-${asset.id}`} className="group min-w-0">
-                    <div className="relative grid aspect-[16/10] place-items-center overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#1c1c20] transition group-hover:border-[#f08c3a]/50">
+                    <div className="relative grid aspect-[16/10] place-items-center overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#1c1c20] transition group-hover:border-[#e86f42]/50">
                       {asset.type === 'image' ? (
                         <img src={src} alt={asset.name} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
                       ) : asset.type === 'video' ? (
                         <video src={src} className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" muted />
                       ) : asset.type === 'audio' ? (
                         <div className="flex w-full flex-col items-center gap-2.5 px-3">
-                          <AssetTypeIcon type="audio" size={24} className="text-[#f08c3a]" />
+                          <AssetTypeIcon type="audio" size={24} className="text-[#e86f42]" />
                           <audio src={src} controls className="h-8 w-full max-w-[200px]" />
                         </div>
                       ) : asset.type === 'text' ? (
@@ -332,7 +332,7 @@ export default function AssetsPage() {
                         <button
                           type="button"
                           onClick={() => setAssetToRename({ project, asset })}
-                          className="grid h-7 w-7 place-items-center rounded-[7px] border border-white/[0.10] bg-black/65 text-white/85 backdrop-blur-md transition hover:border-[#f08c3a]/50 hover:bg-[#1c1c20] hover:text-[#f08c3a]"
+                          className="grid h-7 w-7 place-items-center rounded-[7px] border border-white/[0.10] bg-black/65 text-white/85 backdrop-blur-md transition hover:border-[#e86f42]/50 hover:bg-[#1c1c20] hover:text-[#e86f42]"
                           title={t('renameAsset')}
                           aria-label={t('renameAsset')}
                         >
@@ -350,7 +350,7 @@ export default function AssetsPage() {
                       </div>
                     </div>
                     <div className="mt-2 min-w-0 px-0.5">
-                      <Link href={getAssetStudioHref(locale, project.id, asset.id)} className="block truncate text-xs font-semibold text-white transition hover:text-[#f08c3a]">
+                      <Link href={getAssetStudioHref(locale, project.id, asset.id)} className="block truncate text-xs font-semibold text-white transition hover:text-[#e86f42]">
                         {asset.name}
                       </Link>
                       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-openfmv-muted">
@@ -400,7 +400,7 @@ export default function AssetsPage() {
                     <button
                       type="button"
                       onClick={() => setAssetToRename({ project, asset })}
-                      className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-sub transition hover:border-[#f08c3a]/45 hover:text-[#f08c3a]"
+                      className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-sub transition hover:border-[#e86f42]/45 hover:text-[#e86f42]"
                       title={t('renameAsset')}
                       aria-label={t('renameAsset')}
                     >

@@ -7,17 +7,17 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/app/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f08c3a]/40 focus-visible:ring-offset-0 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e86f42]/40 focus-visible:ring-offset-0 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-[#f08c3a] text-[#17100a] shadow-sm hover:bg-[#f59e52]',
+        default: 'bg-[#e86f42] text-white shadow-sm hover:bg-[#f08259]',
         destructive: 'bg-red-500/90 text-white shadow-sm hover:bg-red-500',
         outline: 'border border-white/[0.09] bg-[#171719] text-openfmv-sub shadow-sm hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white',
         secondary: 'bg-[#222227] text-openfmv-text shadow-sm hover:bg-[#2a2a30]',
         ghost: 'text-openfmv-sub hover:bg-white/[0.06] hover:text-white',
-        link: 'text-[#f08c3a] underline-offset-4 hover:underline',
-        glass: 'border border-white/[0.09] bg-white/[0.04] text-openfmv-sub hover:border-[#f08c3a]/50 hover:bg-white/[0.08] hover:text-white',
+        link: 'text-[#e86f42] underline-offset-4 hover:underline',
+        glass: 'border border-white/[0.09] bg-white/[0.04] text-openfmv-sub hover:border-[#e86f42]/50 hover:bg-white/[0.08] hover:text-white',
         icon: 'text-openfmv-sub hover:bg-white/[0.07] hover:text-white',
       },
       size: {

@@ -252,7 +252,7 @@ describe('NodeTimeline v3', () => {
       shape: 'hexagon',
       fillColor: '#22c55e',
       textColor: '#ffffff',
-      borderColor: '#f6be8a',
+      borderColor: '#f4ae92',
       fillOpacity: 1,
       borderOpacity: 0,
       borderWidth: 4,
