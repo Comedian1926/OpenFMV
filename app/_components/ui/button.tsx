@@ -7,26 +7,26 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/app/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-openfmv-control text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[8px] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00c1d4]/40 focus-visible:ring-offset-0 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow hover:bg-primary/90',
-        destructive: 'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90',
-        outline: 'border border-input bg-background/40 shadow-sm hover:bg-accent hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground',
-        link: 'text-primary underline-offset-4 hover:underline',
-        glass: 'border border-white/15 bg-white/[0.055] text-openfmv-sub hover:border-openfmv-accent hover:bg-white/[0.08] hover:text-white',
-        icon: 'text-openfmv-sub hover:bg-white/[0.06] hover:text-openfmv-text',
+        default: 'bg-[#00c1d4] text-[#081014] shadow-sm hover:bg-[#1ad1e3]',
+        destructive: 'bg-red-500/90 text-white shadow-sm hover:bg-red-500',
+        outline: 'border border-white/[0.09] bg-[#171719] text-openfmv-sub shadow-sm hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white',
+        secondary: 'bg-[#222227] text-openfmv-text shadow-sm hover:bg-[#2a2a30]',
+        ghost: 'text-openfmv-sub hover:bg-white/[0.06] hover:text-white',
+        link: 'text-[#00c1d4] underline-offset-4 hover:underline',
+        glass: 'border border-white/[0.09] bg-white/[0.04] text-openfmv-sub hover:border-[#00c1d4]/50 hover:bg-white/[0.08] hover:text-white',
+        icon: 'text-openfmv-sub hover:bg-white/[0.07] hover:text-white',
       },
       size: {
-        default: 'h-openfmv-control px-4 py-2',
-        sm: 'h-openfmv-editor px-3 text-xs',
-        lg: 'h-openfmv-action px-8',
-        icon: 'h-openfmv-control w-openfmv-control',
-        compactIcon: 'h-openfmv-tool w-openfmv-tool rounded-openfmv-tool',
-        pill: 'h-openfmv-control rounded-openfmv-pill px-4',
+        default: 'h-9 px-4 py-2',
+        sm: 'h-8 rounded-[8px] px-3.5 text-xs font-medium',
+        lg: 'h-10 px-6',
+        icon: 'h-9 w-9',
+        compactIcon: 'h-8 w-8 rounded-[7px]',
+        pill: 'h-8 rounded-full px-3.5 text-xs',
       },
     },
     defaultVariants: {

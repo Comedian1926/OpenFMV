@@ -43,48 +43,79 @@ export default function FloatingToolbar({
   };
 
   return (
-    <div className="absolute left-5 top-1/2 z-50 flex -translate-y-1/2 items-start gap-3">
-      <div className="flex flex-col items-center rounded-full border border-white/10 bg-white/[0.08] p-1.5 shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-3xl">
+    <div className="absolute left-4 top-1/2 z-50 flex -translate-y-1/2 items-start gap-2.5">
+      <div className="flex flex-col items-center gap-1 rounded-[10px] border border-white/[0.09] bg-[#18181b]/95 p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl">
         <button
           type="button"
           disabled={readOnly}
           onClick={() => setShowAddMenu(!showAddMenu)}
-          className={`relative flex h-12 w-12 items-center justify-center rounded-full transition-all duration-300 disabled:cursor-not-allowed disabled:opacity-40 ${showAddMenu ? 'bg-white/[0.16] text-white' : 'bg-white text-[#111] hover:scale-105'}`}
+          className={`flex h-8 w-8 items-center justify-center rounded-[7px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
+            showAddMenu
+              ? 'border border-white/[0.12] bg-[#222227] text-white'
+              : 'bg-[#00c1d4] text-[#081014] hover:bg-[#1ad1e3]'
+          }`}
           title={t('addNode')}
           aria-label={t('addNode')}
         >
-          {showAddMenu ? <X size={22} strokeWidth={ICON_STROKE_WIDTH} /> : <Plus size={24} strokeWidth={ICON_STROKE_WIDTH} />}
-          <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-openfmv-accent" />
+          {showAddMenu ? <X size={16} strokeWidth={ICON_STROKE_WIDTH} /> : <Plus size={17} strokeWidth={ICON_STROKE_WIDTH} />}
         </button>
-        <div className="my-2 h-px w-8 bg-white/10" />
-        <button type="button" onClick={onOpenAssets} className="flex h-11 w-11 items-center justify-center rounded-full text-openfmv-sub transition hover:bg-white/[0.10] hover:text-white" title={assetsT('title')} aria-label={assetsT('title')}>
-          <FolderOpen size={20} strokeWidth={ICON_STROKE_WIDTH} />
+        <div className="my-1 h-px w-6 bg-white/[0.08]" />
+        <button
+          type="button"
+          onClick={onOpenAssets}
+          className="flex h-8 w-8 items-center justify-center rounded-[7px] text-openfmv-sub transition hover:bg-white/[0.06] hover:text-white"
+          title={assetsT('title')}
+          aria-label={assetsT('title')}
+        >
+          <FolderOpen size={16} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
-        <button type="button" onClick={() => onToolModeChange(toolMode === 'hand' ? 'select' : 'hand')} className={`flex h-11 w-11 items-center justify-center rounded-full transition ${toolMode === 'select' ? 'bg-white/[0.12] text-white' : 'text-openfmv-sub hover:bg-white/[0.10] hover:text-white'}`} title={t('selectTool')} aria-label={t('selectTool')}>
-          <MousePointer2 size={20} strokeWidth={ICON_STROKE_WIDTH} />
+        <button
+          type="button"
+          onClick={() => onToolModeChange(toolMode === 'hand' ? 'select' : 'hand')}
+          className={`flex h-8 w-8 items-center justify-center rounded-[7px] transition ${
+            toolMode === 'select'
+              ? 'border border-[#00c1d4]/35 bg-[#00c1d4]/14 text-[#00c1d4]'
+              : 'text-openfmv-sub hover:bg-white/[0.06] hover:text-white'
+          }`}
+          title={t('selectTool')}
+          aria-label={t('selectTool')}
+        >
+          <MousePointer2 size={16} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
-        <button type="button" disabled={readOnly} onClick={onLayout} className="flex h-11 w-11 items-center justify-center rounded-full text-openfmv-sub transition hover:bg-white/[0.10] hover:text-white disabled:cursor-not-allowed disabled:opacity-40" title={t('autoLayout')} aria-label={t('autoLayout')}>
-          <LayoutList size={20} strokeWidth={ICON_STROKE_WIDTH} />
+        <button
+          type="button"
+          disabled={readOnly}
+          onClick={onLayout}
+          className="flex h-8 w-8 items-center justify-center rounded-[7px] text-openfmv-sub transition hover:bg-white/[0.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          title={t('autoLayout')}
+          aria-label={t('autoLayout')}
+        >
+          <LayoutList size={16} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
       </div>
 
       {showAddMenu && !readOnly && (
-        <div className="min-w-[286px] overflow-hidden rounded-[18px] border border-white/10 bg-[#1f2024]/92 p-3 text-openfmv-text shadow-[0_24px_90px_rgba(0,0,0,0.52)] backdrop-blur-3xl">
-          <div className="border-b border-white/15 px-4 py-3">
-            <div className="text-xs font-semibold text-openfmv-muted">{t('addNode')}</div>
+        <div className="min-w-[260px] overflow-hidden rounded-[10px] border border-white/[0.09] bg-[#18181b]/95 p-2 text-openfmv-text shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl">
+          <div className="border-b border-white/[0.07] px-2.5 pb-2 pt-1">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-openfmv-muted">{t('addNode')}</div>
           </div>
 
-          <div className="flex flex-col gap-2 p-1 pt-3">
+          <div className="flex flex-col gap-1 pt-2">
             {nodeRegistry.getByPlacement('toolbar').map((definition) => {
               const Icon = definition.icon;
               return (
-                <button key={definition.type} type="button" onClick={() => handleAdd(definition.type)} className="group flex items-center gap-3 rounded-[15px] px-3 py-3 text-left transition-colors hover:bg-white/[0.075]">
-                  <div className={`rounded-[12px] border border-white/10 p-2 transition-colors ${definition.iconColorClass} group-hover:border-white/20`}>
-                    <Icon size={18} strokeWidth={ICON_STROKE_WIDTH} />
+                <button
+                  key={definition.type}
+                  type="button"
+                  onClick={() => handleAdd(definition.type)}
+                  className="group flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-white/[0.06]"
+                >
+                  <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-openfmv-sub transition-colors group-hover:border-[#00c1d4]/40 group-hover:text-[#00c1d4]`}>
+                    <Icon size={15} strokeWidth={ICON_STROKE_WIDTH} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-openfmv-text group-hover:text-white">{t(`nodeTypes.${definition.type}.name`)}</div>
-                    <div className="mt-0.5 truncate text-xs text-openfmv-muted group-hover:text-openfmv-sub">{t(`nodeTypes.${definition.type}.description`)}</div>
+                    <div className="text-xs font-semibold text-openfmv-text group-hover:text-white">{t(`nodeTypes.${definition.type}.name`)}</div>
+                    <div className="mt-0.5 truncate text-[11px] text-openfmv-muted group-hover:text-openfmv-sub">{t(`nodeTypes.${definition.type}.description`)}</div>
                   </div>
                 </button>
               );

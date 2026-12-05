@@ -555,6 +555,9 @@
     "selectProjectBeforeImport": "Select or create a project before importing assets.",
     "audioCannotBind": "Audio assets are saved but cannot be bound directly to this node.",
     "quotaExceeded": "Import failed: browser storage quota exceeded.",
+    "studioNotFound": "Asset not found",
+    "studioMoreTools": "More tools are in development",
+    "backToWorkspace": "Back to workspace",
     "filter": {
       "all": "All",
       "image": "Images",

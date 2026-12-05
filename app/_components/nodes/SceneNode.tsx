@@ -12,9 +12,15 @@ import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { CustomHandle } from './CustomHandle';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
-import { nodeHeaderIconClassName, nodeTitleInputClassName, nodeTypeBadgeClassName } from './nodeStyles';
+import {
+  getNodeCardClassName,
+  nodeHeaderClassName,
+  nodeHeaderIconClassName,
+  nodeTitleInputClassName,
+  nodeTypeBadgeClassName,
+} from './nodeStyles';
 
-const SceneNode = ({ id, data }: NodeProps<AppNode>) => {
+const SceneNode = ({ id, data, selected }: NodeProps<AppNode>) => {
   const t = useTranslations('editor');
   const { dispatch, readOnlyByAi } = useProjectStore(
     useShallow((state) => ({
@@ -48,9 +54,9 @@ const SceneNode = ({ id, data }: NodeProps<AppNode>) => {
 
   return (
     <div className="group relative">
-      <div className="w-[320px] rounded-lg border border-white/12 bg-[#1f1f1f] shadow-[0_18px_50px_rgba(0,0,0,0.34)] transition group-hover:border-white/28">
-        <div className="flex h-11 items-center gap-2 border-b border-white/10 bg-white/[0.045] px-3">
-          <div className={nodeHeaderIconClassName}><FileText size={15} strokeWidth={ICON_STROKE_WIDTH} /></div>
+      <div className={getNodeCardClassName(selected)}>
+        <div className={nodeHeaderClassName}>
+          <div className={nodeHeaderIconClassName}><FileText size={14} strokeWidth={ICON_STROKE_WIDTH} /></div>
           <input
             value={localTitle}
             disabled={readOnlyByAi}
@@ -65,8 +71,8 @@ const SceneNode = ({ id, data }: NodeProps<AppNode>) => {
 
         <EditorNodeCardBody nodeId={id} data={data} />
       </div>
-      <div className="absolute left-[-10px] top-6 -translate-x-1/2">
-        <CustomHandle type="target" position={Position.Left} className="!border-white/30 !bg-[#1f1f1f]" />
+      <div className="absolute left-[-10px] top-5 -translate-x-1/2">
+        <CustomHandle type="target" position={Position.Left} className="!border-white/30 !bg-[#1c1c20]" />
       </div>
     </div>
   );

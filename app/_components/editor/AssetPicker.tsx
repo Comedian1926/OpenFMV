@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { ChevronLeft, Plus, Search, Upload, X } from 'lucide-react';
+import { ChevronLeft, Plus, Upload, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import {
@@ -17,7 +17,7 @@ import type { OpenFMVAsset } from '@/app/_core/schema';
 import { useProjectStore } from '@/app/_core/store';
 import { useResolvedMediaSrc } from '@/app/_hooks/useResolvedMediaSrc';
 import { Button } from '@/app/_components/ui/button';
-import { AssetTypeIcon, ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
+import { AssetTypeIcon, FolderLibraryIcon, ICON_STROKE_WIDTH, SearchFieldIcon } from '@/app/_components/ui/icons';
 import { Input } from '@/app/_components/ui/input';
 import { PickerAsset } from './canvas/assetBinding';
 
@@ -192,83 +192,93 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
     }
   };
 
-  const importButtonClassName = 'inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-white/15 bg-white/[0.055] px-3 text-xs font-medium text-openfmv-sub transition-colors hover:border-openfmv-accent hover:bg-white/[0.08] hover:text-white disabled:pointer-events-none disabled:opacity-50';
+  const importButtonClassName = 'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#00c1d4]/35 bg-[#00c1d4]/12 px-3 text-xs font-medium text-[#00c1d4] transition-colors hover:border-[#00c1d4]/60 hover:bg-[#00c1d4]/20 disabled:pointer-events-none disabled:opacity-50';
 
   if (!isOpen) return null;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[90]">
-      <div className="pointer-events-auto absolute bottom-5 left-5 top-24 flex w-[390px] flex-col overflow-hidden rounded-[22px] border border-white/10 bg-[#171717]/96 shadow-[0_30px_120px_rgba(0,0,0,0.58)] backdrop-blur-3xl">
-        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-4">
-          <Button type="button" onClick={onClose} variant="icon" size="compactIcon" className="rounded-full" title={t('back')}>
-            <ChevronLeft size={19} strokeWidth={ICON_STROKE_WIDTH} />
+      <div className="pointer-events-auto absolute bottom-5 left-5 top-20 flex w-[400px] flex-col overflow-hidden rounded-[14px] border border-white/[0.10] bg-[#1c1c20]/98 shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop-blur-2xl">
+        <div className="flex items-center gap-2.5 border-b border-white/[0.07] bg-[#171719] px-3.5 py-3">
+          <Button type="button" onClick={onClose} variant="icon" size="compactIcon" className="h-7 w-7 rounded-[7px]" title={t('back')}>
+            <ChevronLeft size={16} strokeWidth={ICON_STROKE_WIDTH} />
           </Button>
-          <h2 className="min-w-0 flex-1 text-xl font-semibold text-white">{t('title')}</h2>
+          <h2 className="min-w-0 flex-1 text-sm font-semibold text-white">{t('title')}</h2>
           {useNativeAssetPicker ? (
-            <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} variant="glass" size="sm">
-              <Plus size={17} strokeWidth={ICON_STROKE_WIDTH} />
+            <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} size="sm" className="h-8 rounded-[8px] border border-[#00c1d4]/35 bg-[#00c1d4]/12 px-3 text-xs font-medium text-[#00c1d4] shadow-none hover:border-[#00c1d4]/60 hover:bg-[#00c1d4]/20">
+              <Plus size={14} strokeWidth={ICON_STROKE_WIDTH} />
               {isImporting ? t('importing') : t('import')}
             </Button>
           ) : (
             <label className={`${importButtonClassName} ${isImporting || readOnlyByAi ? 'pointer-events-none opacity-50' : 'cursor-pointer'}`}>
-              <Plus size={17} strokeWidth={ICON_STROKE_WIDTH} />
+              <Plus size={14} strokeWidth={ICON_STROKE_WIDTH} />
               {isImporting ? t('importing') : t('import')}
               <input ref={inputRef} type="file" disabled={readOnlyByAi} accept="image/*,video/*,audio/*,.txt,.md" className="sr-only" onChange={(event) => { void handleFiles(event.target.files); }} />
             </label>
           )}
-          <Button type="button" onClick={onClose} variant="icon" size="compactIcon" title={t('close')}>
-            <X size={18} strokeWidth={ICON_STROKE_WIDTH} />
+          <Button type="button" onClick={onClose} variant="icon" size="compactIcon" className="h-7 w-7 rounded-[7px]" title={t('close')}>
+            <X size={15} strokeWidth={ICON_STROKE_WIDTH} />
           </Button>
         </div>
 
-        <div className="space-y-4 border-b border-white/10 p-4">
+        <div className="space-y-3 border-b border-white/[0.07] bg-[#171719]/60 p-3.5">
           <div className="relative">
-            <Search size={17} strokeWidth={ICON_STROKE_WIDTH} className="absolute left-4 top-1/2 -translate-y-1/2 text-openfmv-muted" />
+            <SearchFieldIcon size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-openfmv-muted" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={t('searchAssets')}
-              className="h-12 rounded-[18px] border-white/10 bg-black/20 pl-11 text-white placeholder:text-openfmv-muted focus-visible:ring-white/20"
+              className="h-9 rounded-[8px] border-white/[0.09] bg-[#141417] pl-9 text-xs text-white placeholder:text-openfmv-muted focus-visible:border-[#00c1d4]/60 focus-visible:ring-[#00c1d4]/20"
             />
           </div>
-          <div className="flex flex-wrap gap-2">
-            {assetFilters.map((item) => (
-              <Button
-                key={item}
-                type="button"
-                onClick={() => setFilter(item)}
-                variant="glass"
-                size="sm"
-                className={filter === item ? 'border-white/20 bg-white/[0.16] text-white' : 'border-white/10 bg-white/[0.04] text-openfmv-muted'}
-              >
-                {t(`filter.${item}`)}
-              </Button>
-            ))}
+          <div className="flex flex-wrap gap-1.5">
+            {assetFilters.map((item) => {
+              const isActive = filter === item;
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setFilter(item)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition ${
+                    isActive
+                      ? 'border-[#00c1d4]/45 bg-[#00c1d4]/14 text-[#00c1d4]'
+                      : 'border-white/[0.07] bg-[#141417] text-openfmv-muted hover:border-white/[0.14] hover:text-white'
+                  }`}
+                >
+                  {item === 'all' ? (
+                    <FolderLibraryIcon size={13} />
+                  ) : (
+                    <AssetTypeIcon type={item} size={13} />
+                  )}
+                  <span>{t(`filter.${item}`)}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {useNativeAssetPicker && <input ref={inputRef} type="file" disabled={readOnlyByAi} accept="image/*,video/*,audio/*,.txt,.md" className="hidden" onChange={(event) => { void handleFiles(event.target.files); }} />}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
           {filteredAssets.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center rounded-[18px] border border-dashed border-white/12 bg-white/[0.035] px-6 text-center">
-              <div className="mb-4 grid h-14 w-14 place-items-center rounded-[18px] border border-white/10 bg-white/[0.08] text-openfmv-sub">
-                <Upload size={25} strokeWidth={ICON_STROKE_WIDTH} />
+            <div className="flex h-full flex-col items-center justify-center rounded-[12px] border border-dashed border-white/[0.10] bg-[#141417] px-6 text-center">
+              <div className="mb-3.5 grid h-11 w-11 place-items-center rounded-[10px] border border-white/[0.08] bg-[#1c1c20] text-openfmv-muted">
+                <Upload size={20} strokeWidth={ICON_STROKE_WIDTH} />
               </div>
-              <div className="text-base font-semibold text-white">{t('noAssetsYet')}</div>
-              <p className="mt-2 text-sm leading-6 text-openfmv-muted">{t('noAssetsYetDescription')}</p>
-              <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} variant="glass" size="default" className="mt-5 text-white">
-                <Upload size={16} strokeWidth={ICON_STROKE_WIDTH} />
+              <div className="text-sm font-semibold text-white">{t('noAssetsYet')}</div>
+              <p className="mt-1.5 text-xs leading-5 text-openfmv-muted">{t('noAssetsYetDescription')}</p>
+              <Button type="button" onClick={() => void handleChooseFile()} disabled={isImporting || readOnlyByAi} size="sm" className="mt-4 h-8 rounded-[8px] bg-[#00c1d4] px-3.5 text-xs font-semibold text-[#081014] hover:bg-[#1ad1e3]">
+                <Upload size={14} strokeWidth={ICON_STROKE_WIDTH} />
                 {isImporting ? t('importing') : t('importAsset')}
               </Button>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2.5">
               {filteredAssets.map(({ asset, projectId, projectTitle }) => {
                 const typeLabel = t(`type.${asset.type}`);
                 const detailItems = asset.type === 'text'
                   ? [getTextPreview(asset) || t('textAsset')]
-                  : [typeLabel, formatAssetDuration(asset), formatAssetSize(asset.metadata?.size)].filter(Boolean);
+                  : [formatAssetDuration(asset), formatAssetSize(asset.metadata?.size)].filter(Boolean);
 
                 return (
                   <button
@@ -276,28 +286,27 @@ export default function AssetPicker({ isOpen, onClose, onSelect, allowAudio = fa
                     type="button"
                     disabled={readOnlyByAi}
                     onClick={() => selectAsset(asset)}
-                    className="group grid w-full grid-cols-[64px_minmax(0,1fr)_30px] items-center gap-3 rounded-[16px] border border-white/10 bg-white/[0.045] p-2.5 text-left outline-none transition hover:border-white/22 hover:bg-white/[0.075] focus-visible:border-openfmv-accent/70 focus-visible:ring-2 focus-visible:ring-openfmv-accent/20 disabled:cursor-not-allowed disabled:opacity-55"
+                    className="group flex flex-col overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#141417] text-left outline-none transition hover:border-[#00c1d4]/50 hover:bg-[#18181c] focus-visible:border-[#00c1d4]/70 focus-visible:ring-2 focus-visible:ring-[#00c1d4]/20 disabled:cursor-not-allowed disabled:opacity-55"
                   >
-                    <div className="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-[13px] border border-white/10 bg-black/[0.32] text-openfmv-sub">
+                    <div className="relative grid aspect-[16/10] w-full place-items-center overflow-hidden border-b border-white/[0.06] bg-[#101012] text-openfmv-sub">
                       <AssetPreview asset={asset} />
-                      <span className="absolute bottom-1 left-1 rounded-[7px] border border-white/10 bg-black/[0.62] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-white/86">
+                      <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-[6px] border border-white/[0.08] bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white/85 backdrop-blur-sm">
+                        <AssetTypeIcon type={asset.type} size={11} />
                         {typeLabel}
                       </span>
+                      <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-[6px] border border-white/[0.10] bg-black/65 text-openfmv-sub opacity-0 transition group-hover:border-[#00c1d4]/60 group-hover:bg-[#00c1d4] group-hover:text-[#081014] group-hover:opacity-100">
+                        <Plus size={13} strokeWidth={ICON_STROKE_WIDTH} />
+                      </span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold leading-5 text-white">{asset.name}</div>
-                      <div className="mt-1 truncate text-xs leading-4 text-openfmv-sub">{projectTitle}</div>
-                      {detailItems.length > 0 && (
-                        <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-openfmv-muted">
-                          {detailItems.map((item) => (
-                            <span key={item} className="min-w-0 truncate first:max-w-[160px]">{item}</span>
-                          ))}
-                        </div>
-                      )}
+                    <div className="min-w-0 p-2">
+                      <div className="truncate text-xs font-medium leading-4 text-white">{asset.name}</div>
+                      <div className="mt-1 flex min-w-0 items-center justify-between gap-1.5 text-[11px] leading-4 text-openfmv-muted">
+                        <span className="min-w-0 truncate">{projectTitle}</span>
+                        {detailItems.length > 0 && (
+                          <span className="shrink-0 truncate text-[10px]">{detailItems[0]}</span>
+                        )}
+                      </div>
                     </div>
-                    <span className="grid h-8 w-8 place-items-center rounded-openfmv-tool border border-white/10 bg-white/[0.05] text-openfmv-muted transition group-hover:border-openfmv-accent/60 group-hover:bg-openfmv-accent/12 group-hover:text-white">
-                      <Plus size={15} strokeWidth={ICON_STROKE_WIDTH} />
-                    </span>
                   </button>
                 );
               })}

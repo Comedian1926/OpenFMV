@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+
 import {
   AssetRecordType,
   Editor,
@@ -10,8 +13,11 @@ import {
   createShapesForAssets,
   toRichText,
 } from 'tldraw';
+
+import { AssetTypeIcon, BackNavIcon, FolderLibraryIcon } from '@/app/_components/ui/icons';
 import { listProjects } from '@/app/_core/persistence';
 import { OpenFMVAsset, OpenFMVProject } from '@/app/_types';
+import { getLocalizedPath } from '@/app/_utils/localePaths';
 import { resolveMediaSrcAsync } from '@/app/_utils/mediaSrc';
 
 interface AssetStudioClientProps {
@@ -47,10 +53,10 @@ const getVideoSize = (src: string) => {
   });
 };
 
-const getTextPreview = (asset?: OpenFMVAsset) => {
+const getTextPreview = (asset: OpenFMVAsset | undefined, fallbackLabel: string) => {
   const content = asset?.metadata?.content;
   if (typeof content === 'string' && content.trim()) return content.trim();
-  return asset?.name || 'Asset not found';
+  return asset?.name || fallbackLabel;
 };
 
 const getMimeType = (asset: OpenFMVAsset) => {
@@ -130,15 +136,24 @@ const createTextShape = (editor: Editor, text: string) => {
 };
 
 export default function AssetStudioClient({ projectId, assetId }: AssetStudioClientProps) {
+  const locale = useLocale();
+  const t = useTranslations('assets');
   const [projects, setProjects] = useState<OpenFMVProject[]>([]);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
 
   useEffect(() => {
     setProjects(listProjects());
+    setProjectsLoaded(true);
   }, []);
 
-  const { asset } = useMemo(() => findAsset(projects, projectId, assetId), [assetId, projectId, projects]);
+  const { project, asset } = useMemo(() => findAsset(projects, projectId, assetId), [assetId, projectId, projects]);
+  const resolvedProjectId = projectId || project?.id;
+  const backHref = resolvedProjectId
+    ? getLocalizedPath(locale, `/editor?id=${encodeURIComponent(resolvedProjectId)}`)
+    : getLocalizedPath(locale, '/projects');
+  const studioNotFoundLabel = t('studioNotFound');
 
   useEffect(() => {
     if (!editor) return;
@@ -152,7 +167,7 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
   }, [editor]);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || !projectsLoaded) return;
 
     let cancelled = false;
 
@@ -161,8 +176,6 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
       clearCanvas(editor);
 
       if (!asset) {
-        createTextShape(editor, 'Asset not found');
-        editor.zoomToFit();
         return;
       }
 
@@ -171,7 +184,7 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
       if ((asset.type === 'image' || asset.type === 'video') && src) {
         await createMediaShape(editor, asset, src);
       } else {
-        createTextShape(editor, getTextPreview(asset));
+        createTextShape(editor, getTextPreview(asset, studioNotFoundLabel));
       }
 
       if (cancelled) return;
@@ -183,25 +196,80 @@ export default function AssetStudioClient({ projectId, assetId }: AssetStudioCli
     return () => {
       cancelled = true;
     };
-  }, [asset, editor]);
+  }, [asset, editor, projectsLoaded, studioNotFoundLabel]);
 
   return (
-    <main className="openfmv-infinite-canvas asset-studio-canvas relative h-full w-full overflow-hidden bg-openfmv-canvas">
-      <div className="relative z-0 h-full w-full">
-        <Tldraw
-          hideUi
-          colorScheme="dark"
-          persistenceKey={`asset-studio-${assetId || 'empty'}`}
-          onMount={(mountedEditor) => {
-            setEditor(mountedEditor);
-          }}
-        />
-      </div>
-      {hasSelection && (
-        <div className="pointer-events-none absolute bottom-7 left-1/2 z-20 -translate-x-1/2 rounded-[18px] border border-white/14 bg-white/[0.08] px-5 py-3 text-sm font-semibold text-white/85 shadow-[0_18px_60px_rgba(0,0,0,0.38)] backdrop-blur-2xl">
-          More tools are in development
+    <main className="flex h-full w-full flex-col overflow-hidden bg-[#121214] text-openfmv-text">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#171719] px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link
+            href={backHref}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] border border-white/[0.08] bg-[#1c1c20] px-2.5 text-xs font-medium text-openfmv-sub transition hover:border-white/[0.16] hover:bg-[#222227] hover:text-white"
+          >
+            <BackNavIcon size={13} />
+            <span>{t('backToWorkspace')}</span>
+          </Link>
+
+          <div className="h-4 w-px shrink-0 bg-white/[0.08]" />
+
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] border border-white/[0.08] bg-[#222227] text-[#00c1d4]">
+            {asset ? <AssetTypeIcon type={asset.type} size={14} /> : <FolderLibraryIcon size={14} />}
+          </div>
+
+          <span className="min-w-0 truncate text-xs font-semibold text-white">
+            {asset ? asset.name : studioNotFoundLabel}
+          </span>
+
+          {project && (
+            <span className="hidden shrink-0 rounded-[6px] border border-white/[0.07] bg-[#222227] px-2 py-0.5 text-[11px] font-medium text-openfmv-sub sm:inline-flex">
+              {project.title}
+            </span>
+          )}
         </div>
-      )}
+
+        {asset && (
+          <span className="shrink-0 rounded-[6px] border border-white/[0.07] bg-[#1c1c20] px-2 py-0.5 text-[11px] font-medium text-openfmv-muted">
+            {t(`type.${asset.type}`)}
+          </span>
+        )}
+      </header>
+
+      <div className="openfmv-infinite-canvas asset-studio-canvas relative min-h-0 flex-1 overflow-hidden bg-[#0e0e10]">
+        <div className="relative z-0 h-full w-full">
+          <Tldraw
+            hideUi
+            colorScheme="dark"
+            persistenceKey={`asset-studio-${assetId || 'empty'}`}
+            onMount={(mountedEditor) => {
+              setEditor(mountedEditor);
+            }}
+          />
+        </div>
+
+        {projectsLoaded && !asset && (
+          <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center p-6">
+            <div className="pointer-events-auto w-full max-w-[360px] rounded-[12px] border border-white/[0.06] bg-[#1c1c20] p-6 text-center shadow-[0_24px_80px_rgba(0,0,0,0.52)]">
+              <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-[10px] border border-white/[0.08] bg-[#171719] text-openfmv-muted">
+                <FolderLibraryIcon size={18} />
+              </div>
+              <div className="text-sm font-semibold text-white">{studioNotFoundLabel}</div>
+              <Link
+                href={backHref}
+                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/[0.09] bg-[#171719] px-3.5 text-xs font-medium text-openfmv-sub transition hover:border-[#00c1d4]/50 hover:text-white"
+              >
+                <BackNavIcon size={13} />
+                <span>{t('backToWorkspace')}</span>
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {hasSelection && asset && (
+          <div className="pointer-events-none absolute bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-[10px] border border-white/[0.08] bg-[#1c1c20]/95 px-4 py-2 text-xs font-medium text-openfmv-sub shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+            {t('studioMoreTools')}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

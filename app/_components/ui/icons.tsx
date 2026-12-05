@@ -1,19 +1,28 @@
 import React from 'react';
 
 import {
+  ArrowLeft,
   CheckCircle2,
   Clapperboard,
+  Copy,
+  Download,
+  Edit3,
   FileText,
   Film,
+  FolderOpen,
   GitBranch,
   Image as ImageIcon,
   Layers,
+  Layout,
   MousePointerClick,
   Music2,
   Play,
+  Search,
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
+  Upload,
   type LucideIcon,
   type LucideProps,
 } from 'lucide-react';
@@ -74,3 +83,12 @@ export const AudioAssetIcon = createUnifiedIcon(Music2, 'AudioAssetIcon');
 export const TextAssetIcon = createUnifiedIcon(FileText, 'TextAssetIcon');
 export const StartNodeIcon = createUnifiedIcon(Play, 'StartNodeIcon');
 export const EndNodeIcon = createUnifiedIcon(CheckCircle2, 'EndNodeIcon');
+export const BackNavIcon = createUnifiedIcon(ArrowLeft, 'BackNavIcon');
+export const WorkspaceNavIcon = createUnifiedIcon(Layout, 'WorkspaceNavIcon');
+export const FolderLibraryIcon = createUnifiedIcon(FolderOpen, 'FolderLibraryIcon');
+export const SearchFieldIcon = createUnifiedIcon(Search, 'SearchFieldIcon');
+export const EditActionIcon = createUnifiedIcon(Edit3, 'EditActionIcon');
+export const DeleteActionIcon = createUnifiedIcon(Trash2, 'DeleteActionIcon');
+export const DuplicateActionIcon = createUnifiedIcon(Copy, 'DuplicateActionIcon');
+export const ImportActionIcon = createUnifiedIcon(Upload, 'ImportActionIcon');
+export const ExportActionIcon = createUnifiedIcon(Download, 'ExportActionIcon');

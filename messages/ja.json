@@ -555,6 +555,9 @@
     "selectProjectBeforeImport": "素材を読み込む前にプロジェクトを選択または作成してください。",
     "audioCannotBind": "音声素材は保存されましたが、このノードには直接紐付けられません。",
     "quotaExceeded": "読み込みに失敗しました: ブラウザの保存容量が不足しています。",
+    "studioNotFound": "素材が見つかりません",
+    "studioMoreTools": "さらに多くのツールを開発中です",
+    "backToWorkspace": "ワークスペースに戻る",
     "filter": {
       "all": "すべて",
       "image": "画像",

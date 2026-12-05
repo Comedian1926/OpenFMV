@@ -9,19 +9,25 @@ import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { CustomHandle } from './CustomHandle';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
-import { nodeHeaderIconClassName, nodeTitleClassName, nodeTypeBadgeClassName } from './nodeStyles';
+import {
+  getNodeCardClassName,
+  nodeHeaderClassName,
+  nodeHeaderIconClassName,
+  nodeTitleClassName,
+  nodeTypeBadgeClassName,
+} from './nodeStyles';
 
-const EndNode = ({ id, data }: NodeProps<AppNode>) => {
+const EndNode = ({ id, data, selected }: NodeProps<AppNode>) => {
   const t = useTranslations('editor');
   const label = data.type === 'end' ? data.label || t('endNode') : t('endNode');
   const durationLabel = getEditorNodeDurationLabel(data);
 
   return (
     <div className="group relative">
-      <div className="w-[320px] rounded-lg border border-white/12 bg-[#1f1f1f] shadow-[0_18px_50px_rgba(0,0,0,0.34)] transition group-hover:border-white/28">
-        <div className="flex h-11 items-center gap-2 border-b border-white/10 bg-white/[0.045] px-3">
-          <div className={nodeHeaderIconClassName}>
-            <CheckCircle2 size={15} strokeWidth={ICON_STROKE_WIDTH} />
+      <div className={getNodeCardClassName(selected)}>
+        <div className={nodeHeaderClassName}>
+          <div className={`${nodeHeaderIconClassName} bg-emerald-500/12 text-emerald-400`}>
+            <CheckCircle2 size={14} strokeWidth={ICON_STROKE_WIDTH} />
           </div>
           <div className={`${nodeTitleClassName} truncate`}>{label}</div>
           <OpenNodeTimelineButton nodeId={id} />
@@ -30,8 +36,8 @@ const EndNode = ({ id, data }: NodeProps<AppNode>) => {
         </div>
         <EditorNodeCardBody nodeId={id} data={data} />
       </div>
-      <div className="absolute left-[-10px] top-6 -translate-x-1/2">
-        <CustomHandle type="target" position={Position.Left} isConnectable className="!border-white/30 !bg-[#1f1f1f]" />
+      <div className="absolute left-[-10px] top-5 -translate-x-1/2">
+        <CustomHandle type="target" position={Position.Left} isConnectable className="!border-white/30 !bg-[#1c1c20]" />
       </div>
     </div>
   );

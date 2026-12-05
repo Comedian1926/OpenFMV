@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/app/_components/ui/dialog';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import { Input } from '@/app/_components/ui/input';
 import { Label } from '@/app/_components/ui/label';
 
@@ -57,16 +58,20 @@ export function RenameAssetModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="border-white/15 bg-openfmv-node text-openfmv-text">
+      <DialogContent className="max-w-[420px] rounded-[14px] border border-white/[0.10] bg-[#1c1c20] text-openfmv-text shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Edit3 className="h-5 w-5 text-openfmv-accent" />
-            {t('renameTitle')}
+          <DialogTitle className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[#00c1d4]/12 text-[#00c1d4]">
+              <Edit3 className="h-4 w-4" strokeWidth={ICON_STROKE_WIDTH} />
+            </span>
+            <span>{t('renameTitle')}</span>
           </DialogTitle>
-          <DialogDescription>{t('renameDescription')}</DialogDescription>
+          <DialogDescription className="pt-1 text-xs leading-relaxed text-openfmv-muted">
+            {t('renameDescription')}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <Label htmlFor="asset-name" className="text-openfmv-sub">
+          <Label htmlFor="asset-name" className="text-xs font-medium text-openfmv-sub">
             {t('assetName')}
           </Label>
           <Input
@@ -75,15 +80,28 @@ export function RenameAssetModal({
             onChange={(event) => setName(event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('namePlaceholder')}
+            className="h-9 rounded-[8px] border-white/[0.09] bg-[#141417] text-sm text-white placeholder:text-openfmv-muted"
             autoFocus
           />
         </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+        <DialogFooter className="gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="h-8 rounded-[8px] border-white/[0.09] bg-[#171719] px-3.5 text-xs font-medium text-openfmv-sub hover:bg-white/[0.06] hover:text-white"
+          >
             {t('cancel')}
           </Button>
-          <Button onClick={handleConfirm} disabled={isSubmitting || !name.trim()}>
-            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          <Button
+            size="sm"
+            onClick={handleConfirm}
+            disabled={isSubmitting || !name.trim()}
+            className="h-8 rounded-[8px] bg-[#00c1d4] px-3.5 text-xs font-medium text-[#081014] hover:bg-[#1ad1e3]"
+          >
+            {isSubmitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={ICON_STROKE_WIDTH} /> : null}
             {isSubmitting ? t('saving') : t('save')}
           </Button>
         </DialogFooter>
