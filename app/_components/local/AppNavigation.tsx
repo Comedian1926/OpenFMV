@@ -28,7 +28,7 @@ export default function AppNavigation({
 
   return (
     <header
-      className={`relative z-[100] flex shrink-0 items-center justify-between border-b border-white/[0.05] bg-[#171719] [-webkit-app-region:drag] ${
+      className={`relative z-[100] flex shrink-0 items-center justify-between border-b border-white/[0.05] bg-[#191918] [-webkit-app-region:drag] ${
         compact ? 'h-10 px-3' : 'h-11 px-4'
       }`}
     >
@@ -57,7 +57,7 @@ export default function AppNavigation({
           }`}
           title={t('askAi')}
         >
-          <Sparkles size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#e86f42]" />
+          <Sparkles size={14} strokeWidth={ICON_STROKE_WIDTH} className="text-[#d97757]" />
           <span>{t('askAi')}</span>
         </button>
 

@@ -43,13 +43,13 @@ export function EmptyCanvasPrompt({ onAddNode, readOnly = false }: EmptyCanvasPr
   return (
     <div className="pointer-events-none absolute inset-0 z-40 grid place-items-center p-6">
       <div className="pointer-events-auto w-full max-w-[380px] rounded-[12px] border border-white/[0.09] bg-[#18181b]/95 p-6 text-center shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl">
-        <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#e86f42]/30 bg-[#e86f42]/12 text-[#e86f42]">
+        <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#d97757]/30 bg-[#d97757]/12 text-[#d97757]">
           <Plus size={20} strokeWidth={ICON_STROKE_WIDTH} />
         </div>
         <h2 className="text-base font-semibold text-openfmv-text">{t('emptyCanvasTitle')}</h2>
         <p className="mx-auto mt-1.5 max-w-[280px] text-xs leading-5 text-openfmv-sub">{t('emptyCanvasDescription')}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button type="button" disabled={readOnly} onClick={() => onAddNode('start')} size="sm" className="h-8 rounded-[7px] bg-[#e86f42] px-4 text-xs font-semibold text-white hover:bg-[#f08259]">
+          <Button type="button" disabled={readOnly} onClick={() => onAddNode('start')} size="sm" className="h-8 rounded-[7px] bg-[#c96442] px-4 text-xs font-semibold text-[#faf9f5] hover:bg-[#d97757]">
             <Plus size={14} strokeWidth={ICON_STROKE_WIDTH} />
             {t('addStartNode')}
           </Button>
@@ -67,7 +67,7 @@ export function FileDropOverlay() {
   const t = useTranslations('editor');
 
   return (
-    <div className="pointer-events-none absolute inset-5 z-50 grid place-items-center rounded-[14px] border border-dashed border-[#e86f42]/55 bg-[#e86f42]/[0.06] backdrop-blur-sm">
+    <div className="pointer-events-none absolute inset-5 z-50 grid place-items-center rounded-[14px] border border-dashed border-[#d97757]/55 bg-[#d97757]/[0.06] backdrop-blur-sm">
       <div className="rounded-[10px] border border-white/[0.09] bg-[#18181b]/95 px-6 py-4 text-center shadow-[0_12px_32px_rgba(0,0,0,0.42)]">
         <div className="text-sm font-semibold text-white">{t('dropFilesTitle')}</div>
         <div className="mt-1.5 text-xs text-openfmv-muted">{t('dropFilesDescription')}</div>

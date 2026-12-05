@@ -193,11 +193,11 @@ export default function AppWindowFrame({ children }: { children: React.ReactNode
   const renderChatDrawer = (isAssetStudio: boolean) => {
     if (!showChat) return null;
     const dockedClassName = isAssetStudio
-      ? 'absolute right-0 top-[2.75rem] z-[130] h-[calc(100dvh-2.75rem)] w-[430px] max-w-[calc(100vw-1rem)] overflow-hidden border-l border-white/[0.08] bg-[#121214] shadow-none'
-      : 'absolute right-0 top-0 z-[130] h-full w-[430px] max-w-[calc(100vw-1rem)] overflow-hidden border-l border-white/[0.08] bg-[#121214] shadow-none';
+      ? 'absolute right-0 top-[2.75rem] z-[130] h-[calc(100dvh-2.75rem)] w-[430px] max-w-[calc(100vw-1rem)] overflow-hidden border-l border-white/[0.08] bg-[#141413] shadow-none'
+      : 'absolute right-0 top-0 z-[130] h-full w-[430px] max-w-[calc(100vw-1rem)] overflow-hidden border-l border-white/[0.08] bg-[#141413] shadow-none';
     const floatingClassName = isAssetStudio
-      ? 'absolute z-[130] h-[760px] max-h-[calc(100dvh-3.75rem)] w-[420px] max-w-[calc(100vw-1rem)] overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#121214] shadow-[0_24px_80px_rgba(0,0,0,0.42)]'
-      : 'absolute z-[130] h-[760px] max-h-[calc(100%-1rem)] w-[420px] max-w-[calc(100vw-1rem)] overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#121214] shadow-[0_24px_80px_rgba(0,0,0,0.42)]';
+      ? 'absolute z-[130] h-[760px] max-h-[calc(100dvh-3.75rem)] w-[420px] max-w-[calc(100vw-1rem)] overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#141413] shadow-[0_24px_80px_rgba(0,0,0,0.42)]'
+      : 'absolute z-[130] h-[760px] max-h-[calc(100%-1rem)] w-[420px] max-w-[calc(100vw-1rem)] overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#141413] shadow-[0_24px_80px_rgba(0,0,0,0.42)]';
 
     return (
       <aside
@@ -227,7 +227,7 @@ export default function AppWindowFrame({ children }: { children: React.ReactNode
 
   if (pathWithoutLocale.startsWith('/asset-studio')) {
     return (
-      <div className="relative h-[100dvh] overflow-hidden bg-[#121214] text-openfmv-text">
+      <div className="relative h-[100dvh] overflow-hidden bg-[#141413] text-openfmv-text">
         <AppNavigation chatOpen={showChat} onOpenSettings={() => setShowSettings(true)} onToggleChat={toggleChat} />
         <div className="h-[calc(100dvh-2.75rem)] overflow-hidden">{children}</div>
         {showSettings && <AppSettingsModal onClose={() => setShowSettings(false)} />}
@@ -237,7 +237,7 @@ export default function AppWindowFrame({ children }: { children: React.ReactNode
   }
 
   return (
-    <div className="h-[100dvh] overflow-hidden bg-[#121214] text-openfmv-text">
+    <div className="h-[100dvh] overflow-hidden bg-[#141413] text-openfmv-text">
       <AppNavigation chatOpen={showChat} onOpenSettings={() => setShowSettings(true)} onToggleChat={toggleChat} />
       <div className="relative h-[calc(100dvh-2.75rem)] overflow-hidden">
         {children}

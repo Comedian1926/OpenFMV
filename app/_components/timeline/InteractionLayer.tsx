@@ -325,7 +325,7 @@ export const InteractionLayer: React.FC<InteractionLayerProps> = ({
         <div
           key={`${line.orientation}-${line.position}-${index}`}
           data-node-overlay-snap-line={line.orientation}
-          className="pointer-events-none absolute z-30 bg-[#e86f42]/90 shadow-[0_0_12px_rgba(232,111,66,0.45)]"
+          className="pointer-events-none absolute z-30 bg-[#d97757]/90 shadow-[0_0_12px_rgba(217,119,87,0.45)]"
           style={
             line.orientation === 'vertical'
               ? { left: `${line.position * 100}%`, top: 0, bottom: 0, width: 1 }
@@ -374,7 +374,7 @@ export const InteractionLayer: React.FC<InteractionLayerProps> = ({
                   onSelectClip?.(clip.id, event.shiftKey);
                 }
               }}
-              className={`pointer-events-auto absolute ${isSelected ? 'ring-2 ring-[#e86f42] ring-offset-1 ring-offset-black/60' : ''}`}
+              className={`pointer-events-auto absolute ${isSelected ? 'ring-2 ring-[#d97757] ring-offset-1 ring-offset-black/60' : ''}`}
               style={positionedStyle}
             >
               <div
@@ -407,7 +407,7 @@ export const InteractionLayer: React.FC<InteractionLayerProps> = ({
                   key={handle}
                   data-resize-handle={handle}
                   onPointerDown={(event) => startEditPointerDrag(event, clip, 'resize', handle)}
-                  className={`absolute z-30 h-2.5 w-2.5 rounded-full border border-white bg-[#e86f42] shadow-[0_0_0_2px_rgba(0,0,0,0.45)] ${className}`}
+                  className={`absolute z-30 h-2.5 w-2.5 rounded-full border border-white bg-[#d97757] shadow-[0_0_0_2px_rgba(0,0,0,0.45)] ${className}`}
                 />
               ))}
             </div>

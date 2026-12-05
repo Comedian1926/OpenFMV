@@ -365,7 +365,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     type="button"
                     data-testid="paseo-settings-save"
                     onClick={() => handleSavePaseoSettings()}
-                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#e86f42]/35 bg-[#e86f42]/14 px-3.5 text-sm font-semibold text-[#f39c7a] transition hover:bg-[#e86f42]/22"
+                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#d97757]/35 bg-[#d97757]/14 px-3.5 text-sm font-semibold text-[#eb9f85] transition hover:bg-[#d97757]/22"
                   >
                     <Save size={15} strokeWidth={ICON_STROKE_WIDTH} />
                     {t('save')}
@@ -382,7 +382,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     value={paseoSettings.paseoUrl}
                     onChange={(event) => setPaseoSettings((current) => ({ ...current, paseoUrl: event.target.value }))}
                     placeholder={t('paseoDaemonUrlPlaceholder')}
-                    className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#e86f42]/50"
+                    className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                   />
                 </label>
 
@@ -398,7 +398,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                           setPaseoSettings((current) => ({ ...current, provider: next }));
                         }
                       }}
-                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none focus:border-[#e86f42]/50"
+                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none focus:border-[#d97757]/50"
                     >
                       <option value="auto">{t('paseoProviderAuto')}</option>
                       <option value="claude/claude-sonnet-4-5">claude/claude-sonnet-4-5</option>
@@ -419,7 +419,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                       value={paseoSettings.provider}
                       onChange={(event) => setPaseoSettings((current) => ({ ...current, provider: event.target.value }))}
                       placeholder={t('paseoProviderPlaceholder')}
-                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#e86f42]/50"
+                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                     />
                   </label>
                 </div>
@@ -427,7 +427,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
 
               <section className="mt-4 rounded-[10px] border border-white/[0.08] bg-[#141416] p-4">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#e86f42]">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#d97757]">
                     <Terminal size={16} strokeWidth={ICON_STROKE_WIDTH} />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -456,7 +456,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                         onClick={() => changeLocale(localeOption)}
                         className={`flex min-h-[58px] items-center justify-between gap-4 rounded-[10px] border px-4 text-left transition ${
                           isCurrentLocale
-                            ? 'border-[#e86f42]/45 bg-[#e86f42]/10 text-white'
+                            ? 'border-[#d97757]/45 bg-[#d97757]/10 text-white'
                             : 'border-white/[0.08] bg-[#18181b] text-openfmv-sub hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white'
                         }`}
                       >
@@ -464,7 +464,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                           <span className="block text-sm font-semibold">{localeT(localeOption)}</span>
                           <span className="mt-1 block text-xs text-openfmv-muted">{localeOption}</span>
                         </span>
-                        {isCurrentLocale ? <CheckCircle2 size={16} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-[#e86f42]" /> : null}
+                        {isCurrentLocale ? <CheckCircle2 size={16} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-[#d97757]" /> : null}
                       </button>
                     );
                   })}
@@ -483,7 +483,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                   type="button"
                   onClick={() => void handleSaveConfig()}
                   disabled={savingState === 'saving'}
-                  className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#e86f42]/35 bg-[#e86f42]/14 px-3.5 text-sm font-semibold text-[#f39c7a] transition hover:bg-[#e86f42]/22 disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#d97757]/35 bg-[#d97757]/14 px-3.5 text-sm font-semibold text-[#eb9f85] transition hover:bg-[#d97757]/22 disabled:opacity-50"
                 >
                   {savingState === 'saving' ? (
                     <Loader2 size={15} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" />
@@ -581,7 +581,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 value={provider.apiKey}
                                 onChange={(event) => updateProviderField(definition.id, 'apiKey', event.target.value)}
                                 placeholder={t('apiKeyPlaceholder')}
-                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#e86f42]/50"
+                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                               />
                             </label>
                             <label className="block">
@@ -591,7 +591,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 value={provider.model}
                                 onChange={(event) => updateProviderField(definition.id, 'model', event.target.value)}
                                 placeholder={definition.defaultModel}
-                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#e86f42]/50"
+                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                               />
                             </label>
                           </div>
@@ -603,7 +603,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                               value={provider.baseUrl}
                               onChange={(event) => updateProviderField(definition.id, 'baseUrl', event.target.value)}
                               placeholder={definition.defaultBaseUrl || t('baseUrlPlaceholder')}
-                              className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#e86f42]/50"
+                              className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#d97757]/50"
                             />
                           </label>
 
@@ -631,7 +631,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 type="button"
                                 onClick={() => void handleSaveConfig()}
                                 disabled={savingState === 'saving'}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#e86f42]/35 bg-[#e86f42]/14 px-3 text-xs font-semibold text-[#f39c7a] transition hover:bg-[#e86f42]/22 disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#d97757]/35 bg-[#d97757]/14 px-3 text-xs font-semibold text-[#eb9f85] transition hover:bg-[#d97757]/22 disabled:opacity-50"
                               >
                                 <Save size={13} strokeWidth={ICON_STROKE_WIDTH} />
                                 {t('save')}

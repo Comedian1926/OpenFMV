@@ -167,7 +167,7 @@ const getClipTone = (clip: TimelineClip, selected: boolean) => {
   if (clip.type === 'video') return `${base} ${ring} ${disabled} ${muted} ${linked} border-slate-400/35 bg-[#202938] text-slate-100`;
   if (clip.type === 'image') return `${base} ${ring} ${disabled} ${muted} ${linked} border-indigo-400/35 bg-[#1f2847] text-indigo-50`;
   if (clip.type === 'audio') return `${base} ${ring} ${disabled} ${muted} ${linked} border-emerald-400/35 bg-[#133930] text-emerald-50`;
-  if (clip.type === 'button' && isQteButtonClip(clip)) return `${base} ${ring} ${disabled} ${muted} ${linked} border-[#e86f42]/55 bg-[#3b2018] text-[#fce0d4]`;
+  if (clip.type === 'button' && isQteButtonClip(clip)) return `${base} ${ring} ${disabled} ${muted} ${linked} border-[#d97757]/55 bg-[#33221c] text-[#f7d8cc]`;
   if (clip.type === 'button') return `${base} ${ring} ${disabled} ${muted} ${linked} border-sky-400/45 bg-[#17314a] text-sky-50`;
   return `${base} ${ring} ${disabled} ${muted} ${linked} border-white/20 bg-white/12 text-white`;
 };
@@ -644,7 +644,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
                 });
               }}
               style={{ left: bookmark.time * pixelsPerSecond }}
-              className="absolute top-1 z-30 -ml-2 grid h-7 w-4 cursor-pointer place-items-center text-[#e86f42] transition hover:text-[#f9d0bf]"
+              className="absolute top-1 z-30 -ml-2 grid h-7 w-4 cursor-pointer place-items-center text-[#d97757] transition hover:text-[#f3c5b4]"
             >
               <Bookmark size={13} strokeWidth={ICON_STROKE} fill="currentColor" />
             </button>
@@ -690,7 +690,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
                   }}
                   style={{ height: trackHeight }}
                   className={`relative border border-white/[0.06] bg-white/[0.02] transition ${
-                    isDragTarget ? 'border-[#e86f42]/45 bg-[#e86f42]/[0.08]' : ''
+                    isDragTarget ? 'border-[#d97757]/45 bg-[#d97757]/[0.08]' : ''
                   } ${track.hidden ? 'opacity-45' : ''} ${track.locked ? 'bg-white/[0.04]' : ''}`}
                 >
                   {track.type === 'media' && track.clips.length === 0 && onRequestMediaClip && (
@@ -702,7 +702,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
                         onRequestMediaClip(track.id);
                       }}
                       style={{ top: Math.max(2, (trackHeight - 28) / 2) }}
-                      className="absolute left-3 inline-flex h-7 items-center gap-1.5 rounded-openfmv-tool border border-dashed border-white/15 px-2 text-xs text-openfmv-muted transition hover:border-[#e86f42]/40 hover:text-white disabled:pointer-events-none disabled:opacity-40"
+                      className="absolute left-3 inline-flex h-7 items-center gap-1.5 rounded-openfmv-tool border border-dashed border-white/15 px-2 text-xs text-openfmv-muted transition hover:border-[#d97757]/40 hover:text-white disabled:pointer-events-none disabled:opacity-40"
                     >
                       <Plus size={13} strokeWidth={ICON_STROKE} />
                       {t('timeline.addMedia')}
@@ -789,7 +789,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
                                 usePlayback.getState().seek(clip.startTime + keyframe.time);
                               }}
                               style={{ left: `${Math.max(3, Math.min(97, kfLeft))}%` }}
-                              className="absolute bottom-1 z-20 -ml-1.5 h-2.5 w-2.5 rotate-45 rounded-[2px] border border-[#fce0d4] bg-[#e86f42] shadow-[0_1px_5px_rgba(0,0,0,0.45)] transition hover:scale-125"
+                              className="absolute bottom-1 z-20 -ml-1.5 h-2.5 w-2.5 rotate-45 rounded-[2px] border border-[#f7d8cc] bg-[#d97757] shadow-[0_1px_5px_rgba(0,0,0,0.45)] transition hover:scale-125"
                             />
                           );
                         })}
@@ -823,7 +823,7 @@ export const TrackArea: React.FC<TrackAreaProps> = ({
           {dragPreview?.snapTime !== null && dragPreview?.snapTime !== undefined && (
             <div
               data-testid="timeline-snap-guide"
-              className="pointer-events-none absolute bottom-0 top-0 z-30 w-px bg-[#e86f42]"
+              className="pointer-events-none absolute bottom-0 top-0 z-30 w-px bg-[#d97757]"
               style={{ left: dragPreview.snapTime * pixelsPerSecond }}
             />
           )}

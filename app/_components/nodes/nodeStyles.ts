@@ -1,7 +1,7 @@
 export const getNodeCardClassName = (selected?: boolean) =>
   `w-[320px] rounded-[12px] border bg-[#1c1c20]/96 shadow-[0_16px_42px_rgba(0,0,0,0.42)] transition ${
     selected
-      ? 'border-[#e86f42]/70 ring-1 ring-[#e86f42]/25'
+      ? 'border-[#d97757]/70 ring-1 ring-[#d97757]/25'
       : 'border-white/[0.09] group-hover:border-white/[0.18]'
   }`;
 

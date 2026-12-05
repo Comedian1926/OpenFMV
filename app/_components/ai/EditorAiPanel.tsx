@@ -145,7 +145,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
         : t('statusIdle');
 
   const statusTone = sessionState === 'running'
-    ? 'border-[#e86f42]/28 bg-[#e86f42]/10 text-[#f9d0bf]'
+    ? 'border-[#d97757]/28 bg-[#d97757]/10 text-[#f3c5b4]'
     : sessionState === 'ready'
       ? 'border-emerald-300/25 bg-emerald-400/10 text-emerald-200/90'
       : sessionState === 'error'
@@ -153,7 +153,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
         : 'border-white/[0.08] bg-white/[0.045] text-white/[0.58]';
 
   const statusDotTone = sessionState === 'running'
-    ? 'bg-[#e86f42]'
+    ? 'bg-[#d97757]'
     : sessionState === 'ready'
       ? 'bg-emerald-300'
       : sessionState === 'error'
@@ -232,9 +232,9 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
         <div
           role="status"
           data-testid="ai-panel-readonly-banner"
-          className="flex items-center gap-2 border-b border-[#e86f42]/28 bg-[#e86f42]/10 px-4 py-2 text-xs font-medium text-[#f9d0bf]"
+          className="flex items-center gap-2 border-b border-[#d97757]/28 bg-[#d97757]/10 px-4 py-2 text-xs font-medium text-[#f3c5b4]"
         >
-          <Lock size={13} strokeWidth={1.75} className="shrink-0 text-[#e86f42]" />
+          <Lock size={13} strokeWidth={1.75} className="shrink-0 text-[#d97757]" />
           <span>{t('readOnlyBanner')}</span>
         </div>
       )}
@@ -317,12 +317,12 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
                       isToolFailed
                         ? 'border-rose-400/25 bg-rose-500/10 text-rose-200'
                         : isToolRunning
-                          ? 'border-[#e86f42]/28 bg-[#e86f42]/10 text-[#f9d0bf]'
+                          ? 'border-[#d97757]/28 bg-[#d97757]/10 text-[#f3c5b4]'
                           : 'border-white/[0.08] bg-white/[0.035] text-white/[0.72]'
                     }`}
                   >
                     {isToolRunning ? (
-                      <Loader2 size={13} strokeWidth={1.75} className="shrink-0 animate-spin text-[#e86f42]" />
+                      <Loader2 size={13} strokeWidth={1.75} className="shrink-0 animate-spin text-[#d97757]" />
                     ) : isToolFailed ? (
                       <AlertCircle size={13} strokeWidth={1.75} className="shrink-0 text-rose-300" />
                     ) : (
@@ -363,7 +363,7 @@ const EditorAiPanelView: React.FC<EditorAiPanelViewProps> = ({
             {isRunning && (
               <div className="flex justify-start">
                 <div className="inline-flex items-center gap-2 rounded-[10px] bg-transparent px-1 py-1.5 text-sm text-openfmv-sub">
-                  <Loader2 size={15} strokeWidth={1.75} className="animate-spin text-[#e86f42]" />
+                  <Loader2 size={15} strokeWidth={1.75} className="animate-spin text-[#d97757]" />
                   <span>{chatT('aiReplying')}</span>
                 </div>
               </div>

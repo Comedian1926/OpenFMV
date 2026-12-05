@@ -437,21 +437,21 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     .media-item { display: block; width: 100%; height: 100%; background: #000; }
     .media-contain { object-fit: contain; }
     .media-cover { object-fit: cover; }
-    .empty-stage { position: absolute; inset: 0; background: radial-gradient(circle at 50% 24%, rgba(232,111,66,.12), transparent 36%), radial-gradient(circle at 78% 12%, rgba(255,255,255,.06), transparent 30%), linear-gradient(135deg,#141418,#0a0a0c 62%,#0f1014); }
+    .empty-stage { position: absolute; inset: 0; background: radial-gradient(circle at 50% 24%, rgba(255,255,255,.04), transparent 38%), linear-gradient(180deg,#161615,#111110); }
     .audio-layer { display: none; }
     .shade { pointer-events: none; position: absolute; inset: 0; z-index: 10; background: linear-gradient(to bottom, rgba(0,0,0,.62), rgba(0,0,0,.18), rgba(0,0,0,.88)); }
-    .bottom-glow { pointer-events: none; position: absolute; inset: auto 0 0; z-index: 10; height: 50%; background: radial-gradient(circle at 50% 100%, rgba(232,111,66,.10), transparent 45%); }
+    .bottom-glow { pointer-events: none; position: absolute; inset: auto 0 0; z-index: 10; height: 50%; background: linear-gradient(180deg, transparent, rgba(0,0,0,.42)); }
     .content { position: relative; z-index: 2; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; padding: 32px 20px; }
     .content-inner { width: 100%; max-width: 1024px; margin: 0 auto; }
     .scene-copy { max-width: 768px; margin-bottom: 32px; }
-    .node-type { margin-bottom: 12px; color: #e86f42; font-size: 12px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; }
+    .node-type { margin-bottom: 12px; color: #d97757; font-size: 12px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; }
     h1 { margin: 0; font-size: clamp(40px, 6vw, 72px); line-height: 1; font-weight: 650; letter-spacing: -.02em; text-shadow: 0 18px 48px rgba(0,0,0,.6); }
     p { margin: 20px 0 0; color: rgba(255,255,255,.86); font-size: clamp(16px, 2vw, 20px); line-height: 1.8; white-space: pre-wrap; text-shadow: 0 12px 34px rgba(0,0,0,.65); }
     .actions { display: grid; gap: 12px; }
     .actions-single { grid-template-columns: minmax(0, 1fr); }
     .actions-start { justify-items: start; }
     .action-button { display: flex; min-height: 64px; width: 100%; max-width: 576px; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.15); border-radius: 22px; background: rgba(255,255,255,.1); color: white; padding: 16px 20px; font-size: 18px; text-align: left; box-shadow: 0 18px 60px rgba(0,0,0,.22); backdrop-filter: blur(24px); cursor: pointer; transition: transform .16s ease, border-color .16s ease, background .16s ease; }
-    .action-button:hover { transform: translateY(-2px); border-color: rgba(232,111,66,.7); background: rgba(255,255,255,.16); }
+    .action-button:hover { transform: translateY(-2px); border-color: rgba(217,119,87,.72); background: rgba(255,255,255,.16); }
     .action-label { min-width: 0; overflow-wrap: anywhere; }
     .action-arrow { flex: none; opacity: .62; transition: transform .16s ease, opacity .16s ease; }
     .action-button:hover .action-arrow { transform: translateX(4px); opacity: 1; }
@@ -664,9 +664,9 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       return {
         preset,
         shape: 'rounded',
-        fillColor: isQte ? '#d96236' : '#c4562e',
+        fillColor: isQte ? '#c96442' : '#b85a3a',
         textColor: '#ffffff',
-        borderColor: isQte ? '#f9c6b0' : '#f4ae92',
+        borderColor: isQte ? '#f0b8a4' : '#e6a48d',
         fillOpacity: presetDefaults.fillOpacity,
         borderOpacity: presetDefaults.borderOpacity,
         borderWidth: presetDefaults.borderWidth,

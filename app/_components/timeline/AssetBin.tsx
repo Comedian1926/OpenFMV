@@ -329,7 +329,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
                 aria-pressed={active}
                 className={`grid h-openfmv-editor w-openfmv-editor place-items-center rounded-openfmv-tool border transition ${
                   active
-                    ? 'border-[#e86f42]/45 bg-[#e86f42]/14 text-[#f39c7a]'
+                    ? 'border-[#d97757]/45 bg-[#d97757]/14 text-[#eb9f85]'
                     : 'border-transparent text-openfmv-muted hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
@@ -384,7 +384,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
 
         {isMediaLibraryTab && (
           <div
-            className={`flex min-h-0 flex-col overflow-hidden transition ${isDropActive ? 'bg-[#e86f42]/10' : ''}`}
+            className={`flex min-h-0 flex-col overflow-hidden transition ${isDropActive ? 'bg-[#d97757]/10' : ''}`}
             onDragEnter={(event) => {
               event.preventDefault();
               if (!readOnly) setIsDropActive(true);
@@ -432,7 +432,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
                   placeholder={assetsT('searchAssets')}
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/[0.08] bg-[#141416] pl-8 pr-2.5 text-xs text-white placeholder:text-openfmv-muted outline-none transition focus:border-[#e86f42]/45"
+                  className="h-openfmv-tool w-full rounded-openfmv-tool border border-white/[0.08] bg-[#141416] pl-8 pr-2.5 text-xs text-white placeholder:text-openfmv-muted outline-none transition focus:border-[#d97757]/45"
                 />
               </div>
             </div>
@@ -449,7 +449,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
                   type="button"
                   onClick={() => void handleImportClick()}
                   disabled={readOnly || isImporting}
-                  className="grid h-40 w-full place-items-center rounded-openfmv-tool border border-dashed border-white/14 bg-white/[0.035] text-center transition hover:border-[#e86f42]/40 hover:bg-white/[0.06] disabled:opacity-55"
+                  className="grid h-40 w-full place-items-center rounded-openfmv-tool border border-dashed border-white/14 bg-white/[0.035] text-center transition hover:border-[#d97757]/40 hover:bg-white/[0.06] disabled:opacity-55"
                 >
                   <span>
                     <CloudUpload size={32} strokeWidth={ICON_STROKE} className="mx-auto text-openfmv-sub" />
@@ -483,7 +483,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
                             event.dataTransfer.effectAllowed = 'copy';
                           }}
                           title={t('panel.addToTimeline')}
-                          className={`w-full min-w-0 rounded-openfmv-tool border border-white/[0.08] bg-white/[0.04] text-left transition hover:border-[#e86f42]/35 hover:bg-white/[0.07] disabled:cursor-default disabled:opacity-55 ${
+                          className={`w-full min-w-0 rounded-openfmv-tool border border-white/[0.08] bg-white/[0.04] text-left transition hover:border-[#d97757]/35 hover:bg-white/[0.07] disabled:cursor-default disabled:opacity-55 ${
                             viewMode === 'grid' ? 'p-2' : 'flex items-center gap-2 p-2 pr-9'
                           }`}
                         >
@@ -548,7 +548,7 @@ export const AssetBin: React.FC<AssetBinProps> = ({
                       event.dataTransfer.setData('application/x-openfmv-interaction', card.id);
                       event.dataTransfer.setData('text/plain', card.label);
                     }}
-                    className="flex h-20 flex-col items-center justify-center gap-2 rounded-openfmv-tool border border-white/[0.08] bg-white/[0.04] px-2 text-center text-xs font-semibold text-openfmv-sub transition hover:border-[#e86f42]/40 hover:bg-white/[0.07] hover:text-white disabled:opacity-45"
+                    className="flex h-20 flex-col items-center justify-center gap-2 rounded-openfmv-tool border border-white/[0.08] bg-white/[0.04] px-2 text-center text-xs font-semibold text-openfmv-sub transition hover:border-[#d97757]/40 hover:bg-white/[0.07] hover:text-white disabled:opacity-45"
                   >
                     <Icon size={17} strokeWidth={ICON_STROKE} />
                     <span className="max-w-full truncate px-1">{card.label}</span>
@@ -576,14 +576,14 @@ export const AssetBin: React.FC<AssetBinProps> = ({
                   }}
                   className={`flex w-full items-center gap-2.5 rounded-openfmv-tool border px-3 py-2 text-left transition ${
                     isActive
-                      ? 'border-[#e86f42]/45 bg-[#e86f42]/14 text-white'
+                      ? 'border-[#d97757]/45 bg-[#d97757]/14 text-white'
                       : 'border-white/[0.08] bg-white/[0.04] text-openfmv-sub hover:border-white/20 hover:bg-white/[0.07] hover:text-white'
                   }`}
                 >
                   <Layers
                     size={14}
                     strokeWidth={ICON_STROKE}
-                    className={isActive ? 'shrink-0 text-[#f39c7a]' : 'shrink-0 text-openfmv-muted'}
+                    className={isActive ? 'shrink-0 text-[#eb9f85]' : 'shrink-0 text-openfmv-muted'}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-semibold">{getNodeDisplayName(node)}</div>

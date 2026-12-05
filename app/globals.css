@@ -3,25 +3,25 @@
 @tailwind utilities;
 
 :root {
-  --background: 240 6% 7%;
-  --foreground: 0 0% 96%;
-  --card: 240 5% 11%;
-  --card-foreground: 0 0% 96%;
-  --popover: 240 6% 12%;
-  --popover-foreground: 0 0% 96%;
-  --primary: 16 79% 58%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 240 5% 15%;
-  --secondary-foreground: 0 0% 96%;
-  --muted: 240 5% 15%;
-  --muted-foreground: 240 4% 62%;
-  --accent: 16 79% 58%;
-  --accent-foreground: 0 0% 100%;
+  --background: 60 3% 8%;
+  --foreground: 48 33% 97%;
+  --card: 30 3% 12%;
+  --card-foreground: 48 33% 97%;
+  --popover: 30 3% 13%;
+  --popover-foreground: 48 33% 97%;
+  --primary: 15 63% 60%;
+  --primary-foreground: 48 33% 97%;
+  --secondary: 60 3% 15%;
+  --secondary-foreground: 48 33% 97%;
+  --muted: 60 3% 15%;
+  --muted-foreground: 45 4% 58%;
+  --accent: 15 63% 60%;
+  --accent-foreground: 48 33% 97%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --border: 240 5% 19%;
-  --input: 240 5% 19%;
-  --ring: 16 79% 58%;
+  --border: 60 2% 19%;
+  --input: 60 2% 19%;
+  --ring: 15 63% 60%;
   --radius: 0.625rem;
   --radius-openfmv-tool: 0.5rem;
   --radius-openfmv-control: 0.75rem;
@@ -36,31 +36,31 @@
   --space-openfmv-compact: 0.75rem;
   --space-openfmv-control: 1rem;
   --space-openfmv-workspace: 1.5rem;
-  --accent-primary: #e86f42;
-  --accent-primary-rgb: 232 111 66;
-  --accent-hover: #f08259;
-  --accent-hover-rgb: 240 130 89;
-  --accent-dim: #2a1813;
-  --accent-dim-rgb: 42 24 19;
-  --bg-canvas: #0e0e10;
-  --bg-canvas-rgb: 14 14 16;
-  --bg-sidebar: #171719;
-  --bg-sidebar-rgb: 23 23 25;
-  --bg-node: #1c1c20;
-  --bg-node-rgb: 28 28 32;
-  --bg-node-header: #222227;
-  --bg-node-header-rgb: 34 34 39;
-  --border-node: #2e2e34;
-  --border-node-rgb: 46 46 52;
-  --border-divider: #26262b;
-  --border-divider-rgb: 38 38 43;
-  --text-main: #f4f4f6;
-  --text-main-rgb: 244 244 246;
-  --text-sub: #c8c8cf;
-  --text-sub-rgb: 200 200 207;
-  --text-muted: #86868f;
-  --text-muted-rgb: 134 134 143;
-  --grid-dots: #27272c;
+  --accent-primary: #d97757;
+  --accent-primary-rgb: 217 119 87;
+  --accent-hover: #e08668;
+  --accent-hover-rgb: 224 134 104;
+  --accent-dim: #2b1d18;
+  --accent-dim-rgb: 43 29 24;
+  --bg-canvas: #141413;
+  --bg-canvas-rgb: 20 20 19;
+  --bg-sidebar: #191918;
+  --bg-sidebar-rgb: 25 25 24;
+  --bg-node: #1f1e1d;
+  --bg-node-rgb: 31 30 29;
+  --bg-node-header: #262624;
+  --bg-node-header-rgb: 38 38 36;
+  --border-node: #30302e;
+  --border-node-rgb: 48 48 46;
+  --border-divider: #282826;
+  --border-divider-rgb: 40 40 38;
+  --text-main: #faf9f5;
+  --text-main-rgb: 250 249 245;
+  --text-sub: #c2c0b6;
+  --text-sub-rgb: 194 192 182;
+  --text-muted: #87867f;
+  --text-muted-rgb: 135 134 127;
+  --grid-dots: #2b2b28;
   --shadow-node: 0 24px 64px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --success: #30d158;
   --danger: #ff453a;
@@ -74,9 +74,7 @@ body {
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
   color: var(--text-main);
-  background:
-    radial-gradient(circle at 18% 8%, rgba(232, 111, 66, 0.035), transparent 32%),
-    linear-gradient(180deg, #121214 0%, #0e0e10 100%);
+  background: #141413;
 }
 
 button,
@@ -100,9 +98,7 @@ select {
 }
 
 .openfmv-infinite-canvas {
-  background:
-    radial-gradient(circle at 18% 10%, rgba(232, 111, 66, 0.03), transparent 26%),
-    linear-gradient(180deg, #0e0e10 0%, #121214 100%);
+  background: linear-gradient(180deg, #141413 0%, #111110 100%);
 }
 
 .openfmv-infinite-canvas::before {
@@ -208,15 +204,15 @@ body:has(.openfmv-editor-shell) .openfmv-editor-shell * {
 
 .react-flow__node.selected > div > div:first-child,
 .react-flow__node:focus > div > div:first-child {
-  box-shadow: 0 0 0 1px rgba(232, 111, 66, 0.7), 0 0 0 4px rgba(232, 111, 66, 0.16), var(--shadow-node);
+  box-shadow: 0 0 0 1px rgba(217, 119, 87, 0.8), 0 0 0 3px rgba(217, 119, 87, 0.14), var(--shadow-node);
 }
 
 .asset-studio-canvas .tl-container,
 .asset-studio-canvas .tl-theme__dark,
 .asset-studio-canvas .tl-theme__light {
   --tl-color-background: transparent;
-  --tl-color-selection-stroke: rgba(232, 111, 66, 0.95);
-  --tl-color-selection-fill: rgba(232, 111, 66, 0.14);
+  --tl-color-selection-stroke: rgba(217, 119, 87, 0.95);
+  --tl-color-selection-fill: rgba(217, 119, 87, 0.12);
   background: transparent !important;
 }
 
