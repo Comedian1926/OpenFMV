@@ -2,7 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocale } from 'next-intl';
-import { Globe2 } from 'lucide-react';
+
+import { Globe2, Info } from 'lucide-react';
+
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 
 type AboutItemLabelKey = 'discord' | 'xiaohongshu' | 'wechatOfficial' | 'github' | 'website';
 
@@ -97,32 +100,33 @@ export default function LocalAboutPanel() {
   }, [isAboutPanelOpen]);
 
   return (
-    <div ref={aboutPanelRef} className="relative mt-auto px-4">
+    <div ref={aboutPanelRef} className="relative w-full">
       {isAboutPanelOpen && (
         <div
           role="dialog"
           aria-label={`OpenFMV ${getAboutLabel(locale, 'about')}`}
-          className="absolute bottom-8 left-4 w-[236px] rounded-openfmv-panel border border-white/10 bg-[#202020]/96 p-2 text-openfmv-text shadow-[0_22px_80px_rgba(0,0,0,0.44)] backdrop-blur-2xl"
+          className="absolute bottom-12 left-0 z-30 w-[236px] rounded-[14px] border border-white/[0.10] bg-[#1c1c20] p-2 text-openfmv-text shadow-[0_22px_64px_rgba(0,0,0,0.52)]"
         >
           <div className="px-3 pb-2 pt-2">
-            <div className="text-sm font-semibold text-white">OpenFMV</div>
-            <div className="mt-1 text-xs font-medium text-openfmv-muted">{getAboutLabel(locale, 'about')}</div>
+            <div className="text-[13px] font-semibold text-white">OpenFMV</div>
+            <div className="mt-0.5 text-[11px] font-medium text-white/45">{getAboutLabel(locale, 'about')}</div>
           </div>
           <div className="grid grid-cols-2 gap-1 border-t border-white/[0.08] pt-2">
             {aboutItems.map((item) => {
               const Icon = item.icon;
               const label = getAboutLabel(locale, item.labelKey);
               return (
-                <div key={item.labelKey} className="flex h-[58px] flex-col items-center justify-center gap-1.5 rounded-openfmv-control px-2 text-center text-[11px] font-semibold leading-4 text-openfmv-sub transition hover:bg-white/[0.055] hover:text-white">
+                <div
+                  key={item.labelKey}
+                  className="flex h-[56px] flex-col items-center justify-center gap-1.5 rounded-[8px] px-2 text-center text-[11px] font-medium leading-4 text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+                >
                   {item.path ? (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-[18px] w-[18px] ${item.colorClassName}`} fill="currentColor">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-[17px] w-[17px] ${item.colorClassName}`} fill="currentColor">
                       <path d={item.path} />
                     </svg>
                   ) : Icon ? (
-                    <Icon size={18} className={item.colorClassName} />
-                  ) : (
-                    null
-                  )}
+                    <Icon size={17} strokeWidth={ICON_STROKE_WIDTH} className={item.colorClassName} />
+                  ) : null}
                   <span className="max-w-full truncate">{label}</span>
                 </div>
               );
@@ -135,11 +139,13 @@ export default function LocalAboutPanel() {
         aria-expanded={isAboutPanelOpen}
         aria-haspopup="dialog"
         onClick={() => setIsAboutPanelOpen((value) => !value)}
-        className="inline-flex h-7 items-center gap-2 text-xs font-semibold text-openfmv-muted transition hover:text-white"
+        className="flex w-full items-center justify-between rounded-[9px] border border-white/[0.06] bg-white/[0.025] px-3 py-2.5 text-xs text-white/70 transition hover:bg-white/[0.05] hover:text-white"
       >
-        <span>OpenFMV</span>
-        <span className="text-white/[0.18]">·</span>
-        <span>{getAboutLabel(locale, 'about')}</span>
+        <span className="flex items-center gap-2 font-medium">
+          <Info size={15} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-[#00c1d4]" />
+          <span>OpenFMV</span>
+        </span>
+        <span className="text-[11px] text-white/45">{getAboutLabel(locale, 'about')}</span>
       </button>
     </div>
   );

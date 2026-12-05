@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 import { PASEO_SETTINGS_STORAGE_KEY, PaseoSettings } from '@/app/_components/ai/EditorAiPanel';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import {
   OpenFMVConnectionTestResult,
   OpenFMVMediaProviderConfig,
@@ -286,12 +287,12 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[220] grid place-items-center bg-black/45 px-4 py-5 backdrop-blur-md"
+      className="fixed inset-0 z-[220] grid place-items-center bg-black/55 px-4 py-5 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label={t('title')}
     >
-      <section className="relative flex h-[min(760px,92vh)] w-full max-w-[1080px] overflow-hidden rounded-[18px] border border-white/10 bg-[#171717]/95 shadow-[0_34px_120px_rgba(0,0,0,0.58)]">
+      <section className="relative flex h-[min(760px,92vh)] w-full max-w-[1080px] overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#18181b] shadow-[0_34px_120px_rgba(0,0,0,0.62)]">
         <button
           type="button"
           onClick={onClose}
@@ -299,10 +300,10 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
           title={t('close')}
           aria-label={t('close')}
         >
-          <X size={16} strokeWidth={1.75} />
+          <X size={16} strokeWidth={ICON_STROKE_WIDTH} />
         </button>
 
-        <aside className="flex w-[280px] shrink-0 flex-col border-r border-white/10 bg-[#131313] p-5">
+        <aside className="flex w-[280px] shrink-0 flex-col border-r border-white/[0.08] bg-[#141416] p-5">
           <div className="mb-6">
             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-openfmv-muted">{t('eyebrow')}</div>
             <h2 className="mt-2 text-xl font-semibold text-white">{t('title')}</h2>
@@ -334,7 +335,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
           </nav>
 
           <div className="mt-auto space-y-3">
-            <div className="rounded-[12px] border border-white/10 bg-white/[0.045] p-4">
+            <div className="rounded-[10px] border border-white/[0.08] bg-white/[0.03] p-4">
               <div className="flex items-center justify-between text-xs text-openfmv-muted">
                 <span>{t('configuredProviders')}</span>
                 <span className="font-semibold text-white">
@@ -346,7 +347,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="min-w-0 flex-1 overflow-y-auto bg-[#18181b]">
           {activeSection === 'coreEngine' ? (
             <div className="p-7">
               <div className="flex flex-wrap items-start justify-between gap-4 pr-10">
@@ -355,24 +356,24 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                   <button
                     type="button"
                     onClick={handleResetPaseoSettings}
-                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.05] px-3 text-sm font-semibold text-openfmv-sub transition hover:bg-white/[0.09] hover:text-white"
+                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-3 text-sm font-semibold text-openfmv-sub transition hover:bg-white/[0.08] hover:text-white"
                   >
-                    <RotateCcw size={14} strokeWidth={1.75} />
+                    <RotateCcw size={14} strokeWidth={ICON_STROKE_WIDTH} />
                     {t('resetDefault')}
                   </button>
                   <button
                     type="button"
                     data-testid="paseo-settings-save"
                     onClick={() => handleSavePaseoSettings()}
-                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.08] px-3.5 text-sm font-semibold text-white transition hover:bg-white/[0.13]"
+                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#00c1d4]/35 bg-[#00c1d4]/14 px-3.5 text-sm font-semibold text-[#6ee7f5] transition hover:bg-[#00c1d4]/22"
                   >
-                    <Save size={15} strokeWidth={1.75} />
+                    <Save size={15} strokeWidth={ICON_STROKE_WIDTH} />
                     {t('save')}
                   </button>
                 </div>
               </div>
 
-              <section className="mt-6 space-y-4 rounded-[14px] border border-white/10 bg-white/[0.035] p-4">
+              <section className="mt-6 space-y-4 rounded-[10px] border border-white/[0.08] bg-[#141416] p-4">
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold text-openfmv-sub">{t('paseoDaemonUrl')}</span>
                   <input
@@ -381,7 +382,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     value={paseoSettings.paseoUrl}
                     onChange={(event) => setPaseoSettings((current) => ({ ...current, paseoUrl: event.target.value }))}
                     placeholder={t('paseoDaemonUrlPlaceholder')}
-                    className="h-10 w-full rounded-[10px] border border-white/10 bg-[#202020] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-white/25"
+                    className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#00c1d4]/50"
                   />
                 </label>
 
@@ -397,7 +398,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                           setPaseoSettings((current) => ({ ...current, provider: next }));
                         }
                       }}
-                      className="h-10 w-full rounded-[10px] border border-white/10 bg-[#202020] px-3 text-sm text-white outline-none focus:border-white/25"
+                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none focus:border-[#00c1d4]/50"
                     >
                       <option value="auto">{t('paseoProviderAuto')}</option>
                       <option value="claude/claude-sonnet-4-5">claude/claude-sonnet-4-5</option>
@@ -418,21 +419,21 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                       value={paseoSettings.provider}
                       onChange={(event) => setPaseoSettings((current) => ({ ...current, provider: event.target.value }))}
                       placeholder={t('paseoProviderPlaceholder')}
-                      className="h-10 w-full rounded-[10px] border border-white/10 bg-[#202020] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-white/25"
+                      className="h-10 w-full rounded-[10px] border border-white/[0.08] bg-[#18181b] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#00c1d4]/50"
                     />
                   </label>
                 </div>
               </section>
 
-              <section className="mt-4 rounded-[14px] border border-white/10 bg-white/[0.035] p-4">
+              <section className="mt-4 rounded-[10px] border border-white/[0.08] bg-[#141416] p-4">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-white/[0.07] text-[#00d4e8]">
-                    <Terminal size={16} strokeWidth={1.75} />
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#00c1d4]">
+                    <Terminal size={16} strokeWidth={ICON_STROKE_WIDTH} />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-white">{t('paseoStatusHintTitle')}</div>
                     <p className="mt-1 text-xs leading-6 text-openfmv-muted">{t('paseoStatusHint')}</p>
-                    <div className="mt-3 inline-flex items-center rounded-[8px] border border-white/10 bg-black/30 px-3 py-1.5 font-mono text-xs text-white/85">
+                    <div className="mt-3 inline-flex items-center rounded-[8px] border border-white/[0.08] bg-black/30 px-3 py-1.5 font-mono text-xs text-white/85">
                       paseo daemon start
                     </div>
                   </div>
@@ -443,7 +444,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
             <div className="p-7">
               <PanelHeader title={t('interfaceLanguage')} description={t('languageDescription')} />
 
-              <section className="mt-6 rounded-[14px] border border-white/10 bg-white/[0.035] p-4">
+              <section className="mt-6 rounded-[10px] border border-white/[0.08] bg-[#141416] p-4">
                 <div className="grid gap-2">
                   {routing.locales.map((localeOption) => {
                     const isCurrentLocale = localeOption === locale;
@@ -453,17 +454,17 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                         type="button"
                         aria-current={isCurrentLocale ? 'true' : undefined}
                         onClick={() => changeLocale(localeOption)}
-                        className={`flex min-h-[58px] items-center justify-between gap-4 rounded-[12px] border px-4 text-left transition ${
+                        className={`flex min-h-[58px] items-center justify-between gap-4 rounded-[10px] border px-4 text-left transition ${
                           isCurrentLocale
-                            ? 'border-openfmv-accent/45 bg-openfmv-accent/10 text-white'
-                            : 'border-white/10 bg-white/[0.035] text-openfmv-sub hover:border-white/20 hover:bg-white/[0.06] hover:text-white'
+                            ? 'border-[#00c1d4]/45 bg-[#00c1d4]/10 text-white'
+                            : 'border-white/[0.08] bg-[#18181b] text-openfmv-sub hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white'
                         }`}
                       >
                         <span className="min-w-0">
                           <span className="block text-sm font-semibold">{localeT(localeOption)}</span>
                           <span className="mt-1 block text-xs text-openfmv-muted">{localeOption}</span>
                         </span>
-                        {isCurrentLocale ? <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0 text-openfmv-accent" /> : null}
+                        {isCurrentLocale ? <CheckCircle2 size={16} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-[#00c1d4]" /> : null}
                       </button>
                     );
                   })}
@@ -472,7 +473,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
             </div>
           ) : isLoading ? (
             <div className="grid h-full min-h-[420px] place-items-center text-openfmv-sub">
-              <Loader2 size={22} strokeWidth={1.75} className="animate-spin" />
+              <Loader2 size={22} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" />
             </div>
           ) : (
             <div className="p-7">
@@ -482,9 +483,13 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                   type="button"
                   onClick={() => void handleSaveConfig()}
                   disabled={savingState === 'saving'}
-                  className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/12 bg-white/[0.08] px-3.5 text-sm font-semibold text-white transition hover:bg-white/[0.13] disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#00c1d4]/35 bg-[#00c1d4]/14 px-3.5 text-sm font-semibold text-[#6ee7f5] transition hover:bg-[#00c1d4]/22 disabled:opacity-50"
                 >
-                  {savingState === 'saving' ? <Loader2 size={15} strokeWidth={1.75} className="animate-spin" /> : <Save size={15} strokeWidth={1.75} />}
+                  {savingState === 'saving' ? (
+                    <Loader2 size={15} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" />
+                  ) : (
+                    <Save size={15} strokeWidth={ICON_STROKE_WIDTH} />
+                  )}
                   {t('save')}
                 </button>
               </div>
@@ -495,10 +500,10 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                     key={filterValue}
                     type="button"
                     onClick={() => setTypeFilter(filterValue)}
-                    className={`h-8 rounded-[10px] px-3.5 text-xs font-semibold transition ${
+                    className={`h-8 rounded-[10px] border px-3.5 text-xs font-semibold transition ${
                       typeFilter === filterValue
-                        ? 'bg-white/[0.14] text-white'
-                        : 'bg-white/[0.045] text-openfmv-sub hover:bg-white/[0.08] hover:text-white'
+                        ? 'border-white/[0.14] bg-white/[0.12] text-white'
+                        : 'border-white/[0.08] bg-[#141416] text-openfmv-sub hover:bg-white/[0.07] hover:text-white'
                     }`}
                   >
                     {t(`providerFilter.${filterValue}`)}
@@ -522,7 +527,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                   return (
                     <article
                       key={definition.id}
-                      className="overflow-hidden rounded-[14px] border border-white/10 bg-white/[0.035]"
+                      className="overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#141416]"
                     >
                       <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                         <button
@@ -536,7 +541,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                               {definition.types.map((mediaType) => (
                                 <span
                                   key={mediaType}
-                                  className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-openfmv-sub"
+                                  className="rounded-full border border-white/[0.08] bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-openfmv-sub"
                                 >
                                   {t(`providerFilter.${mediaType}`)}
                                 </span>
@@ -560,14 +565,14 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                         <button
                           type="button"
                           onClick={() => setExpandedProviderId((current) => (current === definition.id ? '' : definition.id))}
-                          className="h-8 rounded-[9px] border border-white/10 bg-white/[0.05] px-3 text-xs font-semibold text-openfmv-sub transition hover:bg-white/[0.1] hover:text-white"
+                          className="h-8 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-3 text-xs font-semibold text-openfmv-sub transition hover:bg-white/[0.09] hover:text-white"
                         >
                           {t('configure')}
                         </button>
                       </div>
 
                       {isExpanded && (
-                        <div className="space-y-3 border-t border-white/10 bg-black/20 p-4">
+                        <div className="space-y-3 border-t border-white/[0.08] bg-[#18181b]/80 p-4">
                           <div className="grid gap-3 md:grid-cols-2">
                             <label className="block">
                               <span className="mb-1.5 block text-xs font-medium text-openfmv-sub">{t('apiKey')}</span>
@@ -576,7 +581,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 value={provider.apiKey}
                                 onChange={(event) => updateProviderField(definition.id, 'apiKey', event.target.value)}
                                 placeholder={t('apiKeyPlaceholder')}
-                                className="h-9 w-full rounded-[10px] border border-white/10 bg-white/[0.055] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-white/25"
+                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#00c1d4]/50"
                               />
                             </label>
                             <label className="block">
@@ -586,7 +591,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 value={provider.model}
                                 onChange={(event) => updateProviderField(definition.id, 'model', event.target.value)}
                                 placeholder={definition.defaultModel}
-                                className="h-9 w-full rounded-[10px] border border-white/10 bg-white/[0.055] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-white/25"
+                                className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#00c1d4]/50"
                               />
                             </label>
                           </div>
@@ -598,7 +603,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                               value={provider.baseUrl}
                               onChange={(event) => updateProviderField(definition.id, 'baseUrl', event.target.value)}
                               placeholder={definition.defaultBaseUrl || t('baseUrlPlaceholder')}
-                              className="h-9 w-full rounded-[10px] border border-white/10 bg-white/[0.055] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-white/25"
+                              className="h-9 w-full rounded-[10px] border border-white/[0.08] bg-[#141416] px-3 text-sm text-white outline-none placeholder:text-openfmv-muted focus:border-[#00c1d4]/50"
                             />
                           </label>
 
@@ -606,7 +611,7 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                             <div className="flex items-center gap-2 text-xs">
                               {result ? (
                                 <span className={`inline-flex items-center gap-1.5 ${result.ok ? 'text-emerald-300' : 'text-red-300'}`}>
-                                  {result.ok ? <CheckCircle2 size={14} strokeWidth={1.75} /> : <XCircle size={14} strokeWidth={1.75} />}
+                                  {result.ok ? <CheckCircle2 size={14} strokeWidth={ICON_STROKE_WIDTH} /> : <XCircle size={14} strokeWidth={ICON_STROKE_WIDTH} />}
                                   {result.message}
                                 </span>
                               ) : null}
@@ -617,18 +622,18 @@ export default function AppSettingsModal({ onClose }: AppSettingsModalProps) {
                                 type="button"
                                 onClick={() => void handleTestProvider(definition.id)}
                                 disabled={isTesting}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-white/10 bg-white/[0.05] px-3 text-xs font-semibold text-openfmv-sub transition hover:bg-white/[0.1] hover:text-white disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-3 text-xs font-semibold text-openfmv-sub transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
                               >
-                                {isTesting ? <Loader2 size={13} strokeWidth={1.75} className="animate-spin" /> : null}
+                                {isTesting ? <Loader2 size={13} strokeWidth={ICON_STROKE_WIDTH} className="animate-spin" /> : null}
                                 {t('test')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => void handleSaveConfig()}
                                 disabled={savingState === 'saving'}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-white/12 bg-white/[0.1] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.16] disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#00c1d4]/35 bg-[#00c1d4]/14 px-3 text-xs font-semibold text-[#6ee7f5] transition hover:bg-[#00c1d4]/22 disabled:opacity-50"
                               >
-                                <Save size={13} strokeWidth={1.75} />
+                                <Save size={13} strokeWidth={ICON_STROKE_WIDTH} />
                                 {t('save')}
                               </button>
                             </div>
@@ -664,11 +669,11 @@ function SidebarButton({
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-3 rounded-[12px] px-4 py-3 text-left transition ${
-        active ? 'bg-white/[0.10] text-white' : 'text-openfmv-sub hover:bg-white/[0.055] hover:text-white'
+      className={`flex w-full items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-left transition ${
+        active ? 'bg-white/[0.09] text-white' : 'text-openfmv-sub hover:bg-white/[0.045] hover:text-white'
       }`}
     >
-      <Icon size={16} strokeWidth={1.75} />
+      <Icon size={16} strokeWidth={ICON_STROKE_WIDTH} />
       <span className="min-w-0">
         <span className="block text-sm font-semibold">{title}</span>
         <span className="mt-0.5 block truncate text-xs text-openfmv-muted">{subtitle}</span>

@@ -186,4 +186,42 @@ describe('LocalProjectsClient (v2 persistence)', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('此项目由旧版本创建，不再支持');
     expect(pushMock).not.toHaveBeenCalled();
   });
+
+  it('renders pure-CSS hero and feature cards without raster backgrounds and switches to inline asset library', async () => {
+    const project = await createAndSaveProject('Workspace Demo');
+    await renderProjects();
+
+    expect(container.querySelector('img[src*="start-creating-background"]')).toBeNull();
+    expect(container.querySelector('img[src*="/feature-"]')).toBeNull();
+
+    const interactiveCard = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes(messages.projects.features.interactivePreview.title)
+    ) as HTMLButtonElement | undefined;
+    expect(interactiveCard).toBeDefined();
+
+    await act(async () => {
+      interactiveCard?.click();
+    });
+    expect(pushMock).toHaveBeenCalledWith(`/zh-CN/nodes?id=${project.id}`);
+
+    const listViewButton = container.querySelector(
+      `button[title="${messages.assets.listView}"]`
+    ) as HTMLButtonElement | null;
+    expect(listViewButton).not.toBeNull();
+
+    await act(async () => {
+      listViewButton?.click();
+    });
+    expect(container.textContent).toContain('Workspace Demo');
+
+    const assetNavButton = Array.from(container.querySelectorAll('aside button')).find((button) =>
+      button.textContent?.includes(messages.projects.sidebar.assetLibrary)
+    ) as HTMLButtonElement | undefined;
+    expect(assetNavButton).toBeDefined();
+
+    await act(async () => {
+      assetNavButton?.click();
+    });
+    expect(container.textContent).toContain(messages.projects.assetLibraryTitle);
+  });
 });
