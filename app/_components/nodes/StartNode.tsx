@@ -8,9 +8,15 @@ import type { AppNode } from '@/app/_core/schema';
 import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 import EditorNodeCardBody, { getEditorNodeDurationLabel } from './EditorNodeCardBody';
 import OpenNodeTimelineButton from './OpenNodeTimelineButton';
-import { nodeHeaderIconClassName, nodeTitleClassName, nodeTypeBadgeClassName } from './nodeStyles';
+import {
+  getNodeCardClassName,
+  nodeHeaderClassName,
+  nodeHeaderIconClassName,
+  nodeTitleClassName,
+  nodeTypeBadgeClassName,
+} from './nodeStyles';
 
-const StartNode = ({ id, data }: NodeProps<AppNode>) => {
+const StartNode = ({ id, data, selected }: NodeProps<AppNode>) => {
   const t = useTranslations('editor');
   const startData = data.type === 'start' ? data : undefined;
   const displayLabel = startData?.label && startData.label !== '??' ? startData.label : t('nodeTypes.start.name');
@@ -18,10 +24,10 @@ const StartNode = ({ id, data }: NodeProps<AppNode>) => {
 
   return (
     <div className="group relative">
-      <div className="w-[320px] rounded-lg border border-white/12 bg-[#1f1f1f] shadow-[0_18px_50px_rgba(0,0,0,0.34)] transition group-hover:border-white/28">
-        <div className="flex h-11 items-center gap-2 border-b border-white/10 bg-white/[0.045] px-3">
-          <div className={nodeHeaderIconClassName}>
-            <Play size={15} strokeWidth={ICON_STROKE_WIDTH} fill="currentColor" />
+      <div className={getNodeCardClassName(selected)}>
+        <div className={nodeHeaderClassName}>
+          <div className={`${nodeHeaderIconClassName} bg-[#00c1d4]/14 text-[#00c1d4]`}>
+            <Play size={13} strokeWidth={ICON_STROKE_WIDTH} fill="currentColor" />
           </div>
           <div className={nodeTitleClassName}>{displayLabel}</div>
           <OpenNodeTimelineButton nodeId={id} />

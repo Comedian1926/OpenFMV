@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/app/_components/ui/alert-dialog';
 import { Button } from '@/app/_components/ui/button';
+import { ICON_STROKE_WIDTH } from '@/app/_components/ui/icons';
 
 interface DeleteProjectModalProps {
   isOpen: boolean;
@@ -43,22 +44,34 @@ export function DeleteProjectModal({
 
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent className="border-white/15 bg-openfmv-node text-openfmv-text">
+      <AlertDialogContent className="max-w-[420px] rounded-[14px] border border-white/[0.10] bg-[#1c1c20] text-openfmv-text shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
         <AlertDialogHeader>
-          <AlertDialogTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-red-400" />
-            Delete project
+          <AlertDialogTitle className="flex items-center gap-2.5 text-[15px] font-semibold text-white">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-red-500/12 text-red-400">
+              <AlertTriangle className="h-4 w-4" strokeWidth={ICON_STROKE_WIDTH} />
+            </span>
+            <span>Delete project</span>
           </AlertDialogTitle>
-          <AlertDialogDescription className="text-openfmv-sub">
+          <AlertDialogDescription className="pt-1 text-xs leading-relaxed text-openfmv-sub">
             Delete <span className="font-semibold text-white">&quot;{projectName}&quot;</span>? This cannot be undone, and all project content will be permanently removed.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onClose} disabled={isDeleting}>
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel
+            onClick={onClose}
+            disabled={isDeleting}
+            className="h-8 rounded-[8px] border-white/[0.09] bg-[#171719] px-3.5 text-xs font-medium text-openfmv-sub hover:bg-white/[0.06] hover:text-white"
+          >
             Cancel
           </AlertDialogCancel>
-          <Button variant="destructive" onClick={handleConfirm} disabled={isDeleting}>
-            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={handleConfirm}
+            disabled={isDeleting}
+            className="h-8 rounded-[8px] px-3.5 text-xs font-medium"
+          >
+            {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={ICON_STROKE_WIDTH} /> : null}
             {isDeleting ? 'Deleting' : 'Confirm delete'}
           </Button>
         </AlertDialogFooter>

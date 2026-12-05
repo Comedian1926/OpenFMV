@@ -174,9 +174,9 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
 
   if (clip?.type === 'audio') {
     return (
-      <div className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_35%,rgba(16,185,129,0.16),transparent_45%),linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.015))]">
+      <div className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_35%,rgba(0,193,212,0.14),transparent_50%),linear-gradient(135deg,#18181b,#121214)]">
         <div className="flex flex-col items-center gap-2 text-openfmv-sub">
-          <Music2 size={24} strokeWidth={ICON_STROKE_WIDTH} />
+          <Music2 size={22} strokeWidth={ICON_STROKE_WIDTH} className="text-[#00c1d4]" />
           <span className="text-xs font-medium">{t('nodePreview.audioOnly')}</span>
         </div>
       </div>
@@ -184,9 +184,9 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
   }
 
   return (
-    <div className="grid h-full w-full place-items-center bg-[linear-gradient(135deg,rgba(255,255,255,0.06),rgba(255,255,255,0.015))]">
+    <div className="grid h-full w-full place-items-center bg-[linear-gradient(135deg,#18181b,#121214)]">
       <div className="flex flex-col items-center gap-2 text-openfmv-muted">
-        <ImageIcon size={24} strokeWidth={ICON_STROKE_WIDTH} />
+        <ImageIcon size={22} strokeWidth={ICON_STROKE_WIDTH} />
         <span className="text-xs font-medium">{t('nodePreview.noMedia')}</span>
       </div>
     </div>
@@ -195,7 +195,7 @@ const MediaPreview = ({ clip }: { clip: TimelineMediaClip | null }) => {
 
 const OutputHandle = ({ row }: { row: EditorNodeOutputRow }) => {
   if (!row.connectable) {
-    return <div className="h-3.5 w-3.5 rounded-full border-2 border-white/24 bg-[#1f1f1f] shadow-[0_0_0_3px_rgba(0,0,0,0.22)]" />;
+    return <div className="h-3.5 w-3.5 rounded-full border-2 border-white/24 bg-[#1c1c20] shadow-[0_0_0_3px_rgba(0,0,0,0.22)]" />;
   }
 
   return (
@@ -203,7 +203,7 @@ const OutputHandle = ({ row }: { row: EditorNodeOutputRow }) => {
       type="source"
       position={Position.Right}
       id={row.handleId ?? undefined}
-      className="!border-white/40 !bg-[#2b2b2b]"
+      className={row.unlinked ? '!border-white/35 !bg-[#222227]' : '!border-[#00c1d4]/75 !bg-[#0c2b31]'}
     />
   );
 };
@@ -231,20 +231,20 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
 
   return (
     <div className="space-y-3 p-3">
-      <div className="overflow-hidden rounded-md border border-white/10 bg-black/25">
+      <div className="overflow-hidden rounded-[8px] border border-white/[0.07] bg-[#141417]">
         <div
           role="button"
           tabIndex={0}
           title={t('nodePreview.openInNodes')}
           aria-label={t('nodePreview.openInNodes')}
-          className="nodrag nopan aspect-video outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+          className="nodrag nopan aspect-video outline-none focus-visible:ring-2 focus-visible:ring-[#00c1d4]/50"
           onClick={openNodeTimeline}
           onKeyDown={handlePreviewKeyDown}
           onPointerDown={(event) => event.stopPropagation()}
         >
           <MediaPreview clip={timelineSummary.primaryMediaClip} />
         </div>
-        <div className="flex h-8 items-center justify-between gap-2 border-t border-white/10 px-2.5">
+        <div className="flex h-8 items-center justify-between gap-2 border-t border-white/[0.07] bg-[#171719] px-2.5">
           <span className="min-w-0 truncate text-[11px] font-medium text-openfmv-sub">{mediaSummary}</span>
           {timelineSummary.interactionClips.length > 0 && (
             <span className="shrink-0 text-[10px] font-semibold text-openfmv-muted">
@@ -254,24 +254,24 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
         </div>
       </div>
 
-      <div className="border-t border-white/10 pt-3">
+      <div className="border-t border-white/[0.07] pt-3">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-openfmv-muted">
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-openfmv-muted">
             <ListTree size={12} strokeWidth={ICON_STROKE_WIDTH} />
             {t('nodePreview.outputs')}
           </div>
           {outputRows.length > 0 && (
-            <span className="rounded bg-white/[0.055] px-1.5 py-0.5 text-[10px] font-semibold text-openfmv-muted">{outputRows.length}</span>
+            <span className="rounded-[5px] bg-[#222227] px-1.5 py-0.5 text-[10px] font-semibold text-openfmv-sub">{outputRows.length}</span>
           )}
         </div>
 
         {outputRows.length > 0 ? (
           <div className="flex flex-col gap-1.5">
             {outputRows.map((row) => (
-              <div key={row.key} className="group/output relative flex h-8 items-center gap-2 rounded-md border border-white/[0.08] bg-white/[0.035] px-2.5 transition hover:border-white/20 hover:bg-white/[0.055]">
-                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-openfmv-text">{row.label}</span>
+              <div key={row.key} className="group/output relative flex h-8 items-center gap-2 rounded-[7px] border border-white/[0.07] bg-[#171719] px-2.5 transition hover:border-white/[0.15] hover:bg-[#222227]">
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-openfmv-text">{row.label}</span>
                 <ArrowRight size={12} strokeWidth={ICON_STROKE_WIDTH} className="shrink-0 text-openfmv-muted" />
-                <span className={`max-w-[105px] shrink-0 truncate text-right text-xs font-medium ${row.unlinked ? 'text-openfmv-muted' : 'text-openfmv-sub'}`}>
+                <span className={`max-w-[105px] shrink-0 truncate text-right text-xs font-medium ${row.unlinked ? 'text-openfmv-muted' : 'text-[#00c1d4]'}`}>
                   {row.targetLabel}
                 </span>
                 <div className="absolute right-[-30px] top-1/2 -translate-y-1/2">
@@ -281,7 +281,7 @@ const EditorNodeCardBody = ({ nodeId, data }: EditorNodeCardBodyProps) => {
             ))}
           </div>
         ) : (
-          <div className="flex h-9 items-center gap-2 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 text-xs text-openfmv-muted">
+          <div className="flex h-8 items-center gap-2 rounded-[7px] border border-white/[0.07] bg-[#171719] px-2.5 text-xs text-openfmv-muted">
             <GitBranch size={13} strokeWidth={ICON_STROKE_WIDTH} />
             {data.type === 'end' ? t('nodePreview.endState') : t('nodePreview.noOutputs')}
           </div>
