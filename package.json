@@ -19,7 +19,7 @@
     "locale:guard": "node scripts/locale-guard.js",
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:run": "vitest run"
+    "test:run": "npm run ipc:build && vitest run"
   },
   "keywords": [],
   "author": "",

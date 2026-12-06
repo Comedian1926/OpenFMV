@@ -181,6 +181,7 @@ export interface NodeTimeline {
   bookmarks: TimelineBookmark[];
   takes?: TimelineTake[];
   activeTakeId?: string;
+  takeClipId?: string | null;
 }
 
 export type NodeData =
@@ -422,6 +423,7 @@ export const nodeTimelineSchema: z.ZodType<NodeTimeline> = z.object({
   bookmarks: z.array(timelineBookmarkSchema).default([]),
   takes: z.array(timelineTakeSchema).optional(),
   activeTakeId: z.string().optional(),
+  takeClipId: z.string().nullable().optional(),
 });
 
 export const nodeDataSchema: z.ZodType<NodeData> = z.discriminatedUnion('type', [
@@ -1242,11 +1244,13 @@ export const ensureNodeTimeline = (
   const normalizedTakes = (Array.isArray(timeline?.takes) ? timeline.takes : [])
     .map((take) => normalizeTimelineTake(take))
     .filter((take): take is TimelineTake => Boolean(take));
-  const resolvedActiveTakeId = normalizedTakes.length > 0
-    ? (typeof timeline?.activeTakeId === 'string' && normalizedTakes.some((take) => take.id === timeline.activeTakeId)
-        ? timeline.activeTakeId
-        : normalizedTakes[0].id)
-    : undefined;
+  const activeTake = normalizedTakes.find((take) => take.id === timeline?.activeTakeId) ?? normalizedTakes[0];
+  let takeClipId = timeline?.takeClipId;
+  if (activeTake && takeClipId === undefined) {
+    const matches = withDefaults.flatMap((track) => track.clips)
+      .filter((clip) => clip.type === activeTake.mediaType && clip.src === activeTake.src);
+    takeClipId = matches.length === 1 ? matches[0].id : null;
+  }
 
   return {
     version: NODE_TIMELINE_VERSION,
@@ -1257,7 +1261,7 @@ export const ensureNodeTimeline = (
       .filter((bookmark): bookmark is TimelineBookmark => Boolean(bookmark))
       .sort((first, second) => first.time - second.time),
     ...(normalizedTakes.length > 0 ? { takes: normalizedTakes } : {}),
-    ...(resolvedActiveTakeId ? { activeTakeId: resolvedActiveTakeId } : {}),
+    ...(activeTake ? { activeTakeId: activeTake.id, takeClipId } : {}),
   };
 };
 

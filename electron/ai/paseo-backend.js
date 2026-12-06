@@ -1130,16 +1130,17 @@ const unwrapShellWrapperArgv = (tokens) => {
 };
 
 const unwrapShellWrapperCommand = (rawCommand) => {
-  if (typeof rawCommand !== 'string') return '';
   let current = rawCommand.trim();
+  let shell = '';
   for (let depth = 0; depth < 2; depth += 1) {
     const tokens = tokenizeTopLevelArgv(current);
     if (!tokens) break;
     const inner = unwrapShellWrapperArgv(tokens);
     if (!inner) break;
+    shell = getExecutableBaseName(tokens[0]);
     current = inner;
   }
-  return current;
+  return { command: current, shell };
 };
 
 const parseShellCommandSegments = (command) => {
@@ -1314,8 +1315,13 @@ const isSafeCliSkillShellCommand = (command, cwd, options = {}) => {
     return false;
   }
 
-  const unwrappedCommand = unwrapShellWrapperCommand(command);
+  const { command: unwrappedCommand, shell } = unwrapShellWrapperCommand(command);
   if (!unwrappedCommand) return false;
+  const isDirectoryCommand = (token) => {
+    const name = normalizeCommandToken(token);
+    return name === 'mkdir' || name === 'new-item' ||
+      ((shell === 'powershell' || shell === 'pwsh') && name.toLowerCase() === 'new-item');
+  };
 
   const normalizedCommandTexts = [
     command.toLowerCase().replace(/[\\/]+/g, '/'),
@@ -1417,7 +1423,7 @@ const isSafeCliSkillShellCommand = (command, cwd, options = {}) => {
       rawSegment[idx].toLowerCase() === '$null' &&
       rawSegment[idx + 1] === '=' &&
       rawSegment[idx + 2] &&
-      (normalizeCommandToken(rawSegment[idx + 2]) === 'mkdir' || normalizeCommandToken(rawSegment[idx + 2]) === 'new-item')
+      isDirectoryCommand(rawSegment[idx + 2])
     ) {
       idx += 2;
     }
@@ -1434,7 +1440,7 @@ const isSafeCliSkillShellCommand = (command, cwd, options = {}) => {
       continue;
     }
 
-    if (pipedOutNull && normalizedHead !== 'mkdir' && normalizedHead !== 'new-item') {
+    if (pipedOutNull && !isDirectoryCommand(head)) {
       return false;
     }
 
@@ -1445,7 +1451,7 @@ const isSafeCliSkillShellCommand = (command, cwd, options = {}) => {
       continue;
     }
 
-    if (normalizedHead === 'mkdir' || normalizedHead === 'new-item') {
+    if (isDirectoryCommand(head)) {
       for (const arg of args) {
         if (hasPathTraversal(arg)) return false;
         if (looksLikeAbsolutePath(arg) && !isSameOrInsidePath(sandboxCwd, arg)) return false;

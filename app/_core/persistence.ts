@@ -398,7 +398,7 @@ export const openProjectFromDiskOrFile = async (file?: File): Promise<OpenProjec
   }
 };
 
-export const saveProject = async (project: OpenFMVProject): Promise<OpenFMVProject> => {
+export const saveProject = async (project: OpenFMVProject, sourceDirectory?: string): Promise<OpenFMVProject> => {
   const validated = parseOpenFMVProject(project);
   const nextProject: OpenFMVProject = {
     ...validated,
@@ -407,7 +407,7 @@ export const saveProject = async (project: OpenFMVProject): Promise<OpenFMVProje
   };
 
   if (typeof window !== 'undefined' && window.openfmv?.saveProject) {
-    const savedProject = parseOpenFMVProject(await window.openfmv.saveProject(nextProject));
+    const savedProject = parseOpenFMVProject(await window.openfmv.saveProject(nextProject, sourceDirectory));
     const projects = listProjects();
     const existingIndex = projects.findIndex((item) => item.id === savedProject.id);
     const nextProjects = existingIndex >= 0
@@ -447,7 +447,7 @@ export const duplicateProject = async (id: string, newTitle?: string): Promise<O
     createdAt: timestamp,
     updatedAt: timestamp,
   };
-  return saveProject(copy);
+  return saveProject(copy, source.metadata.projectDirectory);
 };
 
 export const createAndSaveProject = async (title = 'Untitled Project'): Promise<OpenFMVProject> => {

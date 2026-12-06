@@ -5,6 +5,8 @@ try {
   fs = require('fs/promises');
 }
 const path = require('path');
+const { randomUUID } = require('crypto');
+const { COPYFILE_EXCL } = require('fs').constants;
 const { fileURLToPath, pathToFileURL } = require('url');
 const { classifyAssetSource, isProjectAssetSourceKind } = require('../shared/assetPaths');
 
@@ -15,6 +17,19 @@ const UNSUPPORTED_PROJECT_VERSION_MESSAGE = '此项目由旧版本创建，不�
 const ensureDir = async (target) => {
   await fs.mkdir(target, { recursive: true });
   return target;
+};
+
+const createExportDirectory = async (outputDirectory, gameTitle) => {
+  await ensureDir(outputDirectory);
+  for (let index = 1; ; index += 1) {
+    const directory = path.join(outputDirectory, index === 1 ? gameTitle : `${gameTitle}-${index}`);
+    try {
+      await fs.mkdir(directory);
+      return directory;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
 };
 
 let graphRuntimeCorePromise = null;
@@ -39,7 +54,8 @@ const sanitizeName = (value) => {
     .replace(/[\\/:*?"<>|]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
-    .trim() || 'OpenFMVGame';
+    .trim()
+    .replace(/[. ]+$/, '') || 'OpenFMVGame';
 };
 
 const toPosixPath = (value) => {
@@ -95,7 +111,7 @@ const resolveLocalPath = (sourcePath, baseDir) => {
   if (path.isAbsolute(sourcePath)) {
     return sourcePath;
   }
-  return path.resolve(baseDir || process.cwd(), sourcePath);
+  return path.resolve(baseDir || process.cwd(), toPosixPath(sourcePath));
 };
 
 const assetFolderForPath = (sourcePath) => {
@@ -231,31 +247,29 @@ const copyExportAsset = async (sourcePath, targetDir, usedNames, baseDir) => {
 };
 
 const copyProjectAsset = async (sourcePath, projectDir, usedNames, baseDir) => {
-  const normalizedRelative = toPosixPath(sourcePath);
-  if (!path.isAbsolute(sourcePath) && normalizedRelative.startsWith('assets/')) {
-    await fs.access(path.join(projectDir, normalizedRelative));
-    return normalizedRelative;
-  }
-
-  const absoluteSource = resolveLocalPath(sourcePath, baseDir || projectDir);
+  const absoluteSource = resolveLocalPath(sourcePath, baseDir);
   await fs.access(absoluteSource);
+  const existingPath = toPosixPath(path.relative(projectDir, absoluteSource));
+  if (existingPath.startsWith('assets/')) {
+    usedNames.add(existingPath.slice('assets/'.length).toLowerCase());
+    return existingPath;
+  }
 
   const parsed = path.parse(absoluteSource);
   const folder = assetFolderForPath(absoluteSource);
   const targetDir = await ensureDir(path.join(projectDir, 'assets', folder));
-  let fileName = parsed.base;
-  let index = 1;
-  while (usedNames.has(`${folder}/${fileName}`.toLowerCase())) {
-    fileName = `${parsed.name}-${index}${parsed.ext}`;
-    index += 1;
+  for (let index = 0; ; index += 1) {
+    const fileName = index === 0 ? parsed.base : `${parsed.name}-${index}${parsed.ext}`;
+    const key = `${folder}/${fileName}`.toLowerCase();
+    if (usedNames.has(key)) continue;
+    try {
+      await fs.copyFile(absoluteSource, path.join(targetDir, fileName), COPYFILE_EXCL);
+      usedNames.add(key);
+      return `assets/${folder}/${fileName}`;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
   }
-  usedNames.add(`${folder}/${fileName}`.toLowerCase());
-
-  const targetPath = path.join(targetDir, fileName);
-  if (path.resolve(absoluteSource) !== path.resolve(targetPath)) {
-    await fs.copyFile(absoluteSource, targetPath);
-  }
-  return toPosixPath(path.join('assets', folder, fileName));
 };
 
 const rewriteGraphMediaPaths = (graphData, pathMap) => {
@@ -300,49 +314,51 @@ const rewriteBakedSegmentPaths = (metadata, pathMap) => {
   }
 };
 
-const normalizeProjectAssets = async (project, projectDir) => {
+const normalizeProjectAssets = async (project, projectDir, sourceDirectory) => {
   validateProjectSchemaVersion(project);
   const nextProject = JSON.parse(JSON.stringify(project));
-  const baseDir = project.metadata?.projectDirectory || projectDir;
+  const baseDir = sourceDirectory || project.metadata?.projectDirectory || projectDir;
   const pathMap = new Map();
   const usedNames = new Set();
 
   const normalizePath = async (sourcePath) => {
     if (!isExportableAssetPath(sourcePath)) return sourcePath;
     if (pathMap.has(sourcePath)) return pathMap.get(sourcePath);
-    const relativePath = await copyProjectAsset(sourcePath, projectDir, usedNames, baseDir);
-    pathMap.set(sourcePath, relativePath);
-    return relativePath;
+    try {
+      const relativePath = await copyProjectAsset(sourcePath, projectDir, usedNames, baseDir);
+      pathMap.set(sourcePath, relativePath);
+      return relativePath;
+    } catch (error) {
+      if (sourceDirectory) throw error;
+      return sourcePath;
+    }
   };
 
-  nextProject.assets = await Promise.all((nextProject.assets || []).map(async (asset) => {
+  for (const asset of nextProject.assets || []) {
     const sourcePath = asset.path || asset.relativePath;
-    if (!sourcePath) return asset;
-    try {
+    if (sourcePath) {
       const relativePath = await normalizePath(sourcePath);
-      if (asset.relativePath) pathMap.set(asset.relativePath, relativePath);
-      return {
-        ...asset,
-        path: relativePath,
-        relativePath,
-      };
-    } catch {
-      return asset;
+      if (pathMap.has(sourcePath)) {
+        if (asset.relativePath) pathMap.set(asset.relativePath, relativePath);
+        asset.path = relativePath;
+        asset.relativePath = relativePath;
+      }
     }
-  }));
-
-  for (const mediaPath of collectGraphMediaPaths(nextProject.graphData)) {
-    try {
-      await normalizePath(mediaPath);
-    } catch {
+    for (const key of ['poster', 'thumbnail']) {
+      if (asset.metadata?.[key]) {
+        asset.metadata[key] = await normalizePath(asset.metadata[key]);
+      }
     }
   }
 
-  for (const bakedPath of collectBakedSegmentPaths(nextProject.metadata)) {
-    try {
-      await normalizePath(bakedPath);
-    } catch {
-    }
+  for (const mediaPath of [
+    ...collectGraphMediaPaths(nextProject.graphData),
+    ...collectBakedSegmentPaths(nextProject.metadata),
+  ]) {
+    await normalizePath(mediaPath);
+  }
+  if (nextProject.metadata?.coverImage) {
+    nextProject.metadata.coverImage = await normalizePath(nextProject.metadata.coverImage);
   }
 
   rewriteGraphMediaPaths(nextProject.graphData, pathMap);
@@ -357,11 +373,18 @@ const normalizeProjectAssets = async (project, projectDir) => {
   return nextProject;
 };
 
-const saveProjectToDirectory = async (project, projectDir) => {
+const saveProjectToDirectory = async (project, projectDir, sourceDirectory) => {
   validateProjectSchemaVersion(project);
   await ensureDir(projectDir);
   const projectPath = path.join(projectDir, 'project.openfmv.json');
-  const normalizedProject = await normalizeProjectAssets(project, projectDir);
+  const existing = await fs.readFile(projectPath, 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (existing !== null && JSON.parse(existing).id !== project.id) {
+    throw new Error('The selected directory already contains another OpenFMV project');
+  }
+  const normalizedProject = await normalizeProjectAssets(project, projectDir, sourceDirectory);
   const nextProject = {
     schemaVersion: OPENFMV_PROJECT_SCHEMA_VERSION,
     id: normalizedProject.id,
@@ -376,7 +399,13 @@ const saveProjectToDirectory = async (project, projectDir) => {
     createdAt: normalizedProject.createdAt,
     updatedAt: normalizedProject.updatedAt,
   };
-  await fs.writeFile(projectPath, JSON.stringify(nextProject, null, 2), 'utf8');
+  const tempPath = `${projectPath}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tempPath, JSON.stringify(nextProject, null, 2), 'utf8');
+    await fs.rename(tempPath, projectPath);
+  } finally {
+    await fs.rm(tempPath, { force: true });
+  }
   return nextProject;
 };
 
@@ -1365,10 +1394,7 @@ const createExportGamePayload = async ({ project, config, assetsDir }) => {
 const exportWebGamePackage = async ({ project, config }) => {
   validateProjectSchemaVersion(project);
   const gameTitle = sanitizeName(config.gameTitle || project.title);
-  const outputRoot = await ensureDir(config.outputDirectory);
-  const gameDir = path.join(outputRoot, gameTitle);
-  await fs.rm(gameDir, { recursive: true, force: true });
-  await ensureDir(gameDir);
+  const gameDir = await createExportDirectory(config.outputDirectory, gameTitle);
   const assetsDir = await ensureDir(path.join(gameDir, 'assets'));
   const { gameJson, graphRuntimeScript } = await createExportGamePayload({ project, config, assetsDir });
 
@@ -1381,10 +1407,7 @@ const exportWebGamePackage = async ({ project, config }) => {
 const exportGamePackage = async ({ project, config, electronExecutablePath, electronRuntimeDir }) => {
   validateProjectSchemaVersion(project);
   const gameTitle = sanitizeName(config.gameTitle || project.title);
-  const outputRoot = await ensureDir(config.outputDirectory);
-  const gameDir = path.join(outputRoot, gameTitle);
-  await fs.rm(gameDir, { recursive: true, force: true });
-  await ensureDir(gameDir);
+  const gameDir = await createExportDirectory(config.outputDirectory, gameTitle);
   await copyElectronRuntime(
     electronRuntimeDir || (electronExecutablePath ? path.dirname(electronExecutablePath) : null),
     electronExecutablePath,

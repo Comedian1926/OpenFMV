@@ -99,8 +99,9 @@ const getUnchangedTimeline = (timeline: NodeTimeline | null | undefined, ensured
 );
 
 const withSortedTracks = (timeline: NodeTimeline, options: { pruneEmptyTracks?: boolean } = {}): NodeTimeline => {
-  const { takes, activeTakeId, ...rest } = timeline;
+  const { takes, activeTakeId, takeClipId, ...rest } = timeline;
   const hasTakes = Array.isArray(takes) && takes.length > 0;
+  const hasBoundClip = takeClipId && timeline.tracks.some((track) => track.clips.some((clip) => clip.id === takeClipId));
   return {
     ...rest,
     version: NODE_TIMELINE_VERSION,
@@ -111,7 +112,7 @@ const withSortedTracks = (timeline: NodeTimeline, options: { pruneEmptyTracks?: 
         ...track,
         clips: [...track.clips].sort((first, second) => first.startTime - second.startTime),
       })),
-    ...(hasTakes ? { takes } : {}),
+    ...(hasTakes ? { takes, takeClipId: hasBoundClip ? takeClipId : null } : {}),
     ...(hasTakes && activeTakeId ? { activeTakeId } : {}),
   };
 };
@@ -2091,10 +2092,25 @@ const ensureMainMediaTrack = (tracks: TimelineTrack[]): { tracks: TimelineTrack[
   return { tracks: [mainTrack, ...tracks], mainTrackIndex: 0 };
 };
 
-const findPrimaryVisualClipIndex = (track: TimelineTrack): number => {
-  return track.clips.findIndex(
-    (clip): clip is TimelineMediaClip => clip.type === 'video' || clip.type === 'image'
-  );
+const getTakeClipTarget = (timeline: NodeTimeline) => {
+  const { tracks, mainTrackIndex } = ensureMainMediaTrack(timeline.tracks);
+  const boundTrackIndex = timeline.takeClipId
+    ? tracks.findIndex((track) => track.clips.some((clip) => (
+        clip.id === timeline.takeClipId && (clip.type === 'video' || clip.type === 'image')
+      )))
+    : -1;
+  const trackIndex = boundTrackIndex >= 0 ? boundTrackIndex : mainTrackIndex;
+  const track = tracks[trackIndex];
+  const clipIndex = boundTrackIndex >= 0
+    ? track.clips.findIndex((clip) => clip.id === timeline.takeClipId)
+    : timeline.takes?.length ? -1 : track.clips.findIndex((clip) => clip.type === 'video' || clip.type === 'image');
+  return {
+    tracks,
+    trackIndex,
+    clipIndex,
+    existingClip: clipIndex >= 0 ? track.clips[clipIndex] as TimelineMediaClip : undefined,
+    startTime: timeline.takes?.length ? Math.max(0, ...track.clips.map(getClipEndTime)) : 0,
+  };
 };
 
 const computeTimelineDurationFromTracks = (tracks: TimelineTrack[]): number => {
@@ -2131,7 +2147,8 @@ const createTakeFromPrimaryClip = (
 
 const buildPrimaryClipFromTake = (
   take: TimelineTake,
-  existingClip?: TimelineMediaClip
+  existingClip: TimelineMediaClip | undefined,
+  startTime: number
 ): TimelineMediaClip => {
   const duration = take.duration ?? existingClip?.duration ?? DEFAULT_MEDIA_CLIP_DURATION;
   return createMediaClip({
@@ -2141,7 +2158,7 @@ const buildPrimaryClipFromTake = (
     name: take.name,
     assetId: take.assetId,
     poster: take.poster,
-    startTime: existingClip ? existingClip.startTime : 0,
+    startTime: existingClip?.startTime ?? startTime,
     duration,
     sourceStart: take.sourceStart ?? 0,
     sourceDuration: take.mediaType === 'video' ? take.sourceDuration : undefined,
@@ -2164,16 +2181,16 @@ const buildPrimaryClipFromTake = (
 
 const replacePrimaryVisualClipOnTracks = (
   tracks: TimelineTrack[],
-  mainTrackIndex: number,
+  trackIndex: number,
+  clipIndex: number,
   nextPrimaryClip: TimelineMediaClip
 ): TimelineTrack[] => {
   return tracks.map((track, index) => {
-    if (index !== mainTrackIndex) return track;
-    const primaryIndex = findPrimaryVisualClipIndex(track);
-    if (primaryIndex >= 0) {
+    if (index !== trackIndex) return track;
+    if (clipIndex >= 0) {
       return {
         ...track,
-        clips: track.clips.map((clip, clipIndex) => (clipIndex === primaryIndex ? nextPrimaryClip : clip)),
+        clips: track.clips.map((clip, index) => (index === clipIndex ? nextPrimaryClip : clip)),
       };
     }
     return {
@@ -2193,10 +2210,7 @@ export const addTimelineTake = ({
   activate?: boolean;
 }): NodeTimeline => {
   const ensuredTimeline = ensureNodeTimeline(timeline);
-  const { tracks: ensuredTracks, mainTrackIndex } = ensureMainMediaTrack(ensuredTimeline.tracks);
-  const mainTrack = ensuredTracks[mainTrackIndex];
-  const primaryIndex = findPrimaryVisualClipIndex(mainTrack);
-  const existingPrimaryClip = primaryIndex >= 0 ? (mainTrack.clips[primaryIndex] as TimelineMediaClip) : undefined;
+  const { tracks, trackIndex, clipIndex, existingClip: existingPrimaryClip, startTime } = getTakeClipTarget(ensuredTimeline);
 
   let nextTakes = [...(ensuredTimeline.takes ?? [])];
   if (nextTakes.length === 0 && existingPrimaryClip) {
@@ -2221,14 +2235,15 @@ export const addTimelineTake = ({
       : nextTakes[0].id;
     return withSortedTracks({
       ...ensuredTimeline,
-      tracks: ensuredTracks,
+      tracks,
       takes: nextTakes,
       activeTakeId,
+      takeClipId: existingPrimaryClip?.id ?? null,
     });
   }
 
-  const nextPrimaryClip = buildPrimaryClipFromTake(nextTake, existingPrimaryClip);
-  const nextTracks = replacePrimaryVisualClipOnTracks(ensuredTracks, mainTrackIndex, nextPrimaryClip);
+  const nextPrimaryClip = buildPrimaryClipFromTake(nextTake, existingPrimaryClip, startTime);
+  const nextTracks = replacePrimaryVisualClipOnTracks(tracks, trackIndex, clipIndex, nextPrimaryClip);
   const nextDuration = computeTimelineDurationFromTracks(nextTracks);
 
   return withSortedTracks({
@@ -2237,6 +2252,7 @@ export const addTimelineTake = ({
     tracks: nextTracks,
     takes: nextTakes,
     activeTakeId: nextTake.id,
+    takeClipId: nextPrimaryClip.id,
   });
 };
 
@@ -2253,10 +2269,7 @@ export const selectTimelineTake = ({
     return ensuredTimeline;
   }
 
-  const { tracks: ensuredTracks, mainTrackIndex } = ensureMainMediaTrack(ensuredTimeline.tracks);
-  const mainTrack = ensuredTracks[mainTrackIndex];
-  const primaryIndex = findPrimaryVisualClipIndex(mainTrack);
-  const existingPrimaryClip = primaryIndex >= 0 ? (mainTrack.clips[primaryIndex] as TimelineMediaClip) : undefined;
+  const { tracks, trackIndex, clipIndex, existingClip: existingPrimaryClip, startTime } = getTakeClipTarget(ensuredTimeline);
 
   const syncedTakes = ensuredTimeline.activeTakeId && existingPrimaryClip
     ? currentTakes.map((item) => (
@@ -2271,8 +2284,8 @@ export const selectTimelineTake = ({
     return ensuredTimeline;
   }
 
-  const nextPrimaryClip = buildPrimaryClipFromTake(chosenTake, existingPrimaryClip);
-  const nextTracks = replacePrimaryVisualClipOnTracks(ensuredTracks, mainTrackIndex, nextPrimaryClip);
+  const nextPrimaryClip = buildPrimaryClipFromTake(chosenTake, existingPrimaryClip, startTime);
+  const nextTracks = replacePrimaryVisualClipOnTracks(tracks, trackIndex, clipIndex, nextPrimaryClip);
   const nextDuration = computeTimelineDurationFromTracks(nextTracks);
 
   return withSortedTracks({
@@ -2281,6 +2294,7 @@ export const selectTimelineTake = ({
     tracks: nextTracks,
     takes: syncedTakes,
     activeTakeId: chosenTake.id,
+    takeClipId: nextPrimaryClip.id,
   });
 };
 
@@ -2299,18 +2313,18 @@ export const removeTimelineTake = ({
 
   const remaining = currentTakes.filter((item) => item.id !== takeId);
   if (remaining.length === 0) {
-    const { takes: _removedTakes, activeTakeId: _removedActiveTakeId, ...rest } = ensuredTimeline;
+    const { takes: _removedTakes, activeTakeId: _removedActiveTakeId, takeClipId: _removedTakeClipId, ...rest } = ensuredTimeline;
     return withSortedTracks(rest);
   }
 
   if (ensuredTimeline.activeTakeId === takeId) {
     const nextActiveTake = remaining[0];
-    const { tracks: ensuredTracks, mainTrackIndex } = ensureMainMediaTrack(ensuredTimeline.tracks);
-    const mainTrack = ensuredTracks[mainTrackIndex];
-    const primaryIndex = findPrimaryVisualClipIndex(mainTrack);
-    const existingPrimaryClip = primaryIndex >= 0 ? (mainTrack.clips[primaryIndex] as TimelineMediaClip) : undefined;
-    const nextPrimaryClip = buildPrimaryClipFromTake(nextActiveTake, existingPrimaryClip);
-    const nextTracks = replacePrimaryVisualClipOnTracks(ensuredTracks, mainTrackIndex, nextPrimaryClip);
+    const { tracks, trackIndex, clipIndex, existingClip, startTime } = getTakeClipTarget(ensuredTimeline);
+    if (!existingClip) {
+      return { ...ensuredTimeline, takes: remaining, activeTakeId: nextActiveTake.id, takeClipId: null };
+    }
+    const nextPrimaryClip = buildPrimaryClipFromTake(nextActiveTake, existingClip, startTime);
+    const nextTracks = replacePrimaryVisualClipOnTracks(tracks, trackIndex, clipIndex, nextPrimaryClip);
     const nextDuration = computeTimelineDurationFromTracks(nextTracks);
 
     return withSortedTracks({
@@ -2351,10 +2365,7 @@ export const replaceTimelinePrimaryMedia = ({
   duration?: number;
 }): NodeTimeline => {
   const ensuredTimeline = ensureNodeTimeline(timeline);
-  const { tracks: ensuredTracks, mainTrackIndex } = ensureMainMediaTrack(ensuredTimeline.tracks);
-  const mainTrack = ensuredTracks[mainTrackIndex];
-  const primaryIndex = findPrimaryVisualClipIndex(mainTrack);
-  const existingPrimaryClip = primaryIndex >= 0 ? (mainTrack.clips[primaryIndex] as TimelineMediaClip) : undefined;
+  const { tracks, trackIndex, clipIndex, existingClip: existingPrimaryClip, startTime } = getTakeClipTarget(ensuredTimeline);
   const resolvedName = name?.trim() || src.split(/[\\/]/).pop() || mediaType;
 
   const nextPrimaryClip = existingPrimaryClip
@@ -2390,13 +2401,13 @@ export const replaceTimelinePrimaryMedia = ({
         name: resolvedName,
         assetId,
         poster,
-        startTime: 0,
+        startTime,
         duration,
         sourceStart: 0,
         sourceDuration: mediaType === 'video' && duration !== undefined ? duration : undefined,
       });
 
-  const nextTracks = replacePrimaryVisualClipOnTracks(ensuredTracks, mainTrackIndex, nextPrimaryClip);
+  const nextTracks = replacePrimaryVisualClipOnTracks(tracks, trackIndex, clipIndex, nextPrimaryClip);
   const nextDuration = computeTimelineDurationFromTracks(nextTracks);
 
   const currentTakes = ensuredTimeline.takes;
@@ -2413,7 +2424,7 @@ export const replaceTimelinePrimaryMedia = ({
     ...ensuredTimeline,
     duration: nextDuration,
     tracks: nextTracks,
-    ...(syncedTakes && syncedTakes.length > 0 ? { takes: syncedTakes, activeTakeId } : {}),
+    ...(syncedTakes && syncedTakes.length > 0 ? { takes: syncedTakes, activeTakeId, takeClipId: nextPrimaryClip.id } : {}),
   });
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createButtonClip, createMediaClip, createTimelineTrack } from '@/app/_core/schema';
+import { createButtonClip, createMediaClip, createTimelineTake, createTimelineTrack } from '@/app/_core/schema';
 import { AppEdge, AppNode, OpenFMVGraph } from '@/app/_types';
 import {
   buildNodeEffects,
@@ -201,6 +201,9 @@ describe('graphRuntime', () => {
         version: 3,
         duration: 6,
         bookmarks: [],
+        takes: [createTimelineTake({ id: 'detached', src: 'assets/alternate.mp4', mediaType: 'video' })],
+        activeTakeId: 'detached',
+        takeClipId: null,
         tracks: [
           createTimelineTrack('media', { id: 'media-track-main', mediaRole: 'main', clips: [gradedVideo] }),
           createTimelineTrack('media', { id: 'media-track-overlay', mediaRole: 'overlay', clips: [gradedImage] }),
@@ -209,6 +212,7 @@ describe('graphRuntime', () => {
     });
 
     const effects = buildNodeEffects(gradedNode, [], 3);
+    expect(effects).not.toContainEqual(expect.objectContaining({ src: 'assets/alternate.mp4' }));
     expect(effects).toContainEqual(expect.objectContaining({
       type: 'playMedia',
       mediaType: 'video',

@@ -350,7 +350,7 @@ export const openfmvIpcContract = {
   },
   saveProject: {
     channel: 'openfmv:save-project',
-    args: z.tuple([projectSchema]),
+    args: z.tuple([projectSchema, nonEmptyString.optional()]),
     result: projectSchema,
   },
   importAsset: {

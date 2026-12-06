@@ -309,6 +309,17 @@ describe('localProjects persistence v2', () => {
     expect(listProjects().map((item) => item.id)).toEqual(['asset-id']);
   });
 
+  it('passes the source directory separately when duplicating a desktop project', async () => {
+    const sourceDirectory = '/openfmv/original';
+    storage[PROJECTS_STORAGE_KEY] = JSON.stringify([{ ...project, metadata: { projectDirectory: sourceDirectory } }]);
+    const save = vi.fn(async (snapshot: OpenFMVProject) => snapshot);
+    Object.defineProperty(window, 'openfmv', { configurable: true, value: { saveProject: save } });
+
+    await duplicateProject(project.id, project.title);
+
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'asset-id', metadata: {} }), sourceDirectory);
+  });
+
   it('reads browser video metadata during asset import', async () => {
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,

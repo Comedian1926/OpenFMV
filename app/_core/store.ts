@@ -116,13 +116,21 @@ export const createProjectStore = (
   };
 
   return create<ProjectStoreState>()((set, get) => {
+    let projectSession = 0;
+    const pendingSaves = new Map<string, {
+      session: number;
+      revision: number;
+      directory?: string;
+      promise: Promise<OpenFMVProject>;
+    }>();
+
     const scheduleAutoSave = () => {
       clearAutoSaveTimer();
       if (!get().autoSaveEnabled) return;
       autoSaveTimer = setTimeout(() => {
         autoSaveTimer = null;
         const current = get();
-        if (current.dirty && current.project && current.status !== 'saving') {
+        if (current.dirty && current.project && current.status !== 'saving' && current.status !== 'loading') {
           void current.saveNow().catch(() => {});
         }
       }, autoSaveDelayMs);
@@ -151,6 +159,9 @@ export const createProjectStore = (
         const state = get();
         if (!state.project) {
           return { ok: false, error: 'No active project loaded' };
+        }
+        if (state.status === 'loading') {
+          return { ok: false, error: 'Project is being loaded' };
         }
         const source = dispatchOptions.source ?? 'ui';
         if (state.readOnlyByAi && source !== 'ai') {
@@ -211,6 +222,7 @@ export const createProjectStore = (
         if (!projectId) {
           const current = get();
           if (current.status !== 'idle' && current.status !== 'error') return;
+          projectSession += 1;
           clearAutoSaveTimer();
           lastCoalesceKey = null;
           set((state) => ({
@@ -230,33 +242,25 @@ export const createProjectStore = (
         }
 
         const current = get();
-        if (current.project?.id === projectId && current.status !== 'idle' && current.status !== 'error') {
+        if (current.project?.id === projectId && (current.status === 'ready' || current.status === 'saving')) {
           return;
         }
 
+        if (current.dirty && current.status !== 'loading') {
+          void current.flushPendingChanges().catch((error) => console.error('Failed to save previous project', error));
+        }
+        const session = ++projectSession;
         clearAutoSaveTimer();
         lastCoalesceKey = null;
         set({ status: 'loading', error: null });
         try {
+          const pending = pendingSaves.get(projectId);
+          if (pending) await pending.promise;
+          if (projectSession !== session) return;
           const loaded = await repository.getProject(projectId);
-          if (!loaded) {
-            set((state) => ({
-              project: null,
-              status: 'ready',
-              error: null,
-              past: [],
-              future: [],
-              revision: 0,
-              savedRevision: 0,
-              writeEpoch: state.writeEpoch + 1,
-              dirty: false,
-              readOnlyByAi: false,
-              aiTurnCheckpoint: null,
-            }));
-            return;
-          }
+          if (projectSession !== session) return;
           set((state) => ({
-            project: normalizeProjectForStore(loaded),
+            project: loaded ? normalizeProjectForStore(loaded) : null,
             status: 'ready',
             error: null,
             past: [],
@@ -269,6 +273,7 @@ export const createProjectStore = (
             aiTurnCheckpoint: null,
           }));
         } catch (error) {
+          if (projectSession !== session) return;
           set({
             status: 'error',
             error: error instanceof Error ? error.message : 'Failed to load project',
@@ -277,6 +282,7 @@ export const createProjectStore = (
       },
 
       loadProjectSnapshot: (project) => {
+        projectSession += 1;
         clearAutoSaveTimer();
         lastCoalesceKey = null;
         set((state) => ({
@@ -295,53 +301,66 @@ export const createProjectStore = (
       },
 
       saveNow: async (saveOptions) => {
-        clearAutoSaveTimer();
         const current = get();
-        if (!current.project) return null;
+        const project = current.project;
+        if (!project || current.status === 'loading') return null;
 
-        const targetRevision = current.revision;
-        set({ status: 'saving', error: null });
-        try {
-          const latestFromDisk = current.project.id ? await repository.getProject(current.project.id) : null;
-          const baseProject = latestFromDisk ?? current.project;
-          const mergedAssets = current.project.assets.length > 0
-            ? current.project.assets
-            : (latestFromDisk?.assets ?? []);
-          const snapshot = createProjectSnapshot(
-            baseProject,
-            current.project.title,
-            current.project.graphData.nodes,
-            current.project.graphData.edges,
-            mergedAssets
-          );
-          const projectToSave: OpenFMVProject = {
-            ...snapshot,
-            metadata: {
-              ...snapshot.metadata,
-              ...current.project.metadata,
-              ...(saveOptions?.projectDirectory ? { projectDirectory: saveOptions.projectDirectory } : {}),
-            },
-          };
-
-          const savedProject = normalizeProjectForStore(await repository.saveProject(projectToSave));
-          set((state) => {
-            const stillSameRevision = state.revision === targetRevision;
-            return {
-              project: stillSameRevision ? savedProject : state.project,
-              status: 'ready',
-              error: null,
-              savedRevision: targetRevision,
-              dirty: !stillSameRevision,
-            };
-          });
-          return savedProject;
-        } catch (error) {
-          set({
-            status: 'error',
-            error: error instanceof Error ? error.message : 'Failed to save project',
-          });
-          throw error;
+        const session = projectSession;
+        const revision = current.revision;
+        const directory = saveOptions?.projectDirectory;
+        const previousSave = pendingSaves.get(project.id);
+        if (previousSave?.session === session && previousSave.revision === revision && previousSave.directory === directory) {
+          return previousSave.promise;
         }
+
+        clearAutoSaveTimer();
+        const isLatestSave = () => pendingSaves.get(project.id)?.promise === promise;
+        const promise: Promise<OpenFMVProject> = Promise.resolve(previousSave?.promise).catch(() => undefined).then(async (previous) => {
+          try {
+            const latestFromDisk = project.id ? await repository.getProject(project.id) : null;
+            const snapshot = createProjectSnapshot(
+              latestFromDisk ?? project,
+              project.title,
+              project.graphData.nodes,
+              project.graphData.edges,
+              project.assets.length > 0 ? project.assets : (latestFromDisk?.assets ?? [])
+            );
+            const targetDirectory = directory ?? previous?.metadata.projectDirectory;
+            const savedProject = normalizeProjectForStore(await repository.saveProject({
+              ...snapshot,
+              metadata: {
+                ...snapshot.metadata,
+                ...project.metadata,
+                ...(targetDirectory ? { projectDirectory: targetDirectory } : {}),
+              },
+            }));
+            if (isLatestSave() && projectSession === session) {
+              const dirty = get().revision !== revision;
+              set({
+                ...(dirty ? {} : { project: savedProject }),
+                status: 'ready',
+                error: null,
+                savedRevision: revision,
+                dirty,
+              });
+              if (dirty && autoSaveTimer === null) scheduleAutoSave();
+            }
+            return savedProject;
+          } catch (error) {
+            if (isLatestSave() && projectSession === session) {
+              set({
+                status: 'error',
+                error: error instanceof Error ? error.message : 'Failed to save project',
+              });
+            }
+            throw error;
+          } finally {
+            if (isLatestSave()) pendingSaves.delete(project.id);
+          }
+        });
+        pendingSaves.set(project.id, { session, revision, directory, promise });
+        set({ status: 'saving', error: null });
+        return promise;
       },
 
       flushPendingChanges: async () => {
@@ -352,6 +371,7 @@ export const createProjectStore = (
       },
 
       resetSession: () => {
+        projectSession += 1;
         clearAutoSaveTimer();
         lastCoalesceKey = null;
         set({
@@ -380,7 +400,7 @@ export const createProjectStore = (
 
       undo: () => {
         const state = get();
-        if (!state.project || state.readOnlyByAi || state.past.length === 0) return false;
+        if (!state.project || state.status === 'loading' || state.readOnlyByAi || state.past.length === 0) return false;
         const previous = state.past[state.past.length - 1];
         const nextPast = state.past.slice(0, -1);
         const nextFuture = [cloneProject(state.project), ...state.future].slice(0, MAX_HISTORY_LENGTH);
@@ -400,7 +420,7 @@ export const createProjectStore = (
 
       redo: () => {
         const state = get();
-        if (!state.project || state.readOnlyByAi || state.future.length === 0) return false;
+        if (!state.project || state.status === 'loading' || state.readOnlyByAi || state.future.length === 0) return false;
         const next = state.future[0];
         const nextFuture = state.future.slice(1);
         const nextPast = [...state.past, cloneProject(state.project)].slice(-MAX_HISTORY_LENGTH);

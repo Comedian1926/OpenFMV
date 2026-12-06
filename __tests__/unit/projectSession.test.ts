@@ -307,6 +307,48 @@ describe('ProjectStore (useProjectStore)', () => {
     expect(store.getState().dirty).toBe(false);
   });
 
+  it('keeps the new project active when a delayed save from the previous project finishes', async () => {
+    const nextProject = { ...project, id: 'project-2', title: 'Next project' };
+    savedProjects.push(nextProject);
+    let finishSave!: () => void;
+    const write = new Promise<void>((resolve) => { finishSave = resolve; });
+    vi.mocked(repository.saveProject).mockImplementationOnce(async (snapshot) => {
+      await write;
+      return snapshot;
+    });
+    const store = createProjectStore(repository);
+    await store.getState().loadProject(project.id);
+
+    const saving = store.getState().saveNow();
+    await store.getState().loadProject(nextProject.id);
+    finishSave();
+    await saving;
+
+    expect(store.getState().project?.id).toBe(nextProject.id);
+  });
+
+  it('autosaves edits made while an earlier save is still writing', async () => {
+    vi.useFakeTimers();
+    const store = createProjectStore(repository, { autoSaveDelayMs: 10 });
+    await store.getState().loadProject(project.id);
+    let finishSave!: () => void;
+    vi.mocked(repository.saveProject).mockImplementationOnce(async (snapshot) => {
+      await new Promise<void>((resolve) => { finishSave = resolve; });
+      return snapshot;
+    });
+
+    store.getState().dispatch({ type: 'project.setTitle', payload: { title: 'First edit' } });
+    await vi.advanceTimersByTimeAsync(10);
+    store.getState().dispatch({ type: 'project.setTitle', payload: { title: 'Second edit' } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(repository.saveProject).toHaveBeenCalledTimes(1);
+    finishSave();
+    await vi.advanceTimersByTimeAsync(20);
+
+    expect(repository.saveProject).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Second edit' }));
+    expect(store.getState().dirty).toBe(false);
+  });
+
   it('does not reload and discard dirty state when the active project id is requested again', async () => {
     const store = createProjectStore(repository);
     store.getState().setAutoSaveEnabled(false);

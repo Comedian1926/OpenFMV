@@ -8,7 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { initializeAutoUpdates } = require('./auto-updates');
-const { exportWebGamePackage, sanitizeName, saveProjectToDirectory } = require('./exporter');
+const { exportWebGamePackage, saveProjectToDirectory } = require('./exporter');
 const {
   mediaPluginDefinitions,
   getDefaultMediaProvidersConfig,
@@ -562,10 +562,11 @@ registerIpcHandler(ipcMain, 'openProject', async () => {
   }
 });
 
-registerIpcHandler(ipcMain, 'saveProject', async (_event, project) => {
+registerIpcHandler(ipcMain, 'saveProject', async (_event, project, sourceDirectory) => {
   const workspace = await getWorkspaceDir();
-  const projectDir = await ensureDir(project.metadata?.projectDirectory || path.join(workspace, sanitizeName(project.title)));
-  return saveProjectToDirectory(project, projectDir);
+  const directoryId = crypto.createHash('sha256').update(project.id).digest('hex');
+  const projectDir = project.metadata?.projectDirectory || path.join(workspace, directoryId);
+  return saveProjectToDirectory(project, projectDir, sourceDirectory);
 });
 
 registerIpcHandler(ipcMain, 'importAsset', async (_event, filePath) => {

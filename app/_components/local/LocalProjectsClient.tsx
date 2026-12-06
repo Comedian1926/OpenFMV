@@ -502,8 +502,13 @@ export default function LocalProjectsClient() {
   };
 
   const handleDuplicate = async (project: OpenFMVProject) => {
-    await duplicateProject(project.id, t('copyTitle', { title: project.title }));
-    refreshProjects();
+    try {
+      await duplicateProject(project.id, t('copyTitle', { title: project.title }));
+      refreshProjects();
+    } catch (error) {
+      console.error('Failed to duplicate local project', error);
+      alert(error instanceof Error ? error.message : t('openProjectFailed'));
+    }
   };
 
   const handleImportAssets = async (files: FileList | null) => {

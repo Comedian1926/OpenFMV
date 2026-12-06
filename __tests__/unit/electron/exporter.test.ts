@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, stat, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { createRequire } from 'module';
@@ -73,6 +73,61 @@ const createV3ButtonClip = (overrides: Record<string, unknown>) => ({
 });
 
 describe('game exporter (schemaVersion 2 / timeline v3)', () => {
+  it('preserves an existing directory and gives concurrent exports distinct paths', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'openfmv-export-collision-'));
+    try {
+      const existingDirectory = join(root, 'Game');
+      await mkdir(existingDirectory);
+      const notes = join(existingDirectory, 'notes.txt');
+      await writeFile(notes, 'Keep this');
+      const project = { schemaVersion: 2, id: 'original', title: 'Game', graphData: { nodes: [], edges: [] } };
+      const config = { outputDirectory: root };
+      const results = await Promise.all([
+        exportWebGamePackage({ project, config }),
+        exportWebGamePackage({ project, config }),
+      ]);
+
+      expect(results.map((result) => result.outputDirectory).sort()).toEqual([join(root, 'Game-2'), join(root, 'Game-3')]);
+      await expect(readFile(notes, 'utf8')).resolves.toBe('Keep this');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('copies relative media from the source directory and rejects overwriting another project', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'openfmv-save-copy-'));
+    try {
+      const source = join(root, 'source');
+      const destination = join(root, 'copy');
+      const video = 'assets/videos/clip.mp4';
+      const poster = 'assets/images/poster.png';
+      await mkdir(join(source, 'assets', 'videos'), { recursive: true });
+      await mkdir(join(source, 'assets', 'images'), { recursive: true });
+      await writeFile(join(source, video), 'Video');
+      await writeFile(join(source, poster), 'Poster');
+      const project = {
+        schemaVersion: 2,
+        id: 'original',
+        title: 'Game',
+        graphData: { nodes: [{ data: { timeline: { version: 3, tracks: [
+          createV3Track({ clips: [createV3MediaClip({ type: 'video', src: video, poster })] }),
+        ] } } }], edges: [] },
+        assets: [{ path: video, relativePath: video, metadata: { poster } }],
+        metadata: { coverImage: poster },
+      };
+      await saveProjectToDirectory(project, source);
+      const copy = { ...project, id: 'copy' };
+      await expect(saveProjectToDirectory(copy, source)).rejects.toThrow('another OpenFMV project');
+      await saveProjectToDirectory(copy, destination, source);
+
+      await expect(readFile(join(destination, video), 'utf8')).resolves.toBe('Video');
+      await expect(readFile(join(destination, poster), 'utf8')).resolves.toBe('Poster');
+      expect(JSON.parse(await readFile(join(source, 'project.openfmv.json'), 'utf8')).id).toBe('original');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('rejects projects whose schemaVersion is not 2', async () => {
     const root = await mkdtemp(join(tmpdir(), 'openfmv-export-v1-reject-'));
     const legacyProject = {

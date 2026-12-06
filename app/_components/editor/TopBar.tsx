@@ -239,7 +239,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
       } catch (bakeError) {
         console.warn('Segment baking skipped; falling back to live v3 export', bakeError);
       }
-      await window.openfmv.exportGame(exportProject, {
+      const result = await window.openfmv.exportGame(exportProject, {
         gameTitle: exportProject.title,
         outputDirectory,
         locale,
@@ -249,7 +249,7 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
         includeDebugOverlay: false,
       });
       showExportStatus(t('exportComplete'));
-      alert(t('exportComplete'));
+      alert(`${t('exportComplete')}\n${result.outputDirectory}`);
     } catch (error) {
       console.error('Failed to export game', error);
       alert(t('exportFailed'));

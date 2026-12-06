@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AppEdge, AppNode, NodeTimeline, OpenFMVGraph } from '@/app/_types';
 import {
+  addTimelineTake,
   addTimelineTrack,
   buildAudioWaveformPeaks,
   buildPreviewSnapTargets,
@@ -12,6 +13,7 @@ import {
   createInteractionClip,
   createMediaClip,
   createTimelineKeyframeClipboardItems,
+  createTimelineTrack,
   deleteTimelineClips,
   deleteTimelineClipsWithRipple,
   deleteTimelineTrack,
@@ -49,6 +51,7 @@ import {
   reorderTimelineTrack,
   resolveTimelineClipKeyframes,
   selectTimelineClipIdsInRange,
+  selectTimelineTake,
   setTimelineClipKeyframesInterpolation,
   setTimelineClipsEnabled,
   setTimelineClipsHidden,
@@ -91,6 +94,25 @@ describe('NodeTimeline v3', () => {
     expect(timeline.tracks.map((track) => track.type)).toEqual(['media', 'interaction']);
     expect(timeline.duration).toBeGreaterThan(0);
     expect(timeline.bookmarks).toEqual([]);
+  });
+
+  it('keeps a later clip and the outgoing take intact after deleting the bound clip', () => {
+    const first = createMediaClip({ id: 'first', type: 'video', src: 'assets/first.mp4', duration: 2 });
+    const second = createMediaClip({ id: 'second', type: 'video', src: 'assets/later.mp4', startTime: 2, duration: 2 });
+    const timeline = addTimelineTake({
+      timeline: ensureNodeTimeline({ tracks: [createTimelineTrack('media', { mediaRole: 'main', clips: [first, second] })] }),
+      take: { id: 'alternate', src: 'assets/alternate.mp4', mediaType: 'video', duration: 2 },
+    });
+    const legacyTimeline = { ...timeline, takeClipId: undefined };
+    expect(ensureNodeTimeline(legacyTimeline).takeClipId).toBe(first.id);
+
+    const deleted = deleteTimelineClips({ timeline: legacyTimeline, clipIds: [first.id] });
+    expect(deleted.takeClipId).toBeNull();
+    const selected = selectTimelineTake({ timeline: deleted, takeId: timeline.takes![0].id });
+
+    expect(findTimelineClip(selected, second.id)?.clip).toEqual(second);
+    expect(findTimelineClip(selected, selected.takeClipId!)?.clip).toMatchObject({ src: first.src, startTime: 4 });
+    expect(selected.takes?.find((take) => take.id === 'alternate')?.src).toBe('assets/alternate.mp4');
   });
 
   it('creates normal button clips without QTE config by default', () => {
