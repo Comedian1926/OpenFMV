@@ -4,6 +4,7 @@ try {
 } catch {
   fs = require('fs/promises');
 }
+const fsSync = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
 const { COPYFILE_EXCL } = require('fs').constants;
@@ -413,17 +414,45 @@ const escapeScriptJson = (value) => {
   return value.replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 };
 
+let cachedExportFaviconLink = null;
+
+const getExportFaviconLink = () => {
+  if (cachedExportFaviconLink !== null) return cachedExportFaviconLink;
+  try {
+    const svgPath = path.join(__dirname, '..', 'public', 'logo.svg');
+    const svgContent = fsSync.readFileSync(svgPath, 'utf8').trim();
+    const encoded = Buffer.from(svgContent, 'utf8').toString('base64');
+    cachedExportFaviconLink = `\n  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${encoded}" />`;
+  } catch {
+    cachedExportFaviconLink = '';
+  }
+  return cachedExportFaviconLink;
+};
+
 const createGameShellMain = (config) => `
 const { app, BrowserWindow } = require('electron');
+const fs = require('fs');
 const path = require('path');
 
+const resolveGameIconPath = () => {
+  if (process.platform === 'win32' && fs.existsSync(path.join(__dirname, 'icon.ico'))) {
+    return path.join(__dirname, 'icon.ico');
+  }
+  if (fs.existsSync(path.join(__dirname, 'icon.png'))) {
+    return path.join(__dirname, 'icon.png');
+  }
+  return undefined;
+};
+
 const createWindow = () => {
+  const icon = resolveGameIconPath();
   const win = new BrowserWindow({
     width: ${Number(config.resolution?.width) || 1280},
     height: ${Number(config.resolution?.height) || 720},
     fullscreen: ${config.windowMode === 'fullscreen'},
     frame: ${config.windowMode !== 'borderless'},
     backgroundColor: '#000000',
+    ...(icon ? { icon } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false
@@ -474,7 +503,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>OpenFMV Game</title>
+  <title>OpenFMV Game</title>${getExportFaviconLink()}
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: #050505; color: white; font-family: Inter, Arial, sans-serif; overflow: hidden; }
     #app { position: fixed; inset: 0; background: linear-gradient(135deg,#0a0a0c,#141418); }
@@ -1429,6 +1458,11 @@ const exportGamePackage = async ({ project, config, electronExecutablePath, elec
   await fs.writeFile(path.join(resourcesAppDir, 'package.json'), JSON.stringify({ name: 'openfmv-exported-game', main: 'main.js' }, null, 2), 'utf8');
   await fs.writeFile(path.join(resourcesAppDir, 'main.js'), createGameShellMain(config), 'utf8');
   await fs.writeFile(path.join(resourcesAppDir, 'index.html'), createGameShellHtml(gameJson, graphRuntimeScript), 'utf8');
+
+  const publicDir = path.join(__dirname, '..', 'public');
+  for (const [sourceName, targetName] of [['logo.ico', 'icon.ico'], ['logo.png', 'icon.png']]) {
+    await fs.copyFile(path.join(publicDir, sourceName), path.join(resourcesAppDir, targetName)).catch(() => {});
+  }
 
   await fs.writeFile(path.join(gameDir, 'README.txt'), 'Double-click the game executable in this folder to launch the exported OpenFMV game.', 'utf8');
   return { outputDirectory: gameDir };

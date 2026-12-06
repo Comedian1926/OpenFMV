@@ -155,6 +155,7 @@ const aiSessionStartOptionsSchema: z.ZodType<AiSessionStartOptions> = z.object({
   paseoPassword: z.string().optional(),
   backend: enumFrom(['paseo', 'scripted']).optional(),
   conversationContext: z.string().optional(),
+  mentionedPluginIds: z.array(z.string()).optional(),
 });
 
 const paseoDaemonProbeOptionsSchema: z.ZodType<PaseoDaemonProbeOptions> = z.object({

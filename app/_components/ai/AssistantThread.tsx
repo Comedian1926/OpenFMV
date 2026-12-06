@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import {
@@ -9,6 +9,7 @@ import {
   groupPartByType,
   MessagePrimitive,
   ThreadPrimitive,
+  useAui,
   useAuiState,
 } from '@assistant-ui/react';
 import {
@@ -17,16 +18,41 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Plus,
   Settings2,
   Sparkles,
   Undo2,
+  X,
 } from 'lucide-react';
 
+import { AssetTypeIcon } from '@/app/_components/ui/icons';
+import type { StoredChatAttachment } from '@/app/_core/ai';
+import {
+  canUseNativeAssetPicker,
+  importAssetFile,
+  importAssetFromNativePicker,
+} from '@/app/_core/persistence';
+import type { OpenFMVAsset } from '@/app/_types';
+import { AddContextPopover } from './AddContextPopover';
 import { AssistantMarkdownText } from './AssistantMarkdownText';
 import { AssistantReasoningGroup, AssistantReasoningText } from './AssistantReasoningPart';
 import { AssistantToolGroup, AssistantToolPart } from './AssistantToolPart';
 import type { DaemonConnectionState, SelectableModelOption } from './paseoSettings';
+import { PluginAppIcon } from './PluginBrandIcon';
+import { PluginMentionPopover } from './PluginMentionPopover';
+import {
+  applyPluginMentionSelection,
+  detectActiveMentionQuery,
+  extractMentionedPluginIds,
+  filterPluginMentionOptions,
+  findAtomicMentionBeforeCaret,
+  insertAtTrigger,
+  PluginMentionOption,
+  removePluginMentionById,
+  tokenizeTextWithPluginMentions,
+} from './pluginMentions';
 import { PaseoProviderIcon } from './ProviderIcon';
+import { useMediaPluginsCatalog } from './useMediaPluginsCatalog';
 
 export interface AssistantThreadProps {
   projectOpen: boolean;
@@ -38,8 +64,14 @@ export interface AssistantThreadProps {
   hasAiCheckpoint: boolean;
   isRunning: boolean;
   sessionActive: boolean;
+  pendingAttachments: StoredChatAttachment[];
+  attachmentsByMessageId: ReadonlyMap<string, StoredChatAttachment[]>;
+  onAddAssetAttachments: (assets: OpenFMVAsset[]) => void;
+  onRemoveAttachment: (attachmentId: string) => void;
+  onSubmitPendingAttachments: () => void;
   onSelectModel: (value: string) => void;
   onOpenSettings?: () => void;
+  onOpenPluginSettings?: () => void;
   onRetryProbe: () => void;
   onStop: () => void;
   onRevertTurn: () => void;
@@ -54,6 +86,7 @@ interface UserMessageActionsContextValue {
   hasAiCheckpoint: boolean;
   isRunning: boolean;
   selectedUserMessageId: string | null;
+  attachmentsByMessageId: ReadonlyMap<string, StoredChatAttachment[]>;
   onToggleSelectUserMessage: (messageId: string) => void;
   onRevertTurn: () => void;
 }
@@ -62,9 +95,59 @@ const UserMessageActionsContext = createContext<UserMessageActionsContextValue>(
   hasAiCheckpoint: false,
   isRunning: false,
   selectedUserMessageId: null,
+  attachmentsByMessageId: new Map(),
   onToggleSelectUserMessage: () => {},
   onRevertTurn: () => {},
 });
+
+interface MentionCatalogContextValue {
+  optionsById: ReadonlyMap<string, PluginMentionOption>;
+  knownPluginIds: ReadonlySet<string>;
+}
+
+const MentionCatalogContext = createContext<MentionCatalogContextValue>({
+  optionsById: new Map(),
+  knownPluginIds: new Set(),
+});
+
+const UserMessageText: React.FC<{ text: string }> = memo(({ text }) => {
+  const { optionsById, knownPluginIds } = useContext(MentionCatalogContext);
+  const tokens = useMemo(
+    () => tokenizeTextWithPluginMentions(text, knownPluginIds),
+    [knownPluginIds, text]
+  );
+
+  if (tokens.every((token) => token.type === 'text')) {
+    return <>{text}</>;
+  }
+
+  return (
+    <>
+      {tokens.map((token, index) => {
+        if (token.type === 'text') {
+          return <React.Fragment key={index}>{token.value}</React.Fragment>;
+        }
+        const plugin = optionsById.get(token.pluginId);
+        return (
+          <span
+            key={`${token.pluginId}-${index}`}
+            data-testid={`ai-message-mention-${token.pluginId}`}
+            title={plugin ? `${plugin.name} (@${plugin.id})` : token.value}
+            className="mx-0.5 inline-flex items-center gap-1 rounded-[6px] border border-[#d97757]/35 bg-[#d97757]/16 px-1.5 py-[1px] align-baseline text-[12.5px] font-medium text-[#f5b49d]"
+          >
+            <PluginAppIcon pluginId={token.pluginId} label={plugin?.shortName} size="xs" />
+            <span>{token.value}</span>
+          </span>
+        );
+      })}
+    </>
+  );
+});
+UserMessageText.displayName = 'UserMessageText';
+
+const USER_MESSAGE_PART_COMPONENTS = {
+  Text: UserMessageText,
+};
 
 const UserMessage: React.FC = memo(() => {
   const t = useTranslations('ai');
@@ -83,12 +166,14 @@ const UserMessage: React.FC = memo(() => {
     hasAiCheckpoint,
     isRunning,
     selectedUserMessageId,
+    attachmentsByMessageId,
     onToggleSelectUserMessage,
     onRevertTurn,
   } = useContext(UserMessageActionsContext);
 
   const isSelected = Boolean(messageId) && selectedUserMessageId === messageId;
   const canRevertThisMessage = isLatestUserMessage && hasAiCheckpoint && !isRunning;
+  const messageAttachments = messageId ? attachmentsByMessageId.get(messageId) ?? [] : [];
 
   const handleBubbleClick = () => {
     if (!messageId) return;
@@ -109,7 +194,21 @@ const UserMessage: React.FC = memo(() => {
             : 'border-white/[0.06] bg-[#262624]'
         }`}
       >
-        <MessagePrimitive.Parts />
+        {messageAttachments.length > 0 && (
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+            {messageAttachments.map((att) => (
+              <span
+                key={att.id}
+                data-testid={`ai-message-attachment-${att.id}`}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-[7px] border border-white/[0.1] bg-white/[0.05] px-2 py-0.5 text-[11.5px] font-medium text-[#e6e4dc]"
+              >
+                <AssetTypeIcon type={att.type} size={12} className="shrink-0 text-[#c2c0b6]" />
+                <span className="max-w-[180px] truncate">{att.name}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        <MessagePrimitive.Parts components={USER_MESSAGE_PART_COMPONENTS} />
       </div>
 
       <div
@@ -270,19 +369,305 @@ export const AssistantThread: React.FC<AssistantThreadProps> = ({
   selectedModel,
   hasAiCheckpoint,
   isRunning,
+  pendingAttachments,
+  attachmentsByMessageId,
+  onAddAssetAttachments,
+  onRemoveAttachment,
+  onSubmitPendingAttachments,
   onSelectModel,
   onOpenSettings,
+  onOpenPluginSettings,
   onRetryProbe,
   onStop,
   onRevertTurn,
 }) => {
   const t = useTranslations('ai');
   const chatT = useTranslations('chat');
+  const aui = useAui();
+  const composerText = useAuiState((s) => s.composer.text);
+  const {
+    options: mentionOptions,
+    optionsById: mentionOptionsById,
+    knownPluginIds,
+    inspectJimengOnce,
+  } = useMediaPluginsCatalog();
   const modelMenuContainerRef = useRef<HTMLDivElement>(null);
+  const addContextMenuContainerRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const composerRootRef = useRef<HTMLDivElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const highlightBackdropRef = useRef<HTMLDivElement>(null);
+  const pendingCaretRef = useRef<number | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [addContextMenuOpen, setAddContextMenuOpen] = useState(false);
   const [selectedUserMessageId, setSelectedUserMessageId] = useState<string | null>(null);
+  const [caretIndex, setCaretIndex] = useState(0);
+  const [dismissedQueryStart, setDismissedQueryStart] = useState<number | null>(null);
+  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
 
   const canSend = projectOpen && bridgeAvailable && !isRunning;
+
+  const activeMentionQuery = useMemo(() => {
+    if (!canSend) return null;
+    const effectiveCaret = Math.min(caretIndex, composerText.length);
+    return detectActiveMentionQuery(composerText, effectiveCaret);
+  }, [canSend, caretIndex, composerText]);
+
+  const isMentionOpen =
+    Boolean(activeMentionQuery) && dismissedQueryStart !== activeMentionQuery?.start;
+
+  const filteredMentionOptions = useMemo(
+    () => filterPluginMentionOptions(mentionOptions, activeMentionQuery?.query ?? ''),
+    [activeMentionQuery?.query, mentionOptions]
+  );
+
+  const safeMentionActiveIndex =
+    filteredMentionOptions.length > 0
+      ? Math.min(mentionActiveIndex, filteredMentionOptions.length - 1)
+      : 0;
+
+  const mentionedPluginIds = useMemo(
+    () => extractMentionedPluginIds(composerText, knownPluginIds),
+    [composerText, knownPluginIds]
+  );
+
+  const highlightTokens = useMemo(
+    () => tokenizeTextWithPluginMentions(composerText, knownPluginIds),
+    [composerText, knownPluginIds]
+  );
+
+  const hasMentionHighlights = mentionedPluginIds.length > 0;
+
+  const mentionCatalogValue = useMemo<MentionCatalogContextValue>(
+    () => ({
+      optionsById: mentionOptionsById,
+      knownPluginIds,
+    }),
+    [knownPluginIds, mentionOptionsById]
+  );
+
+  useEffect(() => {
+    if (!isMentionOpen) return;
+    inspectJimengOnce();
+  }, [inspectJimengOnce, isMentionOpen]);
+
+  useEffect(() => {
+    setMentionActiveIndex(0);
+  }, [activeMentionQuery?.query, activeMentionQuery?.start]);
+
+  useEffect(() => {
+    if (!activeMentionQuery) {
+      setDismissedQueryStart(null);
+    }
+  }, [activeMentionQuery]);
+
+  useEffect(() => {
+    if (!isMentionOpen) return;
+    const handleOutsidePointer = (event: MouseEvent) => {
+      if (!composerRootRef.current?.contains(event.target as Node)) {
+        setDismissedQueryStart(activeMentionQuery?.start ?? null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsidePointer);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsidePointer);
+    };
+  }, [activeMentionQuery?.start, isMentionOpen]);
+
+  useLayoutEffect(() => {
+    const pendingCaret = pendingCaretRef.current;
+    if (pendingCaret === null) return;
+    pendingCaretRef.current = null;
+    const el = composerInputRef.current;
+    if (!el) return;
+    const clamped = Math.min(pendingCaret, el.value.length);
+    el.focus();
+    el.setSelectionRange(clamped, clamped);
+  }, [composerText]);
+
+  const setComposerValueAndCaret = useCallback(
+    (nextText: string, nextCaret: number) => {
+      pendingCaretRef.current = nextCaret;
+      aui.composer.setText(nextText);
+      setCaretIndex(nextCaret);
+      setDismissedQueryStart(null);
+    },
+    [aui]
+  );
+
+  const handleSelectMentionPlugin = useCallback(
+    (plugin: PluginMentionOption) => {
+      const range = activeMentionQuery ?? {
+        start: composerText.length,
+        end: composerText.length,
+      };
+      const applied = applyPluginMentionSelection(composerText, range, plugin.id);
+      setComposerValueAndCaret(applied.text, applied.caretIndex);
+    },
+    [activeMentionQuery, composerText, setComposerValueAndCaret]
+  );
+
+  useEffect(() => {
+    if (!addContextMenuOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (!addContextMenuContainerRef.current?.contains(event.target as Node)) {
+        setAddContextMenuOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAddContextMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [addContextMenuOpen]);
+
+  const handleImportFilesFromInput = useCallback(
+    async (files: FileList | File[]) => {
+      const list = Array.from(files);
+      if (list.length === 0) return;
+      try {
+        const imported: OpenFMVAsset[] = [];
+        for (const file of list) {
+          imported.push(await importAssetFile(file));
+        }
+        if (imported.length > 0) {
+          onAddAssetAttachments(imported);
+        }
+      } catch (error) {
+        console.error('Failed to attach files to AI chat:', error);
+      }
+    },
+    [onAddAssetAttachments]
+  );
+
+  const handleSelectFilesFromMenu = useCallback(async () => {
+    setAddContextMenuOpen(false);
+    if (!canSend) return;
+    if (canUseNativeAssetPicker()) {
+      try {
+        const asset = await importAssetFromNativePicker();
+        if (asset) {
+          onAddAssetAttachments([asset]);
+        }
+      } catch (error) {
+        console.error('Failed to attach native asset to AI chat:', error);
+      }
+      return;
+    }
+    fileInputRef.current?.click();
+  }, [canSend, onAddAssetAttachments]);
+
+  const handleSelectMentionsFromMenu = useCallback(() => {
+    setAddContextMenuOpen(false);
+    if (!canSend) return;
+    const el = composerInputRef.current;
+    const selStart = el?.selectionStart ?? composerText.length;
+    const selEnd = el?.selectionEnd ?? selStart;
+    const inserted = insertAtTrigger(composerText, selStart, selEnd);
+    setComposerValueAndCaret(inserted.text, inserted.caretIndex);
+  }, [canSend, composerText, setComposerValueAndCaret]);
+
+  const handleRemoveMentionedPlugin = useCallback(
+    (pluginId: string) => {
+      const nextText = removePluginMentionById(composerText, pluginId);
+      const nextCaret = Math.min(caretIndex, nextText.length);
+      setComposerValueAndCaret(nextText, nextCaret);
+    },
+    [caretIndex, composerText, setComposerValueAndCaret]
+  );
+
+  const handleComposerChange = useCallback(
+    (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+      const nextPos = event.target.selectionStart ?? event.target.value.length;
+      setCaretIndex(nextPos);
+      setDismissedQueryStart(null);
+    },
+    []
+  );
+
+  const handleComposerSelect = useCallback(
+    (event: React.SyntheticEvent<HTMLTextAreaElement>) => {
+      if (pendingCaretRef.current !== null) return;
+      const target = event.currentTarget;
+      const nextPos = target.selectionStart ?? target.value.length;
+      setCaretIndex(nextPos);
+    },
+    []
+  );
+
+  const handleComposerScroll = useCallback(
+    (event: React.UIEvent<HTMLTextAreaElement>) => {
+      if (!highlightBackdropRef.current) return;
+      highlightBackdropRef.current.scrollTop = event.currentTarget.scrollTop;
+      highlightBackdropRef.current.scrollLeft = event.currentTarget.scrollLeft;
+    },
+    []
+  );
+
+  const handleComposerKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (event.nativeEvent.isComposing) return;
+
+      if (isMentionOpen) {
+        if (event.key === 'ArrowDown' && filteredMentionOptions.length > 0) {
+          event.preventDefault();
+          setMentionActiveIndex((current) => (current + 1) % filteredMentionOptions.length);
+          return;
+        }
+        if (event.key === 'ArrowUp' && filteredMentionOptions.length > 0) {
+          event.preventDefault();
+          setMentionActiveIndex(
+            (current) => (current - 1 + filteredMentionOptions.length) % filteredMentionOptions.length
+          );
+          return;
+        }
+        if ((event.key === 'Enter' || event.key === 'Tab') && filteredMentionOptions.length > 0) {
+          event.preventDefault();
+          const chosen = filteredMentionOptions[safeMentionActiveIndex];
+          if (chosen) {
+            handleSelectMentionPlugin(chosen);
+          }
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          setDismissedQueryStart(activeMentionQuery?.start ?? null);
+          return;
+        }
+      }
+
+      if (event.key === 'Backspace') {
+        const el = event.currentTarget;
+        const start = el.selectionStart ?? composerText.length;
+        const end = el.selectionEnd ?? start;
+        if (start === end) {
+          const atomic = findAtomicMentionBeforeCaret(composerText, start, knownPluginIds);
+          if (atomic) {
+            event.preventDefault();
+            const nextText = `${composerText.slice(0, atomic.start)}${composerText.slice(atomic.end)}`;
+            setComposerValueAndCaret(nextText, atomic.start);
+          }
+        }
+      }
+    },
+    [
+      activeMentionQuery?.start,
+      composerText,
+      filteredMentionOptions,
+      handleSelectMentionPlugin,
+      isMentionOpen,
+      knownPluginIds,
+      safeMentionActiveIndex,
+      setComposerValueAndCaret,
+    ]
+  );
 
   useEffect(() => {
     if (isRunning || !hasAiCheckpoint) {
@@ -313,13 +698,14 @@ export const AssistantThread: React.FC<AssistantThreadProps> = ({
       hasAiCheckpoint,
       isRunning,
       selectedUserMessageId,
+      attachmentsByMessageId,
       onToggleSelectUserMessage: handleToggleSelectUserMessage,
       onRevertTurn: () => {
         setSelectedUserMessageId(null);
         onRevertTurn();
       },
     }),
-    [handleToggleSelectUserMessage, hasAiCheckpoint, isRunning, onRevertTurn, selectedUserMessageId]
+    [attachmentsByMessageId, handleToggleSelectUserMessage, hasAiCheckpoint, isRunning, onRevertTurn, selectedUserMessageId]
   );
 
   useEffect(() => {
@@ -377,8 +763,9 @@ export const AssistantThread: React.FC<AssistantThreadProps> = ({
   ];
 
   return (
-    <UserMessageActionsContext.Provider value={userMessageActionsValue}>
-      <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col bg-[#141413]">
+    <MentionCatalogContext.Provider value={mentionCatalogValue}>
+      <UserMessageActionsContext.Provider value={userMessageActionsValue}>
+        <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col bg-[#141413]">
       <ThreadPrimitive.Viewport
         data-testid="ai-panel-messages"
         className="nodrag nowheel flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4 pt-5"
@@ -426,20 +813,182 @@ export const AssistantThread: React.FC<AssistantThreadProps> = ({
       </ThreadPrimitive.Viewport>
 
       <footer className="shrink-0 bg-[#141413] px-3 pb-3 pt-1">
-        <ComposerPrimitive.Root className="rounded-[18px] border border-white/[0.09] bg-[#1e1e1c] px-3 pb-2 pt-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.32)] transition-colors focus-within:border-white/[0.18]">
-          <ComposerPrimitive.Input
-            data-testid="ai-prompt-input"
-            minRows={2}
-            maxRows={6}
-            submitMode="enter"
-            disabled={!canSend}
-            placeholder={t('inputPlaceholder')}
-            className="nodrag nowheel max-h-40 min-h-[44px] w-full resize-none bg-transparent px-0.5 text-[13.5px] leading-relaxed text-[#f5f4ef] outline-none placeholder:text-white/35 disabled:cursor-not-allowed disabled:opacity-45"
+        <div ref={composerRootRef} className="relative">
+          <PluginMentionPopover
+            open={isMentionOpen}
+            items={filteredMentionOptions}
+            activeIndex={safeMentionActiveIndex}
+            onActiveIndexChange={setMentionActiveIndex}
+            onSelect={handleSelectMentionPlugin}
+            onOpenSettings={
+              onOpenPluginSettings
+                ? () => {
+                    setDismissedQueryStart(activeMentionQuery?.start ?? null);
+                    onOpenPluginSettings();
+                  }
+                : undefined
+            }
           />
 
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              {selectableModels.length > 0 ? (
+          <ComposerPrimitive.Root className="rounded-[18px] border border-white/[0.09] bg-[#1e1e1c] px-3 pb-2 pt-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.32)] transition-colors focus-within:border-white/[0.18]">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/*,video/*,audio/*,.txt,.md,.json,.srt,.csv"
+              data-testid="ai-file-input"
+              onChange={(event) => {
+                if (event.target.files) {
+                  void handleImportFilesFromInput(event.target.files);
+                }
+                event.target.value = '';
+              }}
+              className="hidden"
+            />
+
+            {(mentionedPluginIds.length > 0 || pendingAttachments.length > 0) && (
+              <div
+                data-testid="ai-composer-mention-pills"
+                className="mb-2 flex flex-wrap items-center gap-1.5"
+              >
+                {pendingAttachments.map((att) => (
+                  <span
+                    key={att.id}
+                    data-testid={`ai-composer-attachment-${att.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.06] py-0.5 pl-2 pr-1 text-[11px] font-medium text-[#ecebe6]"
+                  >
+                    <AssetTypeIcon type={att.type} size={11.5} className="shrink-0 text-[#c2c0b6]" />
+                    <span className="max-w-[150px] truncate">{att.name}</span>
+                    <button
+                      type="button"
+                      data-testid={`ai-composer-attachment-remove-${att.id}`}
+                      aria-label={t('removeAttachment', { name: att.name })}
+                      title={t('removeAttachment', { name: att.name })}
+                      onClick={() => onRemoveAttachment(att.id)}
+                      className="grid h-4 w-4 place-items-center rounded-full text-white/55 transition hover:bg-white/[0.12] hover:text-white"
+                    >
+                      <X size={10} strokeWidth={2.2} />
+                    </button>
+                  </span>
+                ))}
+
+                {mentionedPluginIds.map((pluginId) => {
+                  const plugin = mentionOptionsById.get(pluginId);
+                  const displayName = plugin?.shortName || pluginId;
+                  const needsSetup = Boolean(plugin && !plugin.ready);
+                  return (
+                    <span
+                      key={pluginId}
+                      data-testid={`ai-composer-mention-pill-${pluginId}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-1.5 pr-1 text-[11px] font-medium transition ${
+                        needsSetup
+                          ? 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+                          : 'border-[#d97757]/35 bg-[#d97757]/14 text-[#f5b49d]'
+                      }`}
+                    >
+                      <PluginAppIcon pluginId={pluginId} label={displayName} size="xs" />
+                      <span className="max-w-[140px] truncate">{displayName}</span>
+                      {needsSetup && onOpenPluginSettings && (
+                        <button
+                          type="button"
+                          onClick={onOpenPluginSettings}
+                          title={t('mentionManagePlugins')}
+                          className="rounded-full bg-amber-400/15 px-1.5 py-[1px] text-[10px] text-amber-200 transition hover:bg-amber-400/25"
+                        >
+                          {t('mentionStatusSetup')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`ai-composer-mention-remove-${pluginId}`}
+                        aria-label={t('mentionRemovePlugin', { name: displayName })}
+                        title={t('mentionRemovePlugin', { name: displayName })}
+                        onClick={() => handleRemoveMentionedPlugin(pluginId)}
+                        className="grid h-4 w-4 place-items-center rounded-full text-current/70 transition hover:bg-white/[0.12] hover:text-white"
+                      >
+                        <X size={10} strokeWidth={2.2} />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="relative">
+              {hasMentionHighlights && (
+                <div
+                  ref={highlightBackdropRef}
+                  aria-hidden="true"
+                  data-testid="ai-prompt-highlight-layer"
+                  className="pointer-events-none absolute inset-0 max-h-40 min-h-[44px] overflow-hidden whitespace-pre-wrap break-words px-0.5 py-0 text-[13.5px] leading-relaxed text-[#f5f4ef]"
+                >
+                  {highlightTokens.map((token, index) => (
+                    token.type === 'mention' ? (
+                      <span
+                        key={`${token.pluginId}-${index}`}
+                        className="rounded-[4px] bg-[#d97757]/24 text-[#f6b8a2] shadow-[0_0_0_1px_rgba(217,119,87,0.38)]"
+                      >
+                        {token.value}
+                      </span>
+                    ) : (
+                      <React.Fragment key={index}>{token.value}</React.Fragment>
+                    )
+                  ))}
+                  {composerText.endsWith('\n') ? '\n' : null}
+                </div>
+              )}
+
+              <ComposerPrimitive.Input
+                ref={composerInputRef}
+                data-testid="ai-prompt-input"
+                minRows={2}
+                maxRows={6}
+                submitMode="enter"
+                disabled={!canSend}
+                placeholder={t('inputPlaceholder')}
+                onChange={handleComposerChange}
+                onSelect={handleComposerSelect}
+                onKeyDown={handleComposerKeyDown}
+                onScroll={handleComposerScroll}
+                className={`nodrag nowheel relative z-10 block max-h-40 min-h-[44px] w-full resize-none bg-transparent px-0.5 py-0 text-[13.5px] leading-relaxed outline-none placeholder:text-white/35 disabled:cursor-not-allowed disabled:opacity-45 ${
+                  hasMentionHighlights
+                    ? 'text-transparent caret-[#f5f4ef] selection:bg-[#d97757]/30'
+                    : 'text-[#f5f4ef]'
+                }`}
+              />
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <div ref={addContextMenuContainerRef} className="relative">
+                  <AddContextPopover
+                    open={addContextMenuOpen}
+                    onSelectFiles={() => void handleSelectFilesFromMenu()}
+                    onSelectMentions={handleSelectMentionsFromMenu}
+                  />
+                  <button
+                    type="button"
+                    data-testid="ai-add-context-trigger"
+                    disabled={!canSend}
+                    onClick={() => {
+                      setModelMenuOpen(false);
+                      setAddContextMenuOpen((open) => !open);
+                    }}
+                    title={t('addContextTitle')}
+                    aria-label={t('addContextTitle')}
+                    aria-haspopup="menu"
+                    aria-expanded={addContextMenuOpen}
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      addContextMenuOpen || pendingAttachments.length > 0 || mentionedPluginIds.length > 0
+                        ? 'border-[#d97757]/45 bg-[#d97757]/14 text-[#f5b49d]'
+                        : 'border-white/[0.09] bg-white/[0.045] text-white/70 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white'
+                    }`}
+                  >
+                    <Plus size={15} strokeWidth={2} />
+                  </button>
+                </div>
+
+                {selectableModels.length > 0 ? (
                 <div ref={modelMenuContainerRef} className="relative">
                   <button
                     type="button"
@@ -556,7 +1105,7 @@ export const AssistantThread: React.FC<AssistantThreadProps> = ({
                   <span>{t('configureEngine')}</span>
                 </button>
               ) : null}
-            </div>
+              </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
               {isRunning ? (
@@ -578,6 +1127,18 @@ export const AssistantThread: React.FC<AssistantThreadProps> = ({
                     <span className="block h-2.5 w-2.5 rounded-[2px] bg-[#141413]" />
                   </button>
                 </>
+              ) : !composerText.trim() && pendingAttachments.length > 0 ? (
+                <button
+                  type="button"
+                  data-testid="ai-send-button"
+                  disabled={!canSend}
+                  onClick={onSubmitPendingAttachments}
+                  aria-label={t('send')}
+                  title={t('send')}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-[#141413] transition hover:bg-white/90 disabled:cursor-not-allowed disabled:bg-white/[0.09] disabled:text-white/30"
+                >
+                  <ArrowUp size={15} strokeWidth={2.25} color={canSend ? '#141413' : 'currentColor'} />
+                </button>
               ) : (
                 <ComposerPrimitive.Send
                   data-testid="ai-send-button"
@@ -590,10 +1151,12 @@ export const AssistantThread: React.FC<AssistantThreadProps> = ({
                 </ComposerPrimitive.Send>
               )}
             </div>
-          </div>
-        </ComposerPrimitive.Root>
+            </div>
+          </ComposerPrimitive.Root>
+        </div>
       </footer>
-      </ThreadPrimitive.Root>
-    </UserMessageActionsContext.Provider>
+        </ThreadPrimitive.Root>
+      </UserMessageActionsContext.Provider>
+    </MentionCatalogContext.Provider>
   );
 };

@@ -28,7 +28,15 @@ const { registerOpenFmvMediaPrivileges, registerOpenFmvMediaProtocol } = require
 registerOpenFmvMediaPrivileges(protocol);
 
 const isDev = !app.isPackaged;
-const appIconPath = path.join(__dirname, '..', 'public', 'logo.png');
+const resolveAppIconPath = () => {
+  const publicDir = path.join(__dirname, '..', 'public');
+  if (process.platform === 'win32') {
+    const winIcoPath = path.join(publicDir, 'logo.ico');
+    if (fsSync.existsSync(winIcoPath)) return winIcoPath;
+  }
+  return path.join(publicDir, 'logo.png');
+};
+const appIconPath = resolveAppIconPath();
 Menu.setApplicationMenu(null);
 if (process.platform === 'win32') app.setAppUserModelId('com.openfmv.openfmv');
 

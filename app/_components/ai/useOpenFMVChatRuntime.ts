@@ -32,9 +32,12 @@ import {
   recordRecentAiSession,
   saveProjectChatSessions,
   StoredAssistantTurnPart,
+  StoredChatAttachment,
   StoredChatMessage,
 } from '@/app/_core/ai';
 import { useProjectStore } from '@/app/_core/store';
+import type { OpenFMVAsset } from '@/app/_types';
+import { assetToChatAttachment, formatPromptWithAttachments } from './chatAttachments';
 import {
   buildSelectableModels,
   DaemonConnectionState,
@@ -45,6 +48,8 @@ import {
   SelectableModelOption,
   writeStoredPaseoProvider,
 } from './paseoSettings';
+import { extractMentionedPluginIds } from './pluginMentions';
+import { useMediaPluginsCatalog } from './useMediaPluginsCatalog';
 
 export interface EditorAiBridge {
   aiStartSession?: (options: AiSessionStartOptions) => Promise<AiSessionStatus>;
@@ -97,6 +102,11 @@ export interface UseOpenFMVChatRuntimeResult {
   activeSessionId: string | null;
   activeSessionTitle: string;
   error: string | null;
+  pendingAttachments: StoredChatAttachment[];
+  attachmentsByMessageId: ReadonlyMap<string, StoredChatAttachment[]>;
+  onAddAssetAttachments: (assets: OpenFMVAsset[]) => void;
+  onRemoveAttachment: (attachmentId: string) => void;
+  onSubmitPendingAttachments: () => void;
   onSelectModel: (value: string) => void;
   onRetryProbe: () => void;
   onStop: () => void;
@@ -392,10 +402,14 @@ export const useOpenFMVChatRuntime = ({
   const [discoveredProviders, setDiscoveredProviders] = useState<PaseoDiscoveredProvider[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>(() => readStoredPaseoSettings().provider || '');
   const [probeTrigger, setProbeTrigger] = useState(0);
+  const [pendingAttachments, setPendingAttachments] = useState<StoredChatAttachment[]>([]);
+  const pendingAttachmentsRef = useRef<StoredChatAttachment[]>(pendingAttachments);
+  pendingAttachmentsRef.current = pendingAttachments;
 
   const sessionActiveRef = useRef(false);
   const sessionProjectIdRef = useRef<string | null>(null);
   const sessionProviderRef = useRef<string | null>(null);
+  const sessionMountedPluginsRef = useRef<Set<string>>(new Set());
   const backendBoundChatSessionIdRef = useRef<string | null>(null);
   const turnChatSessionIdRef = useRef<string | null>(null);
   const turnEmittedMessageRef = useRef(false);
@@ -404,6 +418,10 @@ export const useOpenFMVChatRuntime = ({
   const bridgeRef = useRef<EditorAiBridge | undefined>(undefined);
   const ownedSessionsRef = useRef<OwnedSessionsState>(ownedSessions);
   const persistTimerRef = useRef<number | null>(null);
+
+  const { knownPluginIds } = useMediaPluginsCatalog();
+  const knownPluginIdsRef = useRef<Set<string>>(knownPluginIds);
+  knownPluginIdsRef.current = knownPluginIds;
 
   ownedSessionsRef.current = ownedSessions;
 
@@ -433,6 +451,7 @@ export const useOpenFMVChatRuntime = ({
     if (!activeProjectOpen || !projectId) {
       flushSessionsPersistence();
       setOwnedSessions({ ownerProjectId: null, data: EMPTY_SESSIONS_DATA });
+      setPendingAttachments([]);
       turnChatSessionIdRef.current = null;
       activeAssistantIdRef.current = null;
       return;
@@ -444,6 +463,7 @@ export const useOpenFMVChatRuntime = ({
 
     flushSessionsPersistence();
     const loaded = healLoadedSessionsData(loadProjectChatSessions(projectId));
+    setPendingAttachments([]);
     turnChatSessionIdRef.current = null;
     activeAssistantIdRef.current = null;
     isTurnRunningRef.current = false;
@@ -479,6 +499,53 @@ export const useOpenFMVChatRuntime = ({
     () => activeSession?.messages ?? [],
     [activeSession]
   );
+
+  const attachmentsByMessageId = useMemo<ReadonlyMap<string, StoredChatAttachment[]>>(() => {
+    const map = new Map<string, StoredChatAttachment[]>();
+    for (const msg of activeMessages) {
+      if (msg.role === 'user' && Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        map.set(msg.id, msg.attachments);
+      }
+    }
+    return map;
+  }, [activeMessages]);
+
+  const handleAddAssetAttachments = useCallback((assets: OpenFMVAsset[]) => {
+    if (!activeProjectOpen || !projectId || isRunning || assets.length === 0) return;
+
+    const store = useProjectStore.getState();
+    if (!store.readOnlyByAi) {
+      store.dispatch(
+        {
+          type: 'assets.add',
+          payload: { assets },
+        },
+        { source: 'ui' }
+      );
+    }
+
+    const committedAssets = useProjectStore.getState().project?.assets ?? [];
+    const resolvedAssets = assets.map((incoming) => {
+      const matched = committedAssets.find(
+        (item) =>
+          item.id === incoming.id ||
+          (incoming.path && item.path === incoming.path) ||
+          (incoming.metadata?.originalPath && item.metadata?.originalPath === incoming.metadata.originalPath)
+      );
+      return matched ?? incoming;
+    });
+
+    const nextItems = resolvedAssets.map(assetToChatAttachment);
+    setPendingAttachments((current) => {
+      const existingAssetIds = new Set(current.map((item) => item.assetId));
+      const appended = nextItems.filter((item) => !existingAssetIds.has(item.assetId));
+      return appended.length > 0 ? [...current, ...appended] : current;
+    });
+  }, [activeProjectOpen, isRunning, projectId]);
+
+  const handleRemoveAttachment = useCallback((attachmentId: string) => {
+    setPendingAttachments((current) => current.filter((item) => item.id !== attachmentId));
+  }, []);
 
   const runDaemonProbe = useCallback(async (isCancelled: () => boolean) => {
     if (isScriptedBackend) {
@@ -588,6 +655,7 @@ export const useOpenFMVChatRuntime = ({
     sessionActiveRef.current = false;
     sessionProjectIdRef.current = null;
     sessionProviderRef.current = null;
+    sessionMountedPluginsRef.current = new Set();
     backendBoundChatSessionIdRef.current = null;
     isTurnRunningRef.current = false;
     setSessionActive(false);
@@ -998,6 +1066,7 @@ export const useOpenFMVChatRuntime = ({
   const handleCreateSession = useCallback(() => {
     if (!activeProjectOpen || !projectId || isRunning) return;
     setError(null);
+    setPendingAttachments([]);
 
     const current = ownedSessionsRef.current;
     const active = current.data.sessions.find((s) => s.id === current.data.activeSessionId);
@@ -1035,6 +1104,7 @@ export const useOpenFMVChatRuntime = ({
     if (!targetExists) return;
 
     setError(null);
+    setPendingAttachments([]);
     if (sessionActiveRef.current) {
       void stopActiveSession();
     }
@@ -1139,9 +1209,14 @@ export const useOpenFMVChatRuntime = ({
     });
   }, [isRunning, projectId, stopActiveSession]);
 
-  const sendPromptText = useCallback(async (rawText: string, explicitSessionId?: string) => {
+  const sendPromptText = useCallback(async (
+    rawText: string,
+    explicitSessionId?: string,
+    explicitAttachments?: StoredChatAttachment[]
+  ) => {
     const trimmed = rawText.trim();
-    if (!trimmed || !activeProjectOpen || !projectId || isRunning) return;
+    const turnAttachments = explicitAttachments ?? pendingAttachmentsRef.current;
+    if ((!trimmed && turnAttachments.length === 0) || !activeProjectOpen || !projectId || isRunning) return;
 
     const activeBridge = bridgeRef.current;
     if (!activeBridge?.aiStartSession || !activeBridge?.aiSendMessage) {
@@ -1149,7 +1224,13 @@ export const useOpenFMVChatRuntime = ({
       return;
     }
 
+    const displayText = trimmed || turnAttachments.map((item) => item.name).join(', ');
+    const outboundPrompt = formatPromptWithAttachments(displayText, turnAttachments);
+
     setError(null);
+    if (!explicitAttachments && turnAttachments.length > 0) {
+      setPendingAttachments([]);
+    }
 
     const currentSnapshot = ownedSessionsRef.current;
     const baseData = currentSnapshot.ownerProjectId === projectId
@@ -1167,7 +1248,7 @@ export const useOpenFMVChatRuntime = ({
     recordRecentAiSession({
       projectId,
       projectTitle,
-      prompt: trimmed,
+      prompt: displayText,
       chatSessionId: targetChatSessionId,
     });
 
@@ -1175,7 +1256,8 @@ export const useOpenFMVChatRuntime = ({
     const userMessage: StoredChatMessage = {
       id: createEntryId(),
       role: 'user',
-      text: trimmed,
+      text: displayText,
+      ...(turnAttachments.length > 0 ? { attachments: turnAttachments } : {}),
       createdAt: nowIso,
     };
     const assistantMessageId = createEntryId();
@@ -1204,7 +1286,7 @@ export const useOpenFMVChatRuntime = ({
         return {
           ...session,
           status: 'regular' as const,
-          title: shouldAutoTitle ? deriveSessionTitleFromPrompt(trimmed) : session.title,
+          title: shouldAutoTitle ? deriveSessionTitleFromPrompt(displayText) : session.title,
           messages: [...session.messages, userMessage, assistantPlaceholder],
           updatedAt: nowIso,
         };
@@ -1225,10 +1307,17 @@ export const useOpenFMVChatRuntime = ({
       const effectiveProvider =
         (selectedModel && selectedModel !== 'auto' ? selectedModel : undefined) ||
         (storedPaseo.provider && storedPaseo.provider !== 'auto' ? storedPaseo.provider : undefined);
+      const mentionedPluginIds = extractMentionedPluginIds(displayText, knownPluginIdsRef.current);
+      const sameBoundSession =
+        sessionActiveRef.current &&
+        sessionProjectIdRef.current === projectId &&
+        backendBoundChatSessionIdRef.current === targetChatSessionId;
+      const hasUnmountedMention = mentionedPluginIds.some(
+        (pluginId) => !sessionMountedPluginsRef.current.has(pluginId)
+      );
       const needsSessionRestart =
-        !sessionActiveRef.current ||
-        sessionProjectIdRef.current !== projectId ||
-        backendBoundChatSessionIdRef.current !== targetChatSessionId ||
+        !sameBoundSession ||
+        hasUnmountedMention ||
         Boolean(
           effectiveProvider &&
           sessionProviderRef.current &&
@@ -1236,6 +1325,12 @@ export const useOpenFMVChatRuntime = ({
         );
 
       if (needsSessionRestart) {
+        const combinedMentionedIds = Array.from(
+          new Set([
+            ...(sameBoundSession ? Array.from(sessionMountedPluginsRef.current) : []),
+            ...mentionedPluginIds,
+          ])
+        );
         setSessionState('starting');
         const status = await activeBridge.aiStartSession({
           projectId,
@@ -1245,10 +1340,12 @@ export const useOpenFMVChatRuntime = ({
           ...(effectiveProvider ? { provider: effectiveProvider } : {}),
           ...(backend ? { backend } : {}),
           ...(priorConversationContext ? { conversationContext: priorConversationContext } : {}),
+          ...(combinedMentionedIds.length > 0 ? { mentionedPluginIds: combinedMentionedIds } : {}),
         });
         sessionActiveRef.current = status.active;
         sessionProjectIdRef.current = projectId;
         sessionProviderRef.current = status.provider || effectiveProvider || null;
+        sessionMountedPluginsRef.current = new Set(combinedMentionedIds);
         backendBoundChatSessionIdRef.current = targetChatSessionId;
         setSessionActive(status.active);
         setSessionState(status.state);
@@ -1259,7 +1356,7 @@ export const useOpenFMVChatRuntime = ({
       setSessionState('running');
       useProjectStore.getState().setReadOnlyByAi(true);
 
-      const response = await activeBridge.aiSendMessage(trimmed);
+      const response = await activeBridge.aiSendMessage(outboundPrompt);
       if (!response.ok) {
         isTurnRunningRef.current = false;
         const failureText = response.error || 'AI turn failed';
@@ -1295,6 +1392,11 @@ export const useOpenFMVChatRuntime = ({
       turnChatSessionIdRef.current = null;
     }
   }, [activeProjectOpen, backend, isRunning, projectId, projectTitle, selectedModel]);
+
+  const handleSubmitPendingAttachments = useCallback(() => {
+    if (pendingAttachmentsRef.current.length === 0) return;
+    void sendPromptText('');
+  }, [sendPromptText]);
 
   const handleNewMessage = useCallback(async (message: AppendMessage) => {
     const text = message.content
@@ -1389,7 +1491,8 @@ export const useOpenFMVChatRuntime = ({
 
     if (pending.openDrawerOnly) return;
     const trimmed = pending.prompt.trim();
-    if (!trimmed) return;
+    const pendingFiles = Array.isArray(pending.attachments) ? pending.attachments : [];
+    if (!trimmed && pendingFiles.length === 0) return;
 
     let explicitSessionId = pending.chatSessionId;
     if (!explicitSessionId) {
@@ -1411,9 +1514,14 @@ export const useOpenFMVChatRuntime = ({
     }
 
     if (pending.autoSend && bridgeAvailable && !isRunning) {
-      void sendPromptText(trimmed, explicitSessionId);
+      void sendPromptText(trimmed, explicitSessionId, pendingFiles);
     } else {
-      runtime.thread.composer.setText(trimmed);
+      if (trimmed) {
+        runtime.thread.composer.setText(trimmed);
+      }
+      if (pendingFiles.length > 0) {
+        setPendingAttachments(pendingFiles);
+      }
     }
   }, [activeProjectOpen, bridgeAvailable, handleSwitchSession, isRunning, projectId, runtime, sendPromptText]);
 
@@ -1430,11 +1538,13 @@ export const useOpenFMVChatRuntime = ({
       : null;
 
     let revertedPromptText = '';
+    let revertedAttachments: StoredChatAttachment[] = [];
     if (targetSession) {
       for (let i = targetSession.messages.length - 1; i >= 0; i -= 1) {
         const msg = targetSession.messages[i];
         if (msg?.role === 'user') {
           revertedPromptText = msg.text;
+          revertedAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
           break;
         }
       }
@@ -1471,6 +1581,9 @@ export const useOpenFMVChatRuntime = ({
         // Ignore composer state access errors if unmounted
       }
     }
+    if (revertedAttachments.length > 0 && pendingAttachmentsRef.current.length === 0) {
+      setPendingAttachments(revertedAttachments);
+    }
   }, [isRunning, runtime]);
 
   const handleStop = useCallback(() => {
@@ -1499,6 +1612,11 @@ export const useOpenFMVChatRuntime = ({
     activeSessionId: activeSession?.id ?? null,
     activeSessionTitle: activeSession?.title ?? '',
     error,
+    pendingAttachments,
+    attachmentsByMessageId,
+    onAddAssetAttachments: handleAddAssetAttachments,
+    onRemoveAttachment: handleRemoveAttachment,
+    onSubmitPendingAttachments: handleSubmitPendingAttachments,
     onSelectModel: handleSelectModel,
     onRetryProbe: handleRetryProbe,
     onStop: handleStop,

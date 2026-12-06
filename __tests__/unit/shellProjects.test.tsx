@@ -197,6 +197,10 @@ describe('LocalProjectsClient (v2 persistence)', () => {
     await renderProjects();
 
     expect(container.textContent).toContain(messages.projects.heroGreeting);
+    const scrollContainer = container.querySelector('[data-testid="workspace-scroll-container"]');
+    expect(scrollContainer).not.toBeNull();
+    expect(scrollContainer?.classList.contains('openfmv-subtle-scrollbar')).toBe(true);
+    expect(scrollContainer?.classList.contains('overflow-y-auto')).toBe(true);
     expect(container.querySelector('[data-testid="home-create-canvas"]')?.textContent).toContain('新建项目');
     expect(container.querySelector(`button[aria-label="${messages.projects.heroPromptStarter}"]`)).toBeNull();
     expect(container.querySelector('aside svg.text-\\[\\#87867f\\]')).not.toBeNull();

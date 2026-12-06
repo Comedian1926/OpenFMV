@@ -156,7 +156,7 @@ export default function AssetsPage() {
   };
 
   return (
-    <main className="relative h-full overflow-y-auto bg-[#141413] text-openfmv-text">
+    <main className="openfmv-subtle-scrollbar relative h-full overflow-y-auto bg-[#141413] text-openfmv-text">
       <input ref={fileInputRef} type="file" multiple accept="image/*,video/*,audio/*,.txt,.md" className="hidden" onChange={(event) => void handleImportFiles(event.target.files)} />
 
       <div className="mx-auto max-w-[1320px] px-7 py-5">

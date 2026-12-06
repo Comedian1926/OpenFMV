@@ -1,11 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const sharp = require('sharp');
+const resedit = require('resedit');
+const { prepareIcons } = require('./prepare-icons');
 
 const root = path.join(__dirname, '..');
 const appName = 'OpenFMV';
-const iconSizes = [16, 24, 32, 48, 64, 128, 256];
 const standaloneDir = path.join(root, '.next', 'standalone');
 const buildIconsDir = path.join(root, 'build', 'icons');
 
@@ -21,44 +21,15 @@ const runCommand = (command, args) => {
   }
 };
 
-const createWindowsIcon = async (sourcePng, targetIco) => {
-  const images = await Promise.all(iconSizes.map((size) => sharp(sourcePng)
-    .resize(size, size, { fit: 'cover' })
-    .png()
-    .toBuffer()));
-  const header = Buffer.alloc(6);
-  header.writeUInt16LE(0, 0);
-  header.writeUInt16LE(1, 2);
-  header.writeUInt16LE(images.length, 4);
-
-  let imageOffset = header.length + (images.length * 16);
-  const entries = images.map((image, index) => {
-    const size = iconSizes[index];
-    const entry = Buffer.alloc(16);
-    entry.writeUInt8(size === 256 ? 0 : size, 0);
-    entry.writeUInt8(size === 256 ? 0 : size, 1);
-    entry.writeUInt8(0, 2);
-    entry.writeUInt8(0, 3);
-    entry.writeUInt16LE(1, 4);
-    entry.writeUInt16LE(32, 6);
-    entry.writeUInt32LE(image.length, 8);
-    entry.writeUInt32LE(imageOffset, 12);
-    imageOffset += image.length;
-    return entry;
-  });
-
-  fs.mkdirSync(path.dirname(targetIco), { recursive: true });
-  fs.writeFileSync(targetIco, Buffer.concat([header, ...entries, ...images]));
-};
-
-const prepareIcons = async () => {
-  const svgLogo = path.join(root, 'public', 'logo.svg');
-  const sourceLogo = fs.existsSync(svgLogo) ? svgLogo : path.join(root, 'public', 'logo.png');
-  const iconPngPath = path.join(buildIconsDir, 'icon.png');
-  const iconIcoPath = path.join(buildIconsDir, 'icon.ico');
-  fs.mkdirSync(buildIconsDir, { recursive: true });
-  await sharp(sourceLogo).resize(512, 512, { fit: 'cover' }).png().toFile(iconPngPath);
-  await createWindowsIcon(sourceLogo, iconIcoPath);
+const syncStandaloneLogos = () => {
+  const standalonePublicDir = path.join(standaloneDir, 'public');
+  if (!fs.existsSync(standalonePublicDir)) return;
+  for (const fileName of ['logo.svg', 'logo.png', 'logo.ico']) {
+    const sourcePath = path.join(root, 'public', fileName);
+    if (fs.existsSync(sourcePath)) {
+      fs.copyFileSync(sourcePath, path.join(standalonePublicDir, fileName));
+    }
+  }
 };
 
 const pruneStandaloneOutput = () => {
@@ -67,8 +38,34 @@ const pruneStandaloneOutput = () => {
   }
 };
 
+const extract256IconFrameFromIco = (icoPath) => {
+  const iconFile = resedit.Data.IconFile.from(fs.readFileSync(icoPath));
+  const entry = iconFile.icons.find((icon) => icon.width === 0 || icon.width === 256);
+  if (!entry) {
+    throw new Error(`Missing 256x256 icon frame in ${icoPath}`);
+  }
+  const rawBytes = entry.data && entry.data.bin ? entry.data.bin : entry.data;
+  return Buffer.from(rawBytes);
+};
+
+const extract256IconFrameFromExe = (exePath) => {
+  const executable = resedit.NtExecutable.from(fs.readFileSync(exePath), { ignoreCert: true });
+  const resource = resedit.NtExecutableResource.from(executable);
+  const groups = resedit.Resource.IconGroupEntry.fromEntries(resource.entries);
+  for (const group of groups) {
+    const target = group.icons.find((icon) => icon.width === 0 || icon.width === 256);
+    if (!target) continue;
+    const iconEntry = resource.entries.find((entry) => entry.type === 3 && entry.id === target.iconID);
+    if (iconEntry) {
+      return Buffer.from(iconEntry.bin);
+    }
+  }
+  throw new Error(`Missing 256x256 embedded icon resource in ${exePath}`);
+};
+
 const verifyPackagedStandalone = () => {
-  const unpackedStandaloneDir = path.join(root, 'dist', 'win-unpacked', 'resources', 'app', '.next', 'standalone');
+  const unpackedDir = path.join(root, 'dist', 'win-unpacked');
+  const unpackedStandaloneDir = path.join(unpackedDir, 'resources', 'app', '.next', 'standalone');
   const requiredFiles = [
     path.join(unpackedStandaloneDir, 'server.js'),
     path.join(unpackedStandaloneDir, 'node_modules', 'next', 'package.json'),
@@ -78,6 +75,26 @@ const verifyPackagedStandalone = () => {
       throw new Error(`Packaged standalone runtime is incomplete: missing ${target}`);
     }
   }
+
+  for (const fileName of ['logo.svg', 'logo.png', 'logo.ico']) {
+    const sourcePath = path.join(root, 'public', fileName);
+    const packagedPath = path.join(unpackedStandaloneDir, 'public', fileName);
+    if (!fs.existsSync(packagedPath)) {
+      throw new Error(`Packaged standalone public asset is missing: ${packagedPath}`);
+    }
+    const sourceSize = fs.statSync(sourcePath).size;
+    const packagedSize = fs.statSync(packagedPath).size;
+    if (sourceSize !== packagedSize) {
+      throw new Error(`Packaged standalone asset size mismatch for ${fileName}: expected ${sourceSize}, got ${packagedSize}`);
+    }
+  }
+
+  const expected256Frame = extract256IconFrameFromIco(path.join(buildIconsDir, 'icon.ico'));
+  const packagedExePath = path.join(unpackedDir, `${appName}.exe`);
+  const embedded256Frame = extract256IconFrameFromExe(packagedExePath);
+  if (!expected256Frame.equals(embedded256Frame)) {
+    throw new Error(`Embedded icon in ${packagedExePath} does not match build/icons/icon.ico`);
+  }
 };
 
 const main = async () => {
@@ -85,7 +102,8 @@ const main = async () => {
     throw new Error('Missing .next/standalone/server.js. Run npm run build first.');
   }
 
-  await prepareIcons();
+  await prepareIcons({ rootDir: root });
+  syncStandaloneLogos();
   pruneStandaloneOutput();
 
   const publishMode = process.env.OPENFMV_PUBLISH || 'never';

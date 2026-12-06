@@ -59,5 +59,6 @@ const assertNoDevServer = () => {
 };
 
 assertNoDevServer();
+run(process.execPath, ['scripts/prepare-icons.js']);
 run(process.execPath, ['node_modules/next/dist/bin/next', 'build']);
 run(process.execPath, ['scripts/prepare-standalone.js']);

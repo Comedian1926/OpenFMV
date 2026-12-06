@@ -63,6 +63,7 @@ export interface AiSessionStartOptions {
   paseoPassword?: string;
   backend?: 'paseo' | 'scripted';
   conversationContext?: string;
+  mentionedPluginIds?: string[];
 }
 
 export type PaseoProbeConnectionStatus =

@@ -4,7 +4,12 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const { buildMediaMcpServersMap, isCliSkillPluginEnabled } = require('../../shared/ai-definitions');
+const {
+  buildMediaMcpServersMap,
+  isCliSkillPluginEnabled,
+  mediaPluginDefinitions,
+  normalizeMediaProvidersConfig,
+} = require('../../shared/ai-definitions');
 const {
   OPENFMV_AI_TOOL_NAMES,
   SANDBOX_ROOT,
@@ -308,6 +313,186 @@ const materializeAiSessionAsset = async ({
   }
 };
 
+const MENTION_BOUNDARY_BEFORE = /[\s(\[（【，。！？、,:;'"“‘]/;
+
+const collectKnownPluginMetadata = (mediaConfig) => {
+  const byId = new Map();
+  for (const def of mediaPluginDefinitions) {
+    byId.set(def.id, {
+      id: def.id,
+      name: def.name,
+      kind: def.kind === 'cli-skill' || def.transport === 'cli' ? 'cli-skill' : 'mcp',
+    });
+  }
+  const normalized = mediaConfig ? normalizeMediaProvidersConfig(mediaConfig) : null;
+  if (normalized && Array.isArray(normalized.customMcpServers)) {
+    for (const custom of normalized.customMcpServers) {
+      if (custom?.id && !byId.has(custom.id)) {
+        byId.set(custom.id, {
+          id: custom.id,
+          name: custom.name || custom.id,
+          kind: 'mcp',
+        });
+      }
+    }
+  }
+  return byId;
+};
+
+const extractMentionedPluginIdsFromPrompt = (promptText, mediaConfig = null) => {
+  if (typeof promptText !== 'string' || !promptText.includes('@')) return [];
+  const knownById = collectKnownPluginMetadata(mediaConfig);
+  const found = [];
+  const seen = new Set();
+  const pattern = /@([a-zA-Z0-9_-]+)/g;
+  let match = pattern.exec(promptText);
+  while (match) {
+    const startIndex = match.index;
+    const prevChar = startIndex > 0 ? promptText[startIndex - 1] : '';
+    const pluginId = match[1];
+    const nextChar = promptText[startIndex + match[0].length] || '';
+    const validBefore = startIndex === 0 || MENTION_BOUNDARY_BEFORE.test(prevChar);
+    const validAfter = !nextChar || !/[a-zA-Z0-9_-]/.test(nextChar);
+    if (validBefore && validAfter && knownById.has(pluginId) && !seen.has(pluginId)) {
+      seen.add(pluginId);
+      found.push(pluginId);
+    }
+    match = pattern.exec(promptText);
+  }
+  return found;
+};
+
+const buildTurnPromptWithPluginMentions = (
+  rawPrompt,
+  {
+    enabledMediaServers = [],
+    enabledCliSkills = [],
+    mediaConfig = null,
+    jimengInstalled = false,
+  } = {}
+) => {
+  const prompt = typeof rawPrompt === 'string' ? rawPrompt : String(rawPrompt || '');
+  const mentionedIds = extractMentionedPluginIdsFromPrompt(prompt, mediaConfig);
+  if (mentionedIds.length === 0) {
+    return prompt;
+  }
+
+  const knownById = collectKnownPluginMetadata(mediaConfig);
+  const activeServers = new Set(Array.isArray(enabledMediaServers) ? enabledMediaServers : []);
+  const activeSkills = new Set(
+    (Array.isArray(enabledCliSkills) ? enabledCliSkills : [])
+      .map((skill) => (typeof skill === 'string' ? skill : skill?.id))
+      .filter(Boolean)
+  );
+
+  const lines = [];
+  for (const pluginId of mentionedIds) {
+    const meta = knownById.get(pluginId);
+    const displayName = meta?.name || pluginId;
+    if (pluginId === JIMENG_PLUGIN_ID) {
+      if (activeSkills.has(JIMENG_PLUGIN_ID) || jimengInstalled) {
+        lines.push(
+          `- User explicitly invoked @${JIMENG_PLUGIN_ID} (${displayName}). Use the configured jimeng-novel CLI & Skill workflow inside your sandbox directory to fulfill media/short-drama generation for this request, then register generated files via project_import_asset.`
+        );
+      } else {
+        lines.push(
+          `- User explicitly invoked @${JIMENG_PLUGIN_ID} (${displayName}), which is not installed on this machine yet. Briefly tell the user to open Settings -> Media Plugins -> Jimeng Short Drama (CLI & Skill) to click One-Click Install & Sign In first.`
+        );
+      }
+      continue;
+    }
+
+    if (activeServers.has(pluginId)) {
+      lines.push(
+        `- User explicitly invoked @${pluginId} (${displayName}). Prioritize MCP tools from server "${pluginId}" for media generation in this turn, then import generated outputs via project_import_asset.`
+      );
+    } else {
+      lines.push(
+        `- User explicitly invoked @${pluginId} (${displayName}), which is not configured yet (missing required API key or server configuration). Briefly inform the user to configure "${displayName}" in Settings -> Media Plugins.`
+      );
+    }
+  }
+
+  return `${prompt}\n\n[Explicit Plugin Invocation]\n${lines.join('\n')}`;
+};
+
+const sanitizeSandboxUploadName = (rawName, fallbackBase) => {
+  const base = path.basename(String(rawName || '')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+  const safe = base && base !== '.' && base !== '..' ? base : fallbackBase;
+  return safe || 'upload.bin';
+};
+
+const stagePromptAttachmentsIntoSandbox = async (
+  promptText,
+  { sandboxCwd, getAssetDir } = {}
+) => {
+  if (
+    typeof promptText !== 'string' ||
+    !promptText.includes('[Attached Files Context]') ||
+    !sandboxCwd ||
+    typeof getAssetDir !== 'function'
+  ) {
+    return promptText;
+  }
+
+  let assetDir;
+  try {
+    assetDir = await getAssetDir();
+  } catch {
+    return promptText;
+  }
+  if (!assetDir) return promptText;
+
+  const uploadsDir = path.join(sandboxCwd, 'uploads');
+  const lines = promptText.split('\n');
+  let uploadsDirCreated = false;
+  const usedNames = new Set();
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const storedMatch = /\bstoredFile="([^"]+)"/.exec(line);
+    if (!storedMatch) continue;
+
+    const safeStoredBase = path.basename(storedMatch[1]);
+    if (!safeStoredBase || safeStoredBase === '.' || safeStoredBase === '..') continue;
+
+    const sourcePath = path.resolve(assetDir, safeStoredBase);
+    if (!isPathInside(assetDir, sourcePath)) continue;
+
+    try {
+      const stat = await fs.promises.stat(sourcePath);
+      if (!stat.isFile()) continue;
+
+      const nameMatch = /\bname="([^"]+)"/.exec(line);
+      let targetName = sanitizeSandboxUploadName(nameMatch?.[1], safeStoredBase);
+      if (usedNames.has(targetName.toLowerCase())) {
+        const parsed = path.parse(targetName);
+        let suffix = 2;
+        while (usedNames.has(`${parsed.name}-${suffix}${parsed.ext}`.toLowerCase())) {
+          suffix += 1;
+        }
+        targetName = `${parsed.name}-${suffix}${parsed.ext}`;
+      }
+      usedNames.add(targetName.toLowerCase());
+
+      if (!uploadsDirCreated) {
+        await fs.promises.mkdir(uploadsDir, { recursive: true });
+        uploadsDirCreated = true;
+      }
+
+      const destPath = path.join(uploadsDir, targetName);
+      if (!isPathInside(sandboxCwd, destPath)) continue;
+
+      await fs.promises.copyFile(sourcePath, destPath);
+      lines[index] = `${line} sandboxPath="./uploads/${targetName}"`;
+    } catch {
+      // Ignore missing or inaccessible source asset files
+    }
+  }
+
+  return lines.join('\n');
+};
+
 const createAiControlPlane = ({
   sendEventToRenderer = () => {},
   invokeRendererTool,
@@ -324,6 +509,9 @@ const createAiControlPlane = ({
   let activeSessionId = null;
   let activeSandboxCwd = null;
   let activeProjectId = null;
+  let activeEnabledMediaServers = [];
+  let activeEnabledCliSkills = [];
+  let activeMediaConfig = null;
 
   const resolveAssetDir = async () => {
     if (typeof getAssetDir === 'function') {
@@ -411,6 +599,9 @@ const createAiControlPlane = ({
     activeSessionId = null;
     activeSandboxCwd = null;
     activeProjectId = null;
+    activeEnabledMediaServers = [];
+    activeEnabledCliSkills = [];
+    activeMediaConfig = null;
 
     if (backendToStop) {
       try {
@@ -474,15 +665,29 @@ const createAiControlPlane = ({
         ?? (typeof getMediaProvidersConfig === 'function'
           ? await getMediaProvidersConfig().catch(() => null)
           : null);
+      const forcePluginIds = Array.isArray(options.mentionedPluginIds)
+        ? Array.from(
+            new Set(
+              options.mentionedPluginIds
+                .map((id) => (typeof id === 'string' ? id.trim() : ''))
+                .filter(Boolean)
+            )
+          )
+        : [];
       const extraMcpServers = options.extraMcpServers && typeof options.extraMcpServers === 'object'
         ? options.extraMcpServers
-        : (mediaConfig ? buildMediaMcpServersMap(mediaConfig, { sandboxCwd }) : {});
+        : (mediaConfig || forcePluginIds.length > 0
+            ? buildMediaMcpServersMap(mediaConfig, { sandboxCwd, forcePluginIds })
+            : {});
       const enabledMediaServers = Object.keys(extraMcpServers).filter((name) => name !== 'openfmv');
 
       let enabledCliSkills = Array.isArray(options.enabledCliSkills)
         ? options.enabledCliSkills.filter((skill) => skill && typeof skill === 'object')
         : [];
-      if (enabledCliSkills.length === 0 && mediaConfig && isCliSkillPluginEnabled(mediaConfig, JIMENG_PLUGIN_ID)) {
+      if (
+        enabledCliSkills.length === 0 &&
+        isCliSkillPluginEnabled(mediaConfig, JIMENG_PLUGIN_ID, { forcePluginIds })
+      ) {
         const installation = resolveJimengCli();
         if (installation?.installed && installation.binaryPath) {
           enabledCliSkills = [
@@ -498,6 +703,10 @@ const createAiControlPlane = ({
           ];
         }
       }
+
+      activeEnabledMediaServers = enabledMediaServers;
+      activeEnabledCliSkills = enabledCliSkills;
+      activeMediaConfig = mediaConfig;
 
       for (const skill of enabledCliSkills) {
         if (skill.id === JIMENG_PLUGIN_ID && skill.skillDir) {
@@ -556,7 +765,20 @@ const createAiControlPlane = ({
       return { ok: false, error: 'No active AI session' };
     }
     try {
-      await activeBackend.sendMessage(text);
+      const stagedText = activeSandboxCwd && typeof text === 'string' && text.includes('[Attached Files Context]')
+        ? await stagePromptAttachmentsIntoSandbox(text, {
+            sandboxCwd: activeSandboxCwd,
+            getAssetDir: resolveAssetDir,
+          })
+        : text;
+      const outboundText = activeBackend.backendName === 'paseo'
+        ? buildTurnPromptWithPluginMentions(stagedText, {
+            enabledMediaServers: activeEnabledMediaServers,
+            enabledCliSkills: activeEnabledCliSkills,
+            mediaConfig: activeMediaConfig,
+          })
+        : stagedText;
+      await activeBackend.sendMessage(outboundText);
       return { ok: true };
     } catch (error) {
       return {
@@ -604,8 +826,10 @@ module.exports = {
   SANDBOX_ROOT,
   ScriptedAgentBackend,
   buildOpenFMVDirectorSkillPrompt,
+  buildTurnPromptWithPluginMentions,
   createAiControlPlane,
   createLoopbackMcpServer,
+  extractMentionedPluginIdsFromPrompt,
   getOpenFMVMcpToolsByGroup,
   inspectJimengCli,
   installJimengCli,
@@ -620,6 +844,7 @@ module.exports = {
   runJimengCliPluginAction,
   runPaseoProviderAction,
   setPaseoProviderEnabled,
+  stagePromptAttachmentsIntoSandbox,
   startJimengCliLogin,
   verifyJimengCli,
 };

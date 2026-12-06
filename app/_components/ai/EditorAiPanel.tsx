@@ -73,6 +73,11 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
     activeSessionId,
     activeSessionTitle,
     error,
+    pendingAttachments,
+    attachmentsByMessageId,
+    onAddAssetAttachments,
+    onRemoveAttachment,
+    onSubmitPendingAttachments,
     onSelectModel,
     onRetryProbe,
     onStop,
@@ -102,6 +107,9 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
 
   const onOpenSettings = windowActions
     ? () => windowActions.openSettings('coreEngine')
+    : undefined;
+  const onOpenPluginSettings = windowActions
+    ? () => windowActions.openSettings('mediaProviders')
     : undefined;
 
   const effectiveStatus: 'running' | 'connecting' | 'error' | 'ready' | 'idle' =
@@ -267,8 +275,14 @@ export const EditorAiPanel: React.FC<EditorAiPanelProps> = ({
             hasAiCheckpoint={hasAiCheckpoint}
             isRunning={isRunning}
             sessionActive={sessionActive}
+            pendingAttachments={pendingAttachments}
+            attachmentsByMessageId={attachmentsByMessageId}
+            onAddAssetAttachments={onAddAssetAttachments}
+            onRemoveAttachment={onRemoveAttachment}
+            onSubmitPendingAttachments={onSubmitPendingAttachments}
             onSelectModel={onSelectModel}
             onOpenSettings={onOpenSettings}
+            onOpenPluginSettings={onOpenPluginSettings}
             onRetryProbe={onRetryProbe}
             onStop={onStop}
             onRevertTurn={onRevertTurn}

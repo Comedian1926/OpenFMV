@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 
 export default function LoadingScreen({ onComplete }: { onComplete: () => void }) {
@@ -30,7 +29,7 @@ export default function LoadingScreen({ onComplete }: { onComplete: () => void }
   return (
     <div className="fixed inset-0 z-[200] flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_28%,rgba(255,255,255,0.04),transparent_38%),linear-gradient(180deg,#161615,#111110)] text-[#faf9f5]">
       <div className="relative mb-8 flex h-24 w-24 items-center justify-center rounded-[34px] border border-white/12 bg-white/[0.06] shadow-[0_24px_90px_rgba(0,0,0,0.34)] backdrop-blur-3xl">
-        <Image src="/logo.png" alt="OpenFMV Logo" width={72} height={72} className="object-contain" />
+        <img src="/logo.svg" alt="OpenFMV Logo" width={72} height={72} className="h-[72px] w-[72px] select-none object-contain" />
       </div>
       <div className="mb-3 text-sm font-medium uppercase tracking-[0.28em] text-openfmv-sub">{t('enteringWorld')}</div>
       <div className="mb-8 font-mono text-4xl font-bold text-openfmv-accent">{Math.round(progress)}%</div>

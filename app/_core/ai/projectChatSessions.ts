@@ -5,6 +5,18 @@ const MAX_TOOL_RESULT_SERIALIZED_CHARS = 8192;
 const DEFAULT_CONTEXT_MAX_CHARS = 6000;
 const MAX_CONTEXT_MESSAGES = 12;
 
+const MAX_ATTACHMENT_TEXT_CHARS = 8000;
+
+export interface StoredChatAttachment {
+  id: string;
+  assetId: string;
+  name: string;
+  type: 'image' | 'video' | 'audio' | 'text';
+  localPath?: string;
+  duration?: number;
+  textContent?: string;
+}
+
 export interface StoredAssistantTurnPartText {
   type: 'text';
   text: string;
@@ -40,6 +52,7 @@ export type StoredChatMessage =
       id: string;
       role: 'user' | 'system';
       text: string;
+      attachments?: StoredChatAttachment[];
       createdAt: string;
     }
   | {
@@ -129,11 +142,48 @@ const sanitizePartForStorage = (part: StoredAssistantTurnPart): StoredAssistantT
   };
 };
 
+const normalizeStoredAttachment = (raw: unknown): StoredChatAttachment | null => {
+  if (!isRecord(raw)) return null;
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : '';
+  const assetId = typeof raw.assetId === 'string' && raw.assetId.trim() ? raw.assetId.trim() : id;
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '';
+  const type = raw.type === 'image' || raw.type === 'video' || raw.type === 'audio' || raw.type === 'text'
+    ? raw.type
+    : null;
+  if (!id || !name || !type) return null;
+  return {
+    id,
+    assetId,
+    name,
+    type,
+    ...(typeof raw.localPath === 'string' && raw.localPath.trim() ? { localPath: raw.localPath.trim() } : {}),
+    ...(typeof raw.duration === 'number' && Number.isFinite(raw.duration) && raw.duration > 0
+      ? { duration: raw.duration }
+      : {}),
+    ...(typeof raw.textContent === 'string' && raw.textContent.length > 0
+      ? { textContent: raw.textContent.slice(0, MAX_ATTACHMENT_TEXT_CHARS) }
+      : {}),
+  };
+};
+
+const sanitizeAttachmentForStorage = (attachment: StoredChatAttachment): StoredChatAttachment => ({
+  ...attachment,
+  ...(typeof attachment.textContent === 'string'
+    ? { textContent: attachment.textContent.slice(0, MAX_ATTACHMENT_TEXT_CHARS) }
+    : {}),
+});
+
 const sanitizeSessionForStorage = (session: ProjectChatSession): ProjectChatSession => ({
   ...session,
   messages: session.messages.map((message) => {
     if (message.role !== 'assistant') {
-      return message;
+      if (!message.attachments || message.attachments.length === 0) {
+        return message;
+      }
+      return {
+        ...message,
+        attachments: message.attachments.map(sanitizeAttachmentForStorage),
+      };
     }
     return {
       ...message,
@@ -234,10 +284,16 @@ const normalizeStoredMessage = (raw: unknown): StoredChatMessage | null => {
     : new Date().toISOString();
 
   if ((raw.role === 'user' || raw.role === 'system') && typeof raw.text === 'string') {
+    const attachments = Array.isArray(raw.attachments)
+      ? raw.attachments
+          .map(normalizeStoredAttachment)
+          .filter((item): item is StoredChatAttachment => item !== null)
+      : [];
     return {
       id: raw.id,
       role: raw.role,
       text: raw.text,
+      ...(attachments.length > 0 ? { attachments } : {}),
       createdAt,
     };
   }

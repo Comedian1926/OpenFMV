@@ -37,6 +37,11 @@ files:
   - node_modules/ws/**
   - node_modules/zod/**
 
+asarUnpack:
+  - public/logo.ico
+  - public/logo.png
+  - public/logo.svg
+
 extraResources:
   - from: .next/standalone
     to: app/.next/standalone
@@ -56,9 +61,11 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  createDesktopShortcut: true
+  createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: OpenFMV
+  installerIcon: build/icons/icon.ico
+  installerHeaderIcon: build/icons/icon.ico
   differentialPackage: true
 
 publish:

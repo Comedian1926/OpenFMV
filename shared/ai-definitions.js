@@ -258,11 +258,16 @@ const normalizeMediaProvidersConfig = (value) => {
   };
 };
 
+const hasMediaPluginCredentials = (plugin, definition) => {
+  if (!definition) return false;
+  if (definition.requiresApiKey && !textValue(plugin?.apiKey).trim()) return false;
+  if (definition.secondarySecretEnvVar && !textValue(plugin?.secondarySecret).trim()) return false;
+  return true;
+};
+
 const isMediaPluginReady = (plugin, definition) => {
   if (!plugin || !definition || !plugin.enabled) return false;
-  if (definition.requiresApiKey && !textValue(plugin.apiKey).trim()) return false;
-  if (definition.secondarySecretEnvVar && !textValue(plugin.secondarySecret).trim()) return false;
-  return true;
+  return hasMediaPluginCredentials(plugin, definition);
 };
 
 const isValidHttpUrl = (rawUrl) => {
@@ -276,8 +281,17 @@ const isValidHttpUrl = (rawUrl) => {
   }
 };
 
+const normalizeForcePluginIds = (forcePluginIds) => {
+  if (!forcePluginIds) return new Set();
+  const list = Array.isArray(forcePluginIds)
+    ? forcePluginIds
+    : (typeof forcePluginIds[Symbol.iterator] === 'function' ? Array.from(forcePluginIds) : []);
+  return new Set(list.map((id) => textValue(id).trim()).filter(Boolean));
+};
+
 const buildMediaMcpServersMap = (config, options = {}) => {
   const normalized = normalizeMediaProvidersConfig(config);
+  const forceIds = normalizeForcePluginIds(options?.forcePluginIds);
   const sandboxCwd = textValue(options?.sandboxCwd).trim();
   const sandboxEnv = sandboxCwd
     ? {
@@ -293,8 +307,17 @@ const buildMediaMcpServersMap = (config, options = {}) => {
 
   for (const definition of mediaPluginDefinitions) {
     if (definition.kind === 'cli-skill' || definition.transport === 'cli') continue;
-    const plugin = normalized.mediaPlugins.find((item) => item.pluginId === definition.id);
-    if (!isMediaPluginReady(plugin, definition)) continue;
+    const plugin = normalized.mediaPlugins.find((item) => item.pluginId === definition.id) || {
+      pluginId: definition.id,
+      enabled: false,
+      apiKey: '',
+      secondarySecret: '',
+      endpoint: definition.defaultEndpoint,
+    };
+    const forced = forceIds.has(definition.id);
+    if (!isMediaPluginReady(plugin, definition) && !(forced && hasMediaPluginCredentials(plugin, definition))) {
+      continue;
+    }
 
     const env = { ...sandboxEnv };
     const apiKey = textValue(plugin.apiKey).trim();
@@ -321,9 +344,9 @@ const buildMediaMcpServersMap = (config, options = {}) => {
   }
 
   for (const custom of normalized.customMcpServers) {
-    if (!custom.enabled) continue;
     const serverId = sanitizeMcpServerId(custom.id, '');
     if (!serverId || serverId === 'openfmv' || servers[serverId]) continue;
+    if (!custom.enabled && !forceIds.has(serverId)) continue;
 
     if (custom.transport === 'stdio') {
       if (!custom.command.trim()) continue;
@@ -356,12 +379,14 @@ const buildMediaMcpServersMap = (config, options = {}) => {
   return servers;
 };
 
-const isCliSkillPluginEnabled = (config, pluginId = 'jimeng-cli') => {
+const isCliSkillPluginEnabled = (config, pluginId = 'jimeng-cli', options = {}) => {
   const normalized = normalizeMediaProvidersConfig(config);
   const definition = mediaPluginDefinitions.find(
     (item) => item.id === pluginId && (item.kind === 'cli-skill' || item.transport === 'cli')
   );
   if (!definition) return false;
+  const forceIds = normalizeForcePluginIds(options?.forcePluginIds);
+  if (forceIds.has(pluginId)) return true;
   const plugin = normalized.mediaPlugins.find((item) => item.pluginId === pluginId);
   return Boolean(plugin && plugin.enabled);
 };
@@ -370,6 +395,7 @@ module.exports = {
   mediaPluginDefinitions,
   getDefaultMediaProvidersConfig,
   normalizeMediaProvidersConfig,
+  hasMediaPluginCredentials,
   isMediaPluginReady,
   isCliSkillPluginEnabled,
   buildMediaMcpServersMap,

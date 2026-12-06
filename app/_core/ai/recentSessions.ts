@@ -1,3 +1,5 @@
+import type { StoredChatAttachment } from './projectChatSessions';
+
 export const RECENT_AI_SESSIONS_STORAGE_KEY = 'openfmv-recent-ai-sessions-v1';
 export const PENDING_AI_PROMPT_STORAGE_KEY = 'openfmv-pending-ai-prompt-v1';
 
@@ -18,6 +20,7 @@ export interface PendingAiPrompt {
   autoSend?: boolean;
   openDrawerOnly?: boolean;
   chatSessionId?: string;
+  attachments?: StoredChatAttachment[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
@@ -146,6 +149,16 @@ export const peekPendingAiPrompt = (): PendingAiPrompt | null => {
     if (!isRecord(parsed)) return null;
     if (typeof parsed.projectId !== 'string' || parsed.projectId.length === 0) return null;
     if (typeof parsed.prompt !== 'string') return null;
+    const attachments: StoredChatAttachment[] = Array.isArray(parsed.attachments)
+      ? parsed.attachments
+          .filter((item): item is StoredChatAttachment => (
+            isRecord(item) &&
+            typeof item.id === 'string' &&
+            typeof item.assetId === 'string' &&
+            typeof item.name === 'string' &&
+            (item.type === 'image' || item.type === 'video' || item.type === 'audio' || item.type === 'text')
+          ))
+      : [];
     return {
       projectId: parsed.projectId,
       prompt: parsed.prompt,
@@ -154,6 +167,7 @@ export const peekPendingAiPrompt = (): PendingAiPrompt | null => {
       ...(typeof parsed.chatSessionId === 'string' && parsed.chatSessionId.length > 0
         ? { chatSessionId: parsed.chatSessionId }
         : {}),
+      ...(attachments.length > 0 ? { attachments } : {}),
     };
   } catch {
     return null;

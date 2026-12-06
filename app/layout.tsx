@@ -19,7 +19,9 @@ export const metadata: Metadata = {
     icon: [
       { url: '/logo.svg', type: 'image/svg+xml' },
       { url: '/logo.png', type: 'image/png' },
+      { url: '/logo.ico', sizes: 'any' },
     ],
+    shortcut: '/logo.ico',
     apple: '/logo.png',
   },
 };

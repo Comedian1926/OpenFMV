@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 
 const EditorLoading = () => {
@@ -27,7 +26,7 @@ const EditorLoading = () => {
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-white/[0.055] text-openfmv-text">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(255,255,255,0.04),transparent_40%),linear-gradient(180deg,#161615,#111110)]" />
       <div className="relative mb-8 flex h-24 w-24 items-center justify-center rounded-[34px] border border-white/12 bg-white/[0.06] backdrop-blur-3xl shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
-        <Image src="/logo.png" alt="OpenFMV Logo" width={72} height={72} className="object-contain" />
+        <img src="/logo.svg" alt="OpenFMV Logo" width={72} height={72} className="h-[72px] w-[72px] select-none object-contain" />
       </div>
       <div className="relative mb-3 text-xl font-semibold tracking-wide text-white">{statusText}</div>
       <div className="relative h-1.5 w-72 overflow-hidden rounded-full bg-white/10">

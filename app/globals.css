@@ -262,6 +262,40 @@ body:has(.openfmv-editor-shell) .openfmv-editor-shell * {
   background: rgba(var(--accent-primary-rgb), 0.62);
 }
 
+.openfmv-subtle-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.openfmv-subtle-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.openfmv-subtle-scrollbar::-webkit-scrollbar-thumb {
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.openfmv-subtle-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.openfmv-subtle-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.openfmv-subtle-scrollbar::-webkit-scrollbar-thumb:active {
+  background: rgba(var(--accent-primary-rgb), 0.62);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .openfmv-subtle-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+}
+
 @keyframes openfmv-aura-breathe {
   0%,
   100% {
