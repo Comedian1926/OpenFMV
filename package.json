@@ -1,6 +1,6 @@
 {
   "name": "openfmv",
-  "version": "0.0.4",
+  "version": "0.1.0",
   "description": "Visual non-linear storytelling editor",
   "private": true,
   "main": "electron/main.js",
