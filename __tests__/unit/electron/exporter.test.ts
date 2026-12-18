@@ -874,4 +874,120 @@ describe('game exporter (schemaVersion 2 / timeline v3)', () => {
     expect(rawJson).not.toContain('aiSettings');
     expect(savedJson.aiSettings).toBeUndefined();
   });
+
+  it('recovers from autoplay rejection and falls back to live media when a baked segment errors', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'openfmv-export-fallback-'));
+    try {
+      const sourceImage = join(root, 'poster.png');
+      const seg0 = join(root, 'seg-0.webm');
+      await writeFile(sourceImage, Buffer.from([137, 80, 78, 71]));
+      await writeFile(seg0, Buffer.from('FAKE_WEBM'));
+
+      const project = {
+        schemaVersion: 2,
+        id: 'project-fallback',
+        title: 'Fallback Game',
+        graphData: {
+          nodes: [
+            {
+              id: 'start',
+              type: 'start',
+              position: { x: 0, y: 0 },
+              data: {
+                type: 'start',
+                label: 'Start',
+                bodyText: 'Scene visible above shade',
+                timeline: {
+                  version: 3,
+                  duration: 4,
+                  bookmarks: [],
+                  tracks: [
+                    createV3Track({
+                      clips: [createV3MediaClip({ id: 'img-1', type: 'image', src: sourceImage })],
+                    }),
+                  ],
+                },
+              },
+            },
+          ],
+          edges: [],
+        },
+        assets: [],
+        metadata: {
+          bakedNodes: {
+            start: {
+              nodeId: 'start',
+              sourceHash: 'abc',
+              duration: 4,
+              bakedAt: new Date().toISOString(),
+              segments: [{ id: 'seg-0', startTime: 0, endTime: 4, videoPath: seg0, src: seg0 }],
+            },
+          },
+        },
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const result = await exportWebGamePackage({
+        project,
+        config: {
+          gameTitle: 'Fallback Game',
+          outputDirectory: root,
+          entryNodeId: 'start',
+          windowMode: 'windowed',
+          resolution: { width: 1280, height: 720 },
+          includeDebugOverlay: false,
+        },
+      });
+
+      const html = await readFile(join(result.outputDirectory, 'index.html'), 'utf8');
+      expect(html).toContain('tryPlayMediaElement');
+      expect(html).toContain('failedBakedSegments');
+      expect(html).toContain('.content { pointer-events: none; position: relative; z-index: 15;');
+      expectExportPlayerScriptToParse(html);
+
+      const gameDataJson = html.split('<script type="application/json" id="game-data">')[1].split('</script>')[0];
+      const runtimeScript = html.split('<script>')[1].split('</script>')[0];
+      const playerScript = html.split('<script>').at(-1)?.split('</script>')[0] || '';
+
+      document.body.innerHTML = `<div id="app"></div><script type="application/json" id="game-data">${gameDataJson}</script>`;
+      const playMock = HTMLMediaElement.prototype.play;
+      let blockUnmutedPlay = true;
+      HTMLMediaElement.prototype.play = function mockedPlay(this: HTMLMediaElement) {
+        if (blockUnmutedPlay && !this.muted) {
+          return Promise.reject(new DOMException('NotAllowedError'));
+        }
+        return Promise.resolve();
+      };
+
+      try {
+        new Function(runtimeScript)();
+        new Function(playerScript)();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        const bakedVideo = document.querySelector('video[data-baked-video="1"]') as HTMLVideoElement | null;
+        expect(bakedVideo).not.toBeNull();
+        expect(bakedVideo?.muted).toBe(true);
+        const prompt = document.getElementById('autoplayPrompt') as HTMLButtonElement | null;
+        expect(prompt?.hidden).toBe(false);
+
+        // User gesture clears autoplay mute fallback
+        blockUnmutedPlay = false;
+        document.dispatchEvent(new Event('pointerdown'));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(prompt?.hidden).toBe(true);
+
+        // Baked video error falls back cleanly to live v3 image layer
+        const currentBakedVideo = document.querySelector('video[data-baked-video="1"]');
+        currentBakedVideo?.dispatchEvent(new Event('error'));
+        expect(document.querySelector('video[data-baked-video="1"]')).toBeNull();
+        expect(document.querySelector('img[data-visual-index="0"]')?.getAttribute('src')).toBe('assets/poster.png');
+      } finally {
+        HTMLMediaElement.prototype.play = playMock;
+        document.body.innerHTML = '';
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

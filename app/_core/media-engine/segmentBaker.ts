@@ -211,6 +211,8 @@ export interface BakeNodeOptions {
   height?: number;
   fps?: number;
   videoBitsPerSecond?: number;
+  mediaLoadTimeoutMs?: number;
+  frameDelayMs?: number;
   resolveMediaSrc?: (src: string) => string;
   renderSegment?: (
     spec: BakeSegmentSpec,
@@ -225,6 +227,139 @@ export interface BakeNodeResult {
   blobs: BakedSegmentBlob[];
 }
 
+const DEFAULT_MEDIA_LOAD_TIMEOUT_MS = 10_000;
+const SEEK_TOLERANCE_SEC = 0.04;
+
+const waitForImageReady = (img: HTMLImageElement, timeoutMs: number): Promise<void> => {
+  if (img.complete) {
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      return Promise.resolve();
+    }
+    return Promise.reject(new Error(`Baked image source failed to load: ${img.src}`));
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      img.removeEventListener('load', handleLoad);
+      img.removeEventListener('error', handleError);
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    };
+    const handleLoad = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        finish();
+      } else {
+        finish(new Error(`Baked image source has zero dimensions: ${img.src}`));
+      }
+    };
+    const handleError = () => finish(new Error(`Baked image source failed to load: ${img.src}`));
+    const timer = setTimeout(() => finish(new Error(`Timed out loading baked image: ${img.src}`)), timeoutMs);
+
+    img.addEventListener('load', handleLoad);
+    img.addEventListener('error', handleError);
+  });
+};
+
+const waitForVideoSeekReady = async (
+  video: HTMLVideoElement,
+  targetTime: number,
+  timeoutMs: number
+): Promise<void> => {
+  if (video.error) {
+    throw new Error(`Baked video source failed to load: ${video.src}`);
+  }
+
+  if (video.readyState < 2) {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        video.removeEventListener('loadeddata', handleReady);
+        video.removeEventListener('canplay', handleReady);
+        video.removeEventListener('error', handleError);
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      };
+      const handleReady = () => {
+        if (video.readyState >= 2) {
+          finish();
+        }
+      };
+      const handleError = () => finish(new Error(`Baked video source failed to load: ${video.src}`));
+      const timer = setTimeout(() => finish(new Error(`Timed out loading baked video: ${video.src}`)), timeoutMs);
+
+      video.addEventListener('loadeddata', handleReady);
+      video.addEventListener('canplay', handleReady);
+      video.addEventListener('error', handleError);
+    });
+  }
+
+  const duration = Number(video.duration);
+  const clampedTarget = Number.isFinite(duration) && duration > 0
+    ? Math.max(0, Math.min(duration, targetTime))
+    : Math.max(0, targetTime);
+
+  if (Math.abs((video.currentTime || 0) - clampedTarget) > SEEK_TOLERANCE_SEC || video.seeking) {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        video.removeEventListener('seeked', handleSeeked);
+        video.removeEventListener('error', handleError);
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      };
+      const handleSeeked = () => finish();
+      const handleError = () => finish(new Error(`Baked video seek failed: ${video.src}`));
+      const timer = setTimeout(() => finish(new Error(`Timed out seeking baked video: ${video.src}`)), timeoutMs);
+
+      video.addEventListener('seeked', handleSeeked);
+      video.addEventListener('error', handleError);
+      try {
+        if (Math.abs((video.currentTime || 0) - clampedTarget) > SEEK_TOLERANCE_SEC) {
+          video.currentTime = clampedTarget;
+        }
+      } catch (error) {
+        finish(error instanceof Error ? error : new Error('Failed to seek baked video'));
+      }
+    });
+  }
+
+  if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+    throw new Error(`Baked video frame unavailable: ${video.src}`);
+  }
+};
+
+const hasActiveUnmutedAudio = (node: AppNode, spec: BakeSegmentSpec): boolean => {
+  const timeline = node.data.timeline;
+  if (!timeline) return false;
+  const sampleTimes = [
+    spec.startTime,
+    spec.startTime + spec.duration * 0.5,
+    Math.max(spec.startTime, spec.endTime - 0.001),
+  ];
+  return sampleTimes.some((time) => (
+    resolveTimelineCompositorLayers(timeline, time).audioLayers.some((layer) => !layer.muted)
+  ));
+};
+
 const recordSegmentWithBrowserRecorder = async ({
   node,
   spec,
@@ -232,6 +367,8 @@ const recordSegmentWithBrowserRecorder = async ({
   height,
   fps,
   videoBitsPerSecond,
+  mediaLoadTimeoutMs = DEFAULT_MEDIA_LOAD_TIMEOUT_MS,
+  frameDelayMs,
   mimeType,
   resolveMediaSrc,
   mediaRecorderFactory,
@@ -242,6 +379,8 @@ const recordSegmentWithBrowserRecorder = async ({
   height: number;
   fps: number;
   videoBitsPerSecond: number;
+  mediaLoadTimeoutMs?: number;
+  frameDelayMs?: number;
   mimeType: string;
   resolveMediaSrc?: (src: string) => string;
   mediaRecorderFactory?: BakeNodeOptions['mediaRecorderFactory'];
@@ -265,6 +404,9 @@ const recordSegmentWithBrowserRecorder = async ({
   }
 
   const stream = captureStreamFn.call(canvas, fps);
+  const videoTrack = typeof stream.getVideoTracks === 'function'
+    ? (stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined)
+    : undefined;
   const recorder: BakeRecorderLike = mediaRecorderFactory
     ? mediaRecorderFactory(stream, { mimeType, videoBitsPerSecond })
     : (new MediaRecorder(stream, { mimeType, videoBitsPerSecond }) as unknown as BakeRecorderLike);
@@ -288,33 +430,50 @@ const recordSegmentWithBrowserRecorder = async ({
   const pool = new MediaElementPool();
   const totalFrames = Math.max(1, Math.ceil(spec.duration * fps));
   const frameStepSec = 1 / fps;
+  const targetFrameDelayMs = frameDelayMs ?? Math.max(1, Math.round(frameStepSec * 1000));
 
   recorder.start();
 
   try {
     for (let frameIndex = 0; frameIndex < totalFrames; frameIndex += 1) {
+      const frameStartedAt = Date.now();
       const timelineTime = Math.min(spec.endTime, spec.startTime + frameIndex * frameStepSec);
       const { visualLayers } = resolveTimelineCompositorLayers(timeline, timelineTime);
+
+      await Promise.all(
+        visualLayers.map(async (layer) => {
+          const resolvedUrl = resolveMediaSrc ? resolveMediaSrc(layer.src) : layer.src;
+          if (layer.type === 'image') {
+            const img = pool.getOrCreateImage(layer.clipId, resolvedUrl);
+            if (!img) throw new Error(`Unable to load baked image source: ${resolvedUrl}`);
+            await waitForImageReady(img, mediaLoadTimeoutMs);
+            return;
+          }
+          const video = pool.getOrCreateVideo(layer.clipId, resolvedUrl);
+          if (!video) throw new Error(`Unable to load baked video source: ${resolvedUrl}`);
+          video.playbackRate = layer.playbackRate;
+          video.muted = true;
+          await waitForVideoSeekReady(video, layer.targetMediaTime, mediaLoadTimeoutMs);
+        })
+      );
 
       const resolveSource = (layer: (typeof visualLayers)[number]): DrawSourceLike | null => {
         const resolvedUrl = resolveMediaSrc ? resolveMediaSrc(layer.src) : layer.src;
         if (layer.type === 'image') {
-          return pool.getOrCreateImage(layer.clipId, resolvedUrl);
+          return pool.getImage(layer.clipId, resolvedUrl);
         }
-        return pool.syncVideo(layer.clipId, resolvedUrl, {
-          targetTime: layer.targetMediaTime,
-          isPlaying: false,
-          playbackRate: layer.playbackRate,
-          preservePitch: true,
-          muted: true,
-          volume: 0,
-          isFrozen: layer.freezeFrameTime !== undefined,
-          sourceEnded: layer.sourceEnded,
-        });
+        return pool.getVideo(layer.clipId, resolvedUrl);
       };
 
-      compositor.renderFrame(ctx, visualLayers, resolveSource, { width, height });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      const stats = compositor.renderFrame(ctx, visualLayers, resolveSource, { width, height });
+      if (visualLayers.length > 0 && stats.activeLayerCount === 0) {
+        throw new Error(`Baked frame ${frameIndex} rendered zero active visual layers`);
+      }
+      if (typeof videoTrack?.requestFrame === 'function') {
+        videoTrack.requestFrame();
+      }
+      const remainingDelayMs = Math.max(0, targetFrameDelayMs - (Date.now() - frameStartedAt));
+      await new Promise((resolve) => setTimeout(resolve, remainingDelayMs));
     }
   } finally {
     recorder.stop();
@@ -325,6 +484,9 @@ const recordSegmentWithBrowserRecorder = async ({
   }
 
   const blob = await recordingDone;
+  if (blob.size === 0) {
+    throw new Error('Baked segment produced an empty recording');
+  }
   const resolvedMime = blob.type || mimeType;
   const dataUrl = await blobToDataUrl(blob, resolvedMime);
 
@@ -353,6 +515,10 @@ export const bakeNodeSegmentsToWebm = async (
   const canUseNativeRecorder = capabilities.canvas2d && capabilities.captureStream && capabilities.mediaRecorder;
 
   if (!options.renderSegment && !options.mediaRecorderFactory && !canUseNativeRecorder) {
+    return null;
+  }
+
+  if (!options.renderSegment && !options.mediaRecorderFactory && specs.some((spec) => hasActiveUnmutedAudio(node, spec))) {
     return null;
   }
 
@@ -387,6 +553,8 @@ export const bakeNodeSegmentsToWebm = async (
         height,
         fps,
         videoBitsPerSecond,
+        mediaLoadTimeoutMs: options.mediaLoadTimeoutMs,
+        frameDelayMs: options.frameDelayMs,
         mimeType,
         resolveMediaSrc: options.resolveMediaSrc,
         mediaRecorderFactory: options.mediaRecorderFactory,

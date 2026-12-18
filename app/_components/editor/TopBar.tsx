@@ -232,8 +232,16 @@ export default function TopBar({ isAiPanelOpen = false, onToggleAiPanel }: TopBa
       if (!outputDirectory) return;
       let exportProject = savedProject;
       try {
+        const projectDirectory = savedProject.metadata?.projectDirectory;
         const bakedResult = await prepareBakedExportProject(savedProject, {
-          resolveMediaSrc: (src) => resolveMediaSrc(src) ?? src,
+          resolveMediaSrc: (src) => {
+            const candidate = /^assets[\\/]/i.test(src) && projectDirectory
+              ? encodeURI(`file:///${projectDirectory.replace(/\\/g, '/')}/${src.replace(/\\/g, '/')}`)
+                .replace(/#/g, '%23')
+                .replace(/\?/g, '%3F')
+              : src;
+            return resolveMediaSrc(candidate) ?? candidate;
+          },
         });
         exportProject = bakedResult.project;
       } catch (bakeError) {

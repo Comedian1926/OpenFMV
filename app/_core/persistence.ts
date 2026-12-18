@@ -214,7 +214,9 @@ const isRelativeAssetPath = (value: unknown) => {
 };
 
 const toFileUrl = (absolutePath: string) => {
-  return encodeURI(`file:///${absolutePath.replace(/\\/g, '/')}`);
+  return encodeURI(`file:///${absolutePath.replace(/\\/g, '/')}`)
+    .replace(/#/g, '%23')
+    .replace(/\?/g, '%3F');
 };
 
 const resolveProjectAssetValueForEditor = (projectDirectory: string, value: unknown) => {

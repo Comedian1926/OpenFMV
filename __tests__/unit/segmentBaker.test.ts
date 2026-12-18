@@ -257,4 +257,267 @@ describe('SegmentBaker cut-point computation and WebM baking pipeline', () => {
     expect(renderSegment).not.toHaveBeenCalled();
     expect(reused.bakedNodeCount).toBe(1);
   });
+
+  it('waits for async image load and video seek before drawing frames during browser recording', async () => {
+    let timeline = insertTimelineClip({
+      timeline: createEmptyNodeTimeline(2),
+      clip: createMediaClip({
+        id: 'img-bg',
+        type: 'image',
+        src: 'file:///C:/media/bg.png',
+        startTime: 0,
+        duration: 0.2,
+      }),
+    });
+    timeline = insertTimelineClip({
+      timeline,
+      clip: createMediaClip({
+        id: 'vid-fg',
+        type: 'video',
+        src: 'file:///C:/media/fg.mp4',
+        startTime: 0,
+        duration: 0.2,
+        sourceAudioEnabled: false,
+      }),
+    });
+    const node = createSceneNode('node-async-ready', timeline);
+
+    const drawImageCalls: Array<{ sx: number; sw: number }> = [];
+    const mockCtx = {
+      canvas: { width: 320, height: 180 },
+      fillStyle: '#000000',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      filter: 'none',
+      save: vi.fn(),
+      restore: vi.fn(),
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      drawImage: vi.fn((_source: unknown, sx: number, _sy: number, sw: number) => {
+        drawImageCalls.push({ sx, sw });
+      }),
+    };
+
+    const mockTrack = { stop: vi.fn(), requestFrame: vi.fn() };
+    const mockStream = {
+      getTracks: () => [mockTrack],
+      getVideoTracks: () => [mockTrack],
+    } as unknown as MediaStream;
+
+    const originalCreateElement = document.createElement.bind(document);
+    const createElementSpy = vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName === 'canvas') {
+        return {
+          width: 320,
+          height: 180,
+          getContext: () => mockCtx,
+          captureStream: () => mockStream,
+        } as unknown as HTMLCanvasElement;
+      }
+
+      if (tagName === 'img') {
+        const listeners = new Map<string, Set<() => void>>();
+        const img = {
+          decoding: 'async',
+          complete: false,
+          naturalWidth: 0,
+          naturalHeight: 0,
+          _src: '',
+          addEventListener: (event: string, fn: () => void) => {
+            if (!listeners.has(event)) listeners.set(event, new Set());
+            listeners.get(event)!.add(fn);
+          },
+          removeEventListener: (event: string, fn: () => void) => {
+            listeners.get(event)?.delete(fn);
+          },
+          set src(value: string) {
+            this._src = value;
+            setTimeout(() => {
+              this.complete = true;
+              this.naturalWidth = 640;
+              this.naturalHeight = 360;
+              listeners.get('load')?.forEach((fn) => fn());
+            }, 5);
+          },
+          get src() {
+            return this._src;
+          },
+        };
+        return img as unknown as HTMLImageElement;
+      }
+
+      if (tagName === 'video') {
+        const listeners = new Map<string, Set<() => void>>();
+        let currentTimeValue = -1;
+        const video = {
+          playsInline: true,
+          preload: 'auto',
+          muted: true,
+          playbackRate: 1,
+          readyState: 0,
+          duration: 2,
+          videoWidth: 0,
+          videoHeight: 0,
+          seeking: false,
+          paused: true,
+          error: null,
+          pause: vi.fn(),
+          removeAttribute: vi.fn(),
+          load: vi.fn(),
+          addEventListener: (event: string, fn: () => void) => {
+            if (!listeners.has(event)) listeners.set(event, new Set());
+            listeners.get(event)!.add(fn);
+          },
+          removeEventListener: (event: string, fn: () => void) => {
+            listeners.get(event)?.delete(fn);
+          },
+          set src(value: string) {
+            if (!value) return;
+            setTimeout(() => {
+              this.readyState = 4;
+              this.videoWidth = 640;
+              this.videoHeight = 360;
+              listeners.get('loadeddata')?.forEach((fn) => fn());
+            }, 5);
+          },
+          get src() {
+            return 'file:///C:/media/fg.mp4';
+          },
+          set currentTime(value: number) {
+            currentTimeValue = value;
+            this.seeking = true;
+            setTimeout(() => {
+              this.seeking = false;
+              listeners.get('seeked')?.forEach((fn) => fn());
+            }, 5);
+          },
+          get currentTime() {
+            return currentTimeValue;
+          },
+        };
+        return video as unknown as HTMLVideoElement;
+      }
+
+      return originalCreateElement(tagName);
+    }) as typeof document.createElement);
+
+    try {
+      const result = await bakeNodeSegmentsToWebm(node, {
+        width: 320,
+        height: 180,
+        fps: 10,
+        frameDelayMs: 0,
+        mediaRecorderFactory: () => {
+          const recorder = {
+            mimeType: 'video/webm',
+            ondataavailable: null as ((event: { data: Blob }) => void) | null,
+            onstop: null as (() => void) | null,
+            onerror: null as ((event: unknown) => void) | null,
+            start: () => undefined,
+            stop: () => {
+              recorder.ondataavailable?.({ data: new Blob(['WEBM_DATA'], { type: 'video/webm' }) });
+              recorder.onstop?.();
+            },
+          };
+          return recorder;
+        },
+      });
+
+      expect(result).not.toBeNull();
+      expect(drawImageCalls.length).toBeGreaterThanOrEqual(4);
+      expect(mockTrack.requestFrame).toHaveBeenCalled();
+    } finally {
+      createElementSpy.mockRestore();
+    }
+  });
+
+  it('rejects browser baking when an image source fails to load instead of baking black frames', async () => {
+    const timeline = insertTimelineClip({
+      timeline: createEmptyNodeTimeline(1),
+      clip: createMediaClip({
+        id: 'img-broken',
+        type: 'image',
+        src: 'file:///C:/media/missing.png',
+        startTime: 0,
+        duration: 0.2,
+      }),
+    });
+    const node = createSceneNode('node-broken-image', timeline);
+
+    const mockCtx = {
+      canvas: { width: 320, height: 180 },
+      fillStyle: '#000000',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      filter: 'none',
+      save: vi.fn(),
+      restore: vi.fn(),
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      drawImage: vi.fn(),
+    };
+
+    const originalCreateElement = document.createElement.bind(document);
+    const createElementSpy = vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName === 'canvas') {
+        return {
+          width: 320,
+          height: 180,
+          getContext: () => mockCtx,
+          captureStream: () => ({ getTracks: () => [], getVideoTracks: () => [] }),
+        } as unknown as HTMLCanvasElement;
+      }
+      if (tagName === 'img') {
+        const listeners = new Map<string, Set<() => void>>();
+        return {
+          decoding: 'async',
+          complete: false,
+          naturalWidth: 0,
+          naturalHeight: 0,
+          addEventListener: (event: string, fn: () => void) => {
+            if (!listeners.has(event)) listeners.set(event, new Set());
+            listeners.get(event)!.add(fn);
+          },
+          removeEventListener: (event: string, fn: () => void) => {
+            listeners.get(event)?.delete(fn);
+          },
+          set src(_value: string) {
+            setTimeout(() => {
+              listeners.get('error')?.forEach((fn) => fn());
+            }, 1);
+          },
+          get src() {
+            return 'file:///C:/media/missing.png';
+          },
+        } as unknown as HTMLImageElement;
+      }
+      return originalCreateElement(tagName);
+    }) as typeof document.createElement);
+
+    try {
+      await expect(
+        bakeNodeSegmentsToWebm(node, {
+          fps: 5,
+          frameDelayMs: 0,
+          mediaRecorderFactory: () => ({
+            mimeType: 'video/webm',
+            ondataavailable: null,
+            onstop: null,
+            onerror: null,
+            start: () => undefined,
+            stop: () => undefined,
+          }),
+        })
+      ).rejects.toThrow(/failed to load/i);
+    } finally {
+      createElementSpy.mockRestore();
+    }
+  });
 });
