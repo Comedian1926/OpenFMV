@@ -472,21 +472,29 @@ const exportPlayerMessages = {
     playEnded: '播放结束',
     restart: '重新开始',
     continue: '继续',
+    clickToPlay: '点击画面开始播放',
+    clickToUnmute: '点击开启声音',
   },
   en: {
     playEnded: 'Playback ended',
     restart: 'Restart',
     continue: 'Continue',
+    clickToPlay: 'Click to start playback',
+    clickToUnmute: 'Click to enable sound',
   },
   ja: {
     playEnded: '再生が終了しました',
     restart: '最初から',
     continue: '続ける',
+    clickToPlay: 'クリックして再生を開始',
+    clickToUnmute: 'クリックして音声を有効化',
   },
   ko: {
     playEnded: '재생 종료',
     restart: '다시 시작',
     continue: '계속',
+    clickToPlay: '클릭하여 재생 시작',
+    clickToUnmute: '클릭하여 소리 켜기',
   },
 };
 
@@ -519,7 +527,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     .audio-layer { display: none; }
     .shade { pointer-events: none; position: absolute; inset: 0; z-index: 10; background: linear-gradient(to bottom, rgba(0,0,0,.62), rgba(0,0,0,.18), rgba(0,0,0,.88)); }
     .bottom-glow { pointer-events: none; position: absolute; inset: auto 0 0; z-index: 10; height: 50%; background: linear-gradient(180deg, transparent, rgba(0,0,0,.42)); }
-    .content { position: relative; z-index: 2; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; padding: 32px 20px; }
+    .content { pointer-events: none; position: relative; z-index: 15; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; padding: 32px 20px; }
     .content-inner { width: 100%; max-width: 1024px; margin: 0 auto; }
     .scene-copy { max-width: 768px; margin-bottom: 32px; }
     .node-type { margin-bottom: 12px; color: #d97757; font-size: 12px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; }
@@ -528,11 +536,13 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     .actions { display: grid; gap: 12px; }
     .actions-single { grid-template-columns: minmax(0, 1fr); }
     .actions-start { justify-items: start; }
-    .action-button { display: flex; min-height: 64px; width: 100%; max-width: 576px; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.15); border-radius: 22px; background: rgba(255,255,255,.1); color: white; padding: 16px 20px; font-size: 18px; text-align: left; box-shadow: 0 18px 60px rgba(0,0,0,.22); backdrop-filter: blur(24px); cursor: pointer; transition: transform .16s ease, border-color .16s ease, background .16s ease; }
+    .action-button { pointer-events: auto; display: flex; min-height: 64px; width: 100%; max-width: 576px; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.15); border-radius: 22px; background: rgba(255,255,255,.1); color: white; padding: 16px 20px; font-size: 18px; text-align: left; box-shadow: 0 18px 60px rgba(0,0,0,.22); backdrop-filter: blur(24px); cursor: pointer; transition: transform .16s ease, border-color .16s ease, background .16s ease; }
     .action-button:hover { transform: translateY(-2px); border-color: rgba(217,119,87,.72); background: rgba(255,255,255,.16); }
     .action-label { min-width: 0; overflow-wrap: anywhere; }
     .action-arrow { flex: none; opacity: .62; transition: transform .16s ease, opacity .16s ease; }
     .action-button:hover .action-arrow { transform: translateX(4px); opacity: 1; }
+    .autoplay-prompt { pointer-events: auto; position: fixed; top: 16px; right: 16px; z-index: 30; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; background: rgba(15,15,16,.84); color: white; padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(16px); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .autoplay-prompt[hidden] { display: none; }
     .timeline-overlay { pointer-events: none; position: absolute; inset: 0; z-index: 20; }
     .timeline-clip { pointer-events: auto; position: absolute; display: flex; min-width: 48px; min-height: 40px; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; border-radius: 12px; padding: 0 12px; color: white; font-size: 12px; line-height: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 18px 54px rgba(0,0,0,.32); backdrop-filter: blur(24px); transition: transform .16s ease; }
     .timeline-clip:hover { transform: scale(1.02); }
@@ -574,6 +584,10 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     let currentRenderSignature = '';
     let runtimeStageAspectRatio = 16 / 9;
     let timelineTriggerState = { nodeId: null, time: 0 };
+    let failedBakedSegments = new Set();
+    let autoplayBlockedAudio = false;
+    let autoplayBlockedPlayback = false;
+    let userGestureUnlocked = false;
 
     const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
     const effect = (type) => (snapshot && snapshot.effects || []).find((item) => item.type === type);
@@ -649,11 +663,64 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
       if (safeTime < (Number(sorted[0].startTime) || 0)) return sorted[0];
       return sorted[sorted.length - 1];
     };
+    const getBakedSegmentKey = (nodeId, segment) => (nodeId && segment && segment.id ? nodeId + '::' + segment.id : '');
     const getActiveBakedSegment = () => {
       const nodeId = snapshot && snapshot.currentNodeId;
       const manifest = getNodeBakedManifest(nodeId);
       const segment = findActiveBakedSegment(manifest, snapshot && snapshot.timelineTime || 0);
-      return segment && getBakedSegmentSrc(segment) ? segment : null;
+      if (!segment || !getBakedSegmentSrc(segment)) return null;
+      if (failedBakedSegments.has(getBakedSegmentKey(nodeId, segment))) return null;
+      return segment;
+    };
+    const updateAutoplayPrompt = () => {
+      const prompt = document.getElementById('autoplayPrompt');
+      if (!prompt) return;
+      if (autoplayBlockedPlayback) {
+        prompt.textContent = t('clickToPlay');
+        prompt.hidden = false;
+        return;
+      }
+      if (autoplayBlockedAudio) {
+        prompt.textContent = t('clickToUnmute');
+        prompt.hidden = false;
+        return;
+      }
+      prompt.hidden = true;
+    };
+    const tryPlayMediaElement = (element, desiredMuted) => {
+      if (!element) return;
+      const shouldMute = Boolean(desiredMuted) || (autoplayBlockedAudio && !userGestureUnlocked);
+      element.muted = shouldMute;
+      let playResult;
+      try {
+        playResult = element.play();
+      } catch {
+        playResult = Promise.reject(new Error('play failed'));
+      }
+      if (playResult && typeof playResult.catch === 'function') {
+        playResult.catch(() => {
+          if (!element.muted) {
+            element.muted = true;
+            autoplayBlockedAudio = true;
+            updateAutoplayPrompt();
+            try {
+              const mutedPlay = element.play();
+              if (mutedPlay && typeof mutedPlay.catch === 'function') {
+                mutedPlay.catch(() => {
+                  autoplayBlockedPlayback = true;
+                  updateAutoplayPrompt();
+                });
+              }
+            } catch {
+              autoplayBlockedPlayback = true;
+              updateAutoplayPrompt();
+            }
+            return;
+          }
+          autoplayBlockedPlayback = true;
+          updateAutoplayPrompt();
+        });
+      }
     };
     const runtimeStageCssText = (aspectRatio) => 'aspect-ratio:' + aspectRatio + ';width:min(100vw, calc(100vh * ' + aspectRatio + '))';
     const mediaLayerCssText = (item) => {
@@ -999,11 +1066,11 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
           syncTime();
         }, { once: true });
       }
-      const shouldPause = !snapshot || snapshot.status !== 'running' || timelineClockPaused || target.freezeFrame !== null || target.sourceEnded;
+      const shouldPause = !snapshot || snapshot.status !== 'running' || timelineClockPaused || autoplayBlockedPlayback || target.freezeFrame !== null || target.sourceEnded;
       if (shouldPause) {
         element.pause();
       } else {
-        void element.play().catch(() => undefined);
+        tryPlayMediaElement(element, item.muted === true);
       }
     };
 
@@ -1050,6 +1117,23 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
           }
         });
       }
+      if (!element.dataset.bakedErrorWired) {
+        element.dataset.bakedErrorWired = '1';
+        element.addEventListener('error', () => {
+          const key = getBakedSegmentKey(snapshot && snapshot.currentNodeId, segment);
+          if (!key || failedBakedSegments.has(key)) return;
+          failedBakedSegments.add(key);
+          render();
+        });
+      }
+      if (element.error) {
+        const key = getBakedSegmentKey(snapshot && snapshot.currentNodeId, segment);
+        if (key && !failedBakedSegments.has(key)) {
+          failedBakedSegments.add(key);
+          render();
+          return;
+        }
+      }
       const segmentDuration = Math.max(0, (Number(segment.endTime) || 0) - (Number(segment.startTime) || 0));
       const localTime = Math.max(0, Math.min(segmentDuration, (snapshot && snapshot.timelineTime || 0) - (Number(segment.startTime) || 0)));
       const syncTime = () => {
@@ -1070,10 +1154,10 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
         }, { once: true });
       }
       const segmentEnded = segmentDuration > 0 && localTime >= segmentDuration;
-      if (!snapshot || snapshot.status !== 'running' || timelineClockPaused || segmentEnded) {
+      if (!snapshot || snapshot.status !== 'running' || timelineClockPaused || autoplayBlockedPlayback || segmentEnded) {
         element.pause();
       } else {
-        void element.play().catch(() => undefined);
+        tryPlayMediaElement(element, false);
       }
     };
 
@@ -1243,7 +1327,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
           render();
           return;
         }
-        if (!timelineClockPaused) {
+        if (!timelineClockPaused && !autoplayBlockedPlayback) {
           const duration = Number(activePlayback.duration) || 0;
           const nextTime = duration > 0 ? Math.min(duration, (snapshot.timelineTime || 0) + 0.1) : (snapshot.timelineTime || 0) + 0.1;
           if (Math.abs((snapshot.timelineTime || 0) - nextTime) > 0.02) {
@@ -1292,7 +1376,7 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
     };
 
     const wireActions = () => {
-      appRoot.querySelectorAll('button').forEach((button) => {
+      appRoot.querySelectorAll('.action-button').forEach((button) => {
         button.addEventListener('click', () => {
           if (button.dataset.timelineClip) return;
           if (button.dataset.restart) {
@@ -1321,16 +1405,28 @@ const createGameShellHtml = (gameJson, graphRuntimeScript = '') => {
         const sceneCopy = scene
           ? '<div class="scene-copy"><div class="node-type">' + escapeHtml(scene.nodeType) + '</div><h1>' + escapeHtml(scene.title) + '</h1>' + (scene.text ? '<p>' + escapeHtml(scene.text) + '</p>' : '') + '</div>'
           : '<div class="scene-copy"><h1>' + escapeHtml(t('playEnded')) + '</h1></div>';
-        appRoot.innerHTML = '<div class="scene"><div class="stage-wrap"><div id="runtimeStage" class="runtime-stage" style="' + runtimeStageCssText(runtimeStageAspectRatio) + '">' + renderVisualMediaLayers() + '<div class="shade"></div><div class="bottom-glow"></div><div id="timelineOverlay" class="timeline-overlay"></div></div>' + renderAudioMediaLayers() + '</div><main class="content"><div class="content-inner">' + sceneCopy + renderActions() + '</div></main></div>';
+        appRoot.innerHTML = '<div class="scene"><div class="stage-wrap"><div id="runtimeStage" class="runtime-stage" style="' + runtimeStageCssText(runtimeStageAspectRatio) + '">' + renderVisualMediaLayers() + '<div class="shade"></div><div class="bottom-glow"></div><div id="timelineOverlay" class="timeline-overlay"></div></div>' + renderAudioMediaLayers() + '</div><main class="content"><div class="content-inner">' + sceneCopy + renderActions() + '</div></main><button id="autoplayPrompt" class="autoplay-prompt" type="button" hidden></button></div>';
         wireActions();
       }
+      updateAutoplayPrompt();
       updateVisualMediaLayers();
       updateAudioMediaLayers();
       wireTimelineOverlay();
       syncTimelineClock();
     };
 
+    const unlockAutoplayOnGesture = () => {
+      userGestureUnlocked = true;
+      if (!autoplayBlockedAudio && !autoplayBlockedPlayback) return;
+      autoplayBlockedAudio = false;
+      autoplayBlockedPlayback = false;
+      updateAutoplayPrompt();
+      render();
+    };
+    document.addEventListener('pointerdown', unlockAutoplayOnGesture, { passive: true });
+
     document.addEventListener('keydown', (event) => {
+      unlockAutoplayOnGesture();
       if (isTextEditingTarget(event.target)) return;
       const timeline = timelineOverlayEffect();
       if (!timeline || !snapshot || !snapshot.currentNode) return;
